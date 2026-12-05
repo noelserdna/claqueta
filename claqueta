@@ -21,18 +21,91 @@ if [ -n "${CLAQUETA_CONFIG:-}" ]; then CONFIG="$CLAQUETA_CONFIG"
 elif [ -f "$RAIZ/claqueta.config.json" ]; then CONFIG="$RAIZ/claqueta.config.json"
 else CONFIG="$HOME/.claqueta.toml"; fi
 
+# Convierte lo que se teclea en una ruta absoluta: quita comillas y espacios de arrastrar desde
+# Finder, expande ~, resuelve relativas desde la raíz de Claqueta, y si se escribe /DISCO/… sin
+# /Volumes delante (y ese disco existe), lo corrige.
+ruta() {
+  local r="$1"
+  r="${r#"${r%%[![:space:]]*}"}"; r="${r%"${r##*[![:space:]]}"}"
+  r="${r#\'}"; r="${r%\'}"; r="${r#\"}"; r="${r%\"}"; r="${r//\\ / }"
+  r="${r/#\~/$HOME}"
+  [ -z "$r" ] && { echo ""; return; }
+  case "$r" in /*) ;; *) r="$RAIZ/$r" ;; esac
+  local primero="${r#/}"; primero="${primero%%/*}"
+  if [ ! -e "/$primero" ] && [ -d "/Volumes/$primero" ]; then r="/Volumes$r"; fi
+  echo "${r%/}"
+}
+proyecto_valido() { ls "$1"/prompter/*.txt >/dev/null 2>&1; }
+# La carpeta de tomas vale si existe o se puede crear (su disco existe y se puede escribir).
+tomas_valida() { mkdir -p "$1" 2>/dev/null && [ -w "$1" ]; }
+
+# Proyectos que hay cerca de Claqueta (carpetas con prompter/*.txt), el más reciente primero.
+proyectos_cerca() {
+  local base; base="$(dirname "$RAIZ")"
+  find "$base" -maxdepth 5 -type d -name prompter -not -path '*/node_modules/*' -not -path "$RAIZ/*" 2>/dev/null |
+    while read -r d; do ls "$d"/*.txt >/dev/null 2>&1 && printf '%s\t%s\n' "$(stat -f %m "$d" 2>/dev/null || stat -c %Y "$d")" "$(dirname "$d")"; done |
+    sort -rn | cut -f2
+  echo "$RAIZ/ejemplo"
+}
+# Las tomas van a un disco externo: el de /Volumes con más espacio libre en el que se pueda escribir.
+# Solo si no hay ninguno, a la carpeta personal.
+disco_tomas() {
+  local mejor="" libre=0 v l
+  for v in /Volumes/*; do
+    [ -d "$v" ] && [ -w "$v" ] || continue
+    [ "$(stat -f %d "$v" 2>/dev/null)" = "$(stat -f %d / 2>/dev/null)" ] && continue   # el disco del sistema
+    l="$(df -k "$v" 2>/dev/null | awk 'NR==2{print $4}')"
+    [ -n "$l" ] && [ "$l" -gt "$libre" ] && { libre="$l"; mejor="$v"; }
+  done
+  echo "${mejor:-$HOME}/claqueta-tomas"
+}
+
+# Un PC de proceso ya preparado: un Host de ~/.ssh/config que responde sin contraseña y tiene ~/claqueta/cola.
+pc_cerca() {
+  local h
+  for h in $(awk 'tolower($1)=="host"{for(i=2;i<=NF;i++) if($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null); do
+    ( ssh -o BatchMode=yes -o ConnectTimeout=3 "$h" 'test -d ~/claqueta/cola' 2>/dev/null && echo "$h:~/claqueta/cola" ) &
+  done | head -1
+  wait 2>/dev/null
+}
+
 if [ ! -f "$CONFIG" ]; then
-  P_DEF="$RAIZ/ejemplo"; T_DEF="$HOME/claqueta-tomas"; proyecto=""; tomas=""; pc=""
+  CERCA=(); while IFS= read -r l; do CERCA+=("$l"); done < <(proyectos_cerca | awk '!v[$0]++')
+  P_DEF="${CERCA[0]}"; proyecto=""; tomas=""; pc=""
   if [ -t 0 ]; then
-    di "Primera vez: no existe $CONFIG. Tres preguntas (Intro deja el valor entre corchetes)."
-    read -r -e -p "  Carpeta del proyecto, la que tiene prompter/*.txt [$P_DEF]: " proyecto
-    read -r -e -p "  Carpeta donde guardar las tomas [$T_DEF]: " tomas
-    read -r -e -p "  PC que procesa, destino rsync tipo usuario@host:~/claqueta/cola [ninguno]: " pc
+    di "Primera vez: no existe $CONFIG. Tres preguntas: con Intro vale lo que va entre corchetes (puedes arrastrar una carpeta desde Finder)."
+    echo "  Proyectos encontrados:"
+    for i in "${!CERCA[@]}"; do printf '    %d) %s\n' "$((i+1))" "${CERCA[$i]}"; done
+    while :; do
+      read -r -e -p "  Proyecto: número de la lista o carpeta [1]: " proyecto
+      case "${proyecto:-1}" in
+        ''|*[!0-9]*) proyecto="$(ruta "$proyecto")" ;;
+        *) proyecto="${CERCA[$(( ${proyecto:-1} - 1 ))]:-}" ;;
+      esac
+      [ -n "$proyecto" ] && proyecto_valido "$proyecto" && break
+      printf '    \033[33mEsa carpeta no tiene prompter/ con guiones .txt. Prueba otra vez.\033[0m\n'
+    done
+    T_DEF="$(disco_tomas)/$(basename "$proyecto")"
+    while :; do
+      read -r -e -p "  Carpeta donde guardar las tomas [$T_DEF]: " tomas
+      tomas="$(ruta "${tomas:-$T_DEF}")"
+      tomas_valida "$tomas" && break
+      printf '    \033[33mNo se puede crear ni escribir en %s. Prueba otra vez (los discos externos van en /Volumes/…).\033[0m\n' "$tomas"
+    done
+    PC_DEF="$(pc_cerca)"
+    while :; do
+      read -r -e -p "  PC que procesa, destino rsync tipo usuario@host:~/claqueta/cola (- = ninguno) [${PC_DEF:-ninguno}]: " pc
+      pc="${pc:-$PC_DEF}"; [ "$pc" = "-" ] && pc=""
+      [ -z "$pc" ] && break
+      case "$pc" in *:*) ;; *) printf '    \033[33mFalta «:ruta» (p. ej. mipc:~/claqueta/cola).\033[0m\n'; continue ;; esac
+      if ssh -o BatchMode=yes -o ConnectTimeout=5 "${pc%%:*}" true 2>/dev/null; then break; fi
+      printf '    \033[33mNo hay conexión SSH sin contraseña con %s. Se guarda igual; Claqueta grabará y lo enviará cuando conecte.\033[0m\n' "${pc%%:*}"
+      break
+    done
   else
     di "No existe $CONFIG y no hay terminal para preguntar: se crea con el proyecto de ejemplo."
   fi
-  proyecto="${proyecto:-$P_DEF}"; tomas="${tomas:-$T_DEF}"
-  proyecto="${proyecto/#\~/$HOME}"; tomas="${tomas/#\~/$HOME}"
+  proyecto="${proyecto:-$P_DEF}"; tomas="${tomas:-$(disco_tomas)/$(basename "$proyecto")}"
   case "$CONFIG" in
     *.json) node -e 'const [f,proyecto,tomas,pc]=process.argv.slice(1);require("fs").writeFileSync(f,JSON.stringify({proyecto,tomas,...(pc?{pc}:{})},null,2)+"\n")' "$CONFIG" "$proyecto" "$tomas" "$pc" ;;
     *) { echo "# Configuración de Claqueta (./claqueta). Rutas absolutas o con ~."
@@ -70,6 +143,16 @@ while IFS='=' read -r clave valor; do
   case "$clave" in proyecto|tomas|compartida|pc|puerto|grabador) printf -v "$clave" '%s' "$valor" ;; esac
 done <<< "$LEIDO"
 [ -n "$proyecto" ] && [ -n "$tomas" ] || fallo "En $CONFIG faltan «proyecto» y «tomas»."
+proyecto="$(ruta "$proyecto")"; tomas="$(ruta "$tomas")"
+# Configuración guardada pero que no sirve (p. ej. una ruta mal tecleada la primera vez):
+# se aparta y se vuelve a preguntar, en vez de fallar cada vez.
+if ! proyecto_valido "$proyecto" || ! tomas_valida "$tomas"; then
+  proyecto_valido "$proyecto" || printf '\033[33m▸ El proyecto %s no tiene prompter/*.txt.\033[0m\n' "$proyecto"
+  tomas_valida "$tomas" || printf '\033[33m▸ No se puede crear ni escribir la carpeta de tomas %s.\033[0m\n' "$tomas"
+  [ -t 0 ] || fallo "Corrige $CONFIG."
+  mv "$CONFIG" "$CONFIG.mal" && di "Aparto la configuración en $CONFIG.mal y pregunto de nuevo."
+  exec "$0" "$@"
+fi
 
 ARGS=(--proyecto "$proyecto" --tomas "$tomas" --puerto "$puerto")
 [ -n "$compartida" ] && ARGS+=(--compartida "$compartida")
