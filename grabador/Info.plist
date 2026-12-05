@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>org.claqueta.grabador</string>
+	<key>CFBundleName</key>
+	<string>claqueta-grabador</string>
+	<key>CFBundleVersion</key>
+	<string>0.1.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Claqueta graba la cámara en cada toma.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Claqueta graba la voz en cada toma.</string>
+</dict>
+</plist>

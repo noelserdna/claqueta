@@ -1,0 +1,43 @@
+import {describe, expect, it} from 'vitest';
+import {encoger, leerGlosario, leerTabla} from './texto';
+
+describe('leerTabla', () => {
+  it('sin barras en los extremos', () => {
+    const t = leerTabla('Script | Cuándo\nnpm test | hoy\nnpm run eval | 1.3.60');
+    expect(t.cabecera).toEqual(['Script', 'Cuándo']);
+    expect(t.filas).toEqual([['npm test', 'hoy'], ['npm run eval', '1.3.60']]);
+  });
+  it('con barras, separador, título y pie', () => {
+    const t = leerTabla('Resultados\n| # | Cat |\n|---|:--|\n| 1 | a |\ntotal: 1');
+    expect(t).toEqual({titulo: ['Resultados'], cabecera: ['#', 'Cat'], filas: [['1', 'a']], pie: ['total: 1']});
+  });
+  it('una línea con « · » es una fila', () => {
+    expect(leerTabla('Lectura 4 · Tras compactar · (cifra)').filas).toEqual([['Lectura 4', 'Tras compactar', '(cifra)']]);
+  });
+});
+
+describe('leerGlosario', () => {
+  it('separa término y definición y quita la línea «Glosario · n.º»', () => {
+    expect(leerGlosario('TERMINAL: una ventana de órdenes\nGlosario · n.º 7')).toEqual({
+      entradilla: [],
+      termino: 'TERMINAL',
+      definicion: 'una ventana de órdenes',
+    });
+  });
+  it('conserva la línea de entradilla', () => {
+    const g = leerGlosario('Windows: PowerShell\nPOWERSHELL: la terminal de Windows\nGlosario · n.º 9');
+    expect(g.termino).toBe('POWERSHELL');
+    expect(g.entradilla).toEqual(['Windows: PowerShell']);
+  });
+  it('sin dos puntos, todo es el término', () => {
+    expect(leerGlosario('Contexto').termino).toBe('Contexto');
+  });
+});
+
+describe('encoger', () => {
+  it('no toca lo que cabe y reduce lo que no', () => {
+    expect(encoger(50, {lineas: 3, caracteres: 40})).toBe(50);
+    expect(encoger(50, {lineas: 8})).toBeLessThan(40);
+    expect(encoger(50, {caracteres: 140})).toBeGreaterThanOrEqual(28);
+  });
+});

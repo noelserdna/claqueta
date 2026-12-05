@@ -1,0 +1,39 @@
+# Configuración del procesador de Claqueta.
+# Las rutas relativas se resuelven respecto a la carpeta de este fichero.
+
+[general]
+hilos = 6                      # hilos de CPU como máximo (ASR y alineador)
+idioma = "es"
+vocabulario = "vocabulario.txt"
+
+[asr]
+modelo = "large-v3-turbo"      # modelo de faster-whisper (o ruta local)
+compute_type = "int8"
+beam_size = 5
+filtro_vad = true              # quita silencios antes de transcribir (menos alucinaciones)
+vocabulario_como = "hotwords"  # "hotwords" (vale para todo el audio) o "initial_prompt" (solo los primeros 30 s)
+
+[alineador]
+modelo = "jonatasgrosman/wav2vec2-large-xlsr-53-spanish"   # wav2vec2 CTC de Hugging Face
+trozo_s = 30                   # el audio se pasa por el modelo en trozos de este tamaño…
+contexto_s = 2                 # …con este contexto a cada lado
+ajustar_a_vad = true           # lleva el inicio/fin de frase al borde de voz más cercano
+ajuste_max_s = 0.35            # …si está a menos de esto
+
+[vad]
+umbral = 0.5
+min_silencio_s = 0.25          # pausas más cortas no cuentan como silencio
+min_voz_s = 0.10
+margen_s = 0.03                # margen que se deja a cada lado de la voz
+
+[veredicto]
+wer_ok = 0.08                  # «ok» si WER ≤ esto y no falta ninguna frase
+wer_falsa = 0.40               # «falsa» si WER > esto…
+falta_falsa = 0.50             # …o si falta más de esta fracción del guion
+frase_omitida_cobertura = 0.50 # una frase «no se dijo» si se reconoce menos de esta fracción de sus palabras
+aviso_desfase_s = 1.0          # aviso si alineador y ASR discrepan más de esto en el inicio de una frase
+
+[cola]
+sondeo_s = 1.0                 # cada cuánto se mira entrada/
+estabilidad_s = 2.0            # una carpeta está lista si lleva este tiempo sin cambiar
+conservar_entrada = true       # guarda audio y ficha en archivo/ (evita reprocesar si vuelven a subirla)

@@ -1,0 +1,86 @@
+{
+  "codigo": "demo",
+  "titulo": "Claqueta en un minuto",
+  "tomas": [
+    {
+      "n": 1, "bloque": "Gancho", "plano": "camara", "palabras": 23, "duracion_estimada_s": 10,
+      "texto": [
+        "Hola, esto es Claqueta.",
+        "Un prompter que graba UNA toma cada vez.",
+        "Si te equivocas, repites solo esa toma.",
+        "Vamos a verlo."
+      ],
+      "acciones": [ { "tras_frase": "Si te equivocas, repites solo esa toma.", "accion": "mirar", "detalle": "a cámara" } ],
+      "piezas": [
+        { "id": 1, "tipo": "slide", "entra_en_frase": null,
+          "texto": "Claqueta en un minuto\nGrabar por tomas, montar sin tocar nada",
+          "duracion_s": 3, "glosario_n": null, "montaje": "Portada: va ANTES de la voz.", "recurso": null },
+        { "id": 2, "tipo": "rotulo_inferior", "entra_en_frase": "Un prompter que graba UNA toma cada vez.",
+          "texto": "Una toma cada vez", "duracion_s": 4, "glosario_n": null, "montaje": "", "recurso": null },
+        { "id": 3, "tipo": "glosario", "entra_en_frase": "Si te equivocas, repites solo esa toma.",
+          "texto": "TOMA: un trozo del guion que se graba de una vez\nGlosario · n.º 1",
+          "duracion_s": 5, "glosario_n": 1, "montaje": "", "recurso": null }
+      ],
+      "tapar": [], "acelerar": [], "variantes": [], "pendientes": []
+    },
+    {
+      "n": 2, "bloque": "Bloque 1 · El guion (1/2)", "plano": "pantalla", "palabras": 22, "duracion_estimada_s": 10,
+      "texto": [
+        "Esto que ves es el guion.",
+        "Cada línea es una FRASE que se lee.",
+        "Las líneas con dos flechas son acciones.",
+        "No se leen: se hacen."
+      ],
+      "acciones": [ { "tras_frase": null, "accion": "abrir", "detalle": "el fichero 01-demo.txt" } ],
+      "piezas": [
+        { "id": 4, "tipo": "captura_señalada", "entra_en_frase": "Cada línea es una FRASE que se lee.",
+          "texto": "Una línea = una frase", "duracion_s": 3, "glosario_n": null,
+          "montaje": "Recuadro sobre la segunda línea del fichero.", "recurso": null },
+        { "id": 5, "tipo": "tabla", "entra_en_frase": "Las líneas con dos flechas son acciones.",
+          "texto": "Empieza por | Qué es | ¿Se lee?\n(nada) | frase | sí\n>> | acción | no\n(( )) | nota | según salga",
+          "duracion_s": null, "glosario_n": null, "montaje": "A pantalla completa hasta el final de la toma.", "recurso": null }
+      ],
+      "tapar": ["nombre de usuario en la barra de título"], "acelerar": [], "variantes": [], "pendientes": []
+    },
+    {
+      "n": 3, "bloque": "Bloque 1 · El guion (2/2)", "plano": "demo", "palabras": 17, "duracion_estimada_s": 9,
+      "texto": [
+        "Ahora lo pruebo en el terminal.",
+        "Ha respondido a la primera.",
+        "Y con eso ya está grabada la demo."
+      ],
+      "acciones": [
+        { "tras_frase": "Ahora lo pruebo en el terminal.", "accion": "teclear", "detalle": "echo \"hola, claqueta\"" },
+        { "tras_frase": "Ahora lo pruebo en el terminal.", "accion": "esperar", "detalle": "a que responda" }
+      ],
+      "piezas": [
+        { "id": 6, "tipo": "aviso", "entra_en_frase": "Ha respondido a la primera.",
+          "texto": "Si da error, se repite solo esta toma", "duracion_s": 4, "glosario_n": null, "montaje": "", "recurso": null },
+        { "id": 7, "tipo": "inserto", "entra_en_frase": "Y con eso ya está grabada la demo.",
+          "texto": "Espera recortada", "duracion_s": 2, "glosario_n": null, "montaje": "Chapa al volver del corte.", "recurso": null }
+      ],
+      "tapar": [], "acelerar": [ { "desde_frase": "Ahora lo pruebo en el terminal.", "motivo": "espera de la respuesta" } ],
+      "variantes": [], "pendientes": []
+    },
+    {
+      "n": 4, "bloque": "Cierre", "plano": "camara", "palabras": 24, "duracion_estimada_s": 10,
+      "texto": [
+        "Eso es TODO.",
+        "Pulsa B si la toma ha salido buena.",
+        "Pulsa R si la quieres repetir.",
+        "Nos vemos en el siguiente vídeo."
+      ],
+      "acciones": [],
+      "piezas": [
+        { "id": 8, "tipo": "analogia", "entra_en_frase": "Eso es TODO.",
+          "texto": "Como una claqueta de cine\nCada toma lleva su número\nLa buena se queda; las demás, no",
+          "duracion_s": 5, "glosario_n": null, "montaje": "Tarjeta a pantalla completa.", "recurso": null },
+        { "id": 9, "tipo": "rotulo_inferior", "entra_en_frase": "Pulsa B si la toma ha salido buena.",
+          "texto": "B = buena", "duracion_s": null, "glosario_n": null, "montaje": "", "recurso": null },
+        { "id": 10, "tipo": "rotulo_inferior", "entra_en_frase": "Pulsa R si la quieres repetir.",
+          "texto": "R = repetir", "duracion_s": 3, "glosario_n": null, "montaje": "", "recurso": null }
+      ],
+      "tapar": [], "acelerar": [], "variantes": [], "pendientes": []
+    }
+  ]
+}

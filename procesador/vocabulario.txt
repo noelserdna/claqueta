@@ -1,0 +1,67 @@
+# Vocabulario del curso: palabras que el ASR puede fallar.
+#
+# Una entrada por línea:
+#     término
+#     término = variante, otra variante
+#     término = variante, otra variante @ cómo suena
+#
+# - El «término» se le pasa al ASR como pista (hotwords / initial_prompt).
+# - Las «variantes» son lo que el ASR suele escribir en su lugar: al comparar
+#   con el guion cuentan como el término (p. ej. «cloud code» ≈ «claude code»).
+# - «@ cómo suena» (opcional) es la pronunciación escrita «a la española»; la usa
+#   el alineador para situar mejor siglas y palabras inglesas.
+# Mayúsculas, tildes y puntuación dan igual. Whisper admite unas 200 «tokens»
+# de pista: no conviene pasar de 60-80 términos.
+
+Claude = cloud, clod, claud, clode, clo, clau @ clod
+Claude Code = cloud code, clod code, claud code, cloudcode, claudecode, cloud cod, clod cod, clau code @ clod coud
+Anthropic = antropic, antrópic, antropik @ anzrópic
+MCP = eme ce pe, emecepé, m c p @ eme ce pe
+Model Context Protocol = model context protocolo @ módel cóntext prótocol
+API = a pi i, ap i @ api
+APIs = apis @ apis
+SDK = ese de ka @ ese de ka
+CLI = ce ele i @ ce ele i
+LLM = ele ele eme @ ele ele eme
+JSON = jason, yeison, yason @ yeison
+JSON-RPC = jason rpc, yeison rpc, json erre pe ce @ yeison erre pe ce
+OAuth = o auth, oauz, o out, oaut @ o auz
+harness = harnes, jarnes, hardness, arnés @ jarnes
+tokens = tóquens, toquens @ tokens
+token = toquen, tóquen @ token
+prompt = promt, pront, prom @ prompt
+prompts = promts, pronts @ prompts
+GitLab = git lab, guitlab, guit lab, gitlap @ guit lab
+GitHub = git hub, guithub, guit hub, github @ guit jab
+commit = comit, cómit, komit @ cómit
+commits = comits @ cómits
+push = pus @ pus
+pull request = pul request, pull recuest @ pul ricuest
+merge = merch, mersh @ merch
+hooks = hucs, jucs, hux, jooks @ jucs
+hook = huc, juc @ juc
+skills = eskils, skils, esquils @ eskils
+skill = eskil, skil @ eskil
+subagentes = sub agentes
+plugin = plaguin, plugín @ plaguin
+plugins = plaguins @ plaguins
+TypeScript = type script, taip script, taipscript @ taip script
+JavaScript = java script, yavascript @ yava script
+Python = paiton, pitón, payton @ páizon
+Node = noud @ noud
+Docker = dóker, doquer @ dóker
+WSL = uve doble ese ele @ uve doble ese ele
+ChatGPT = chat gpt, chat ge pe te, chagepeté @ chat ge pe te
+Opus = opus
+Sonnet = sonet, soné @ sónet
+Haiku = jaiku, haikú @ jaiku
+embeddings = embedings, embedins @ embédins
+RAG = rag @ rag
+workflow = worflow, uorkflou @ uorkflou
+slash = eslash, slas @ eslas
+frontend = front end @ frontend
+backend = back end @ bákend
+endpoint = end point, enpoint @ éndpoint
+streaming = estriming, striming @ estrímin
+USB = u ese be, usb @ u ese be
+DesarrolloMCP = desarrollo mcp, desarrollo eme ce pe @ desarrollo eme ce pe

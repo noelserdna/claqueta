@@ -1,0 +1,38 @@
+{
+  "name": "claqueta-montador",
+  "version": "0.1.0",
+  "description": "Monta el vídeo final a partir de la hoja de montaje, los clips de cada toma y sus tiempos.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "claqueta-montar": "bin/claqueta-montar.mjs",
+    "claqueta-normalizar": "bin/claqueta-normalizar.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "tipos": "tsc --noEmit",
+    "montar": "node bin/claqueta-montar.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "@remotion/fonts": "^4.0.548",
+    "@remotion/media": "^4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.548",
+    "tsx": "^4.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,0 +1,81 @@
+// Preparación del texto de las piezas. Funciones puras.
+
+export const lineas = (texto: string): string[] =>
+  texto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+/** Tamaño de letra que encoge cuando hay muchas líneas o son muy largas. */
+export const encoger = (base: number, opciones: {lineas?: number; caracteres?: number; maxLineas?: number; maxCaracteres?: number}) => {
+  const {lineas: n = 1, caracteres = 0, maxLineas = 4, maxCaracteres = 60} = opciones;
+  let factor = 1;
+  if (n > maxLineas) factor = Math.min(factor, maxLineas / n + 0.12);
+  if (caracteres > maxCaracteres) factor = Math.min(factor, Math.max(0.62, maxCaracteres / caracteres + 0.1));
+  return Math.round(base * Math.max(0.55, factor));
+};
+
+export interface TablaLeida {
+  titulo: string[];
+  cabecera: string[] | null;
+  filas: string[][];
+  pie: string[];
+}
+
+const esSeparador = (celdas: string[]) => celdas.every((c) => /^:?-{2,}:?$/.test(c));
+
+const partirFila = (linea: string): string[] =>
+  linea
+    .replace(/^\s*\|/, '')
+    .replace(/\|\s*$/, '')
+    .split('|')
+    .map((c) => c.trim());
+
+/**
+ * Lee una tabla escrita como Markdown («a | b | c», con o sin barras en los extremos,
+ * con o sin la fila «---»). Las líneas sin barra de antes son título; las de después, pie.
+ * Una sola línea sin barras se parte por « · ».
+ */
+export const leerTabla = (texto: string): TablaLeida => {
+  const todas = lineas(texto);
+  const conBarra = todas.map((l) => l.includes('|'));
+  if (!conBarra.some(Boolean)) {
+    const filas = todas.map((l) => l.split(' · ').map((c) => c.trim()));
+    return {titulo: [], cabecera: filas.length > 1 ? filas[0] : null, filas: filas.length > 1 ? filas.slice(1) : filas, pie: []};
+  }
+  const primera = conBarra.indexOf(true);
+  const ultima = conBarra.lastIndexOf(true);
+  const cuerpo = todas
+    .slice(primera, ultima + 1)
+    .filter((l) => l.includes('|'))
+    .map(partirFila)
+    .filter((f) => !esSeparador(f));
+  return {
+    titulo: todas.slice(0, primera),
+    cabecera: cuerpo.length > 1 ? cuerpo[0] : null,
+    filas: cuerpo.length > 1 ? cuerpo.slice(1) : cuerpo,
+    pie: todas.slice(ultima + 1),
+  };
+};
+
+export interface GlosarioLeido {
+  entradilla: string[];
+  termino: string;
+  definicion: string;
+}
+
+/** «TÉRMINO: definición», con líneas sueltas delante y la línea «Glosario · n.º 7» fuera. */
+export const leerGlosario = (texto: string): GlosarioLeido => {
+  const utiles = lineas(texto).filter((l) => !/^glosario\b/i.test(l));
+  // Si hay varias líneas con dos puntos, manda la que trae el término en mayúsculas.
+  const candidatas = utiles.map((l) => /^([^:]{1,48}):\s+\S/.exec(l)?.[1] ?? null);
+  const enMayusculas = candidatas.findIndex((c) => c !== null && c === c.toUpperCase() && /\p{L}/u.test(c));
+  const k = enMayusculas >= 0 ? enMayusculas : candidatas.findIndex((c) => c !== null);
+  if (k < 0) return {entradilla: utiles.slice(1), termino: utiles[0] ?? '', definicion: ''};
+  const [, termino, definicion] = /^([^:]+):\s+(.*)$/.exec(utiles[k])!;
+  const resto = [...utiles.slice(0, k), ...utiles.slice(k + 1)];
+  return {entradilla: resto, termino: termino.trim(), definicion: definicion.trim()};
+};
+
+export const recortar = (texto: string, max: number): string =>
+  texto.length <= max ? texto : `${texto.slice(0, max - 1).trimEnd()}…`;

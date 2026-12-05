@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claqueta · prompter</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<div id="fallo" hidden role="alert">
+  <div>
+    <strong id="fallo-codigo"></strong>
+    <span id="fallo-mensaje"></span>
+    <p id="fallo-ayuda"></p>
+  </div>
+  <button id="fallo-reintentar" type="button">Reintentar (Intro)</button>
+</div>
+<div id="avisos" aria-live="polite"></div>
+
+<!-- Lista de vídeos -->
+<main id="vista-lista">
+  <header class="barra">
+    <span class="marca">Claqueta</span>
+    <span id="lista-proyecto" class="tenue"></span>
+    <span id="lista-simulado" class="chapa simulado" hidden>SIMULADO</span>
+  </header>
+  <p id="lista-nota" class="nota-simulado" hidden></p>
+  <ul id="videos"></ul>
+  <footer class="leyenda">↑ ↓ elegir · Intro abrir · A ajustes</footer>
+</main>
+
+<!-- Prompter -->
+<main id="vista-prompter" hidden>
+  <header class="barra">
+    <span id="p-video" class="tenue"></span>
+    <span id="p-toma"></span>
+    <span id="p-etiqueta" class="tenue"></span>
+    <span id="p-intento"></span>
+    <span id="p-plano" class="chapa"></span>
+    <span id="p-estado" class="chapa"></span>
+    <span id="p-simulado" class="chapa simulado" hidden>SIMULADO</span>
+    <span class="hueco"></span>
+    <span id="p-pagina" class="tenue"></span>
+    <span id="vumetro" title="nivel del micro"><i id="vumetro-barra"></i></span>
+    <span id="p-tiempo">0:00</span>
+    <span id="rec"><b></b><span id="rec-texto">LISTO</span></span>
+  </header>
+  <section id="texto"><div id="lineas"></div></section>
+  <section id="siguiente"></section>
+  <footer class="leyenda" id="p-leyenda">Espacio grabar/parar · B → buena · R ← repetir · ↑ ↓ toma · E espejo · + − letra · C copiar · T tablero · A ajustes · Esc lista</footer>
+  <div id="cuenta" hidden></div>
+</main>
+
+<!-- Tablero -->
+<div id="tablero" class="capa" hidden>
+  <div class="panel">
+    <h2>Tablero · <span id="t-video"></span> <span id="t-progreso" class="tenue"></span> <a id="t-hoja" target="_blank" rel="noopener" hidden>hoja de grabación</a></h2>
+    <div id="t-avisos" hidden></div>
+    <table>
+      <thead><tr><th>Toma</th><th>Etiqueta</th><th>Plano</th><th>Estado</th><th>Intentos</th><th>Duración</th><th>Veredicto</th></tr></thead>
+      <tbody id="t-filas"></tbody>
+    </table>
+    <p class="leyenda">↑ ↓ elegir · Intro ir a la toma · T o Esc cerrar</p>
+  </div>
+</div>
+
+<!-- Ajustes -->
+<div id="ajustes" class="capa" hidden>
+  <form class="panel" id="a-form">
+    <h2>Ajustes</h2>
+    <p id="a-nota" class="tenue"></p>
+    <label>Cámara <select id="a-camara"></select></label>
+    <label>Micrófono <select id="a-micro"></select></label>
+    <label>Ventana a grabar <select id="a-ventana"></select></label>
+    <label>Fotogramas por segundo
+      <select id="a-fps"><option>24</option><option>25</option><option>30</option><option>50</option><option>60</option></select>
+    </label>
+    <label>Cuenta atrás (segundos, 0 para quitarla) <input id="a-cuenta" type="number" min="0" max="30" step="1"></label>
+    <div class="botones">
+      <button type="button" id="a-recargar">Volver a buscar dispositivos</button>
+      <button type="submit">Guardar (Intro)</button>
+      <button type="button" id="a-cerrar">Cerrar (Esc)</button>
+    </div>
+    <p class="leyenda">Se guardan en la carpeta de tomas (claqueta.config.json).</p>
+  </form>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

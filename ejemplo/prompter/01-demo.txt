@@ -1,0 +1,36 @@
+=== TOMA 1 · Gancho · cámara ===
+Hola, esto es Claqueta.
+Un prompter que graba UNA toma cada vez.
+
+Si te equivocas, repites solo esa toma.
+>> mirar a cámara
+Vamos a verlo.
+
+=== TOMA 2 · Bloque 1 · El guion (1/2) · pantalla ===
+>> abrir el fichero 01-demo.txt
+Esto que ves es el guion.
+Cada línea es una FRASE que se lee.
+(( si el editor muestra otro nombre de fichero, dilo tal como sale ))
+
+Las líneas con dos flechas son acciones.
+No se leen: se hacen.
+
+=== TOMA 3 · Bloque 1 · El guion (2/2) · demo ===
+Ahora lo pruebo en el terminal.
+>> teclear: echo "hola, claqueta" + Intro
+>> esperar a que responda
+--- SI sale A (responde bien) ---
+Ha respondido a la primera.
+--- SI sale B (da error) ---
+Ha dado un error… (( lee el error real de tu pantalla )).
+Lo repito despacio.
+>> teclear: echo hola + Intro
+--- SIGUE ---
+Y con eso ya está grabada la demo.
+
+=== TOMA 4 · Cierre · cámara ===
+Eso es TODO.
+Pulsa B si la toma ha salido buena.
+Pulsa R si la quieres repetir.
+
+Nos vemos en el siguiente vídeo.
