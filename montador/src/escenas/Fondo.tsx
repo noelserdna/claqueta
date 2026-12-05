@@ -7,9 +7,7 @@ import {css} from './tema';
 import type {Tema} from './tema';
 import {encoger, pesosPalabra, recortar} from './texto';
 
-/** ¿Se pinta la animática en este tramo? (falta el clip del plano, o la toma es solo de voz) */
-export const esAnimatica = (segmento: Segmento, tramo: TramoFondo): boolean =>
-  tramo.plano === 'camara' ? !segmento.clips.camara : !segmento.clips.pantalla;
+export {esAnimatica} from './capas';
 
 const url = (src: string) => (/^https?:/.test(src) ? src : staticFile(src));
 

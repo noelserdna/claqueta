@@ -1,7 +1,8 @@
 import React, {useMemo} from 'react';
-import {AbsoluteFill, Sequence} from 'remotion';
+import {AbsoluteFill, Sequence, useCurrentFrame} from 'remotion';
 import type {Carril, PiezaPlan, Plan, Segmento} from '../plan/tipos';
-import {esAnimatica, Fondo, Voz} from './Fondo';
+import {bajoRotulo, haySubtitulos, tramosSinSubtitulos} from './capas';
+import {Fondo, Voz} from './Fondo';
 import {ProveedorTema, useTema} from './contexto';
 import {cargarFuentes, FUENTES_POR_DEFECTO} from './fuentes';
 import type {Fuente} from './fuentes';
@@ -27,6 +28,7 @@ const Pieza: React.FC<{pieza: PiezaPlan; lleno?: boolean}> = ({pieza, lleno}) =>
 
 const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, plan}) => {
   const tema = useTema();
+  const frame = useCurrentFrame(); // fotograma del segmento
   const del = (carril: Carril) => segmento.piezas.filter((p) => p.carril === carril);
   const zona: React.CSSProperties = {position: 'absolute', display: 'flex', flexDirection: 'column', gap: 16};
   return (
@@ -59,8 +61,8 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
         ))}
       </div>
 
-      {/* 5. Abajo a la izquierda: rótulo inferior (sube si hay subtítulos) */}
-      <div style={{...zona, left: tema.margen.x, bottom: plan.subtitulos ? 200 : 84, alignItems: 'flex-start'}}>
+      {/* 5. Abajo a la izquierda: rótulo inferior (sube solo si debajo hay subtítulos) */}
+      <div style={{...zona, left: tema.margen.x, bottom: bajoRotulo(haySubtitulos(plan, segmento, frame)), alignItems: 'flex-start'}}>
         {del('rotulo').map((p) => (
           <Pieza key={p.id} pieza={p} />
         ))}
@@ -69,7 +71,7 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
       {plan.subtitulos ? (
         <Subtitulos
           frases={segmento.frases}
-          ocultos={segmento.fondo.filter((t) => esAnimatica(segmento, t)).map((t): [number, number] => [t.desde, t.desde + t.duracion])}
+          ocultos={tramosSinSubtitulos(segmento)}
         />
       ) : null}
     </AbsoluteFill>
