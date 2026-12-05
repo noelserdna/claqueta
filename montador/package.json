@@ -7,7 +7,8 @@
   "type": "module",
   "bin": {
     "claqueta-montar": "bin/claqueta-montar.mjs",
-    "claqueta-normalizar": "bin/claqueta-normalizar.mjs"
+    "claqueta-normalizar": "bin/claqueta-normalizar.mjs",
+    "claqueta-regiones": "bin/claqueta-regiones.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -22,9 +23,11 @@
     "@remotion/cli": "4.0.548",
     "@remotion/media": "^4.0.548",
     "@remotion/renderer": "4.0.548",
+    "@shikijs/magic-move": "^4.6.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "remotion": "4.0.548",
+    "shiki": "^4.6.0",
     "tsx": "^4.23.0"
   },
   "devDependencies": {

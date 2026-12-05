@@ -184,7 +184,13 @@ describe('piezas', () => {
       {tomas: [toma({piezas: [pieza({id: 7, tipo: 'captura_señalada', recurso: 'capturas/a.png', duracion_s: 2})]})]},
       [{n: 1, recursos: {'7': 'proyecto/capturas/a.png'}}],
     );
-    expect(plan.segmentos[0].piezas[0]).toMatchObject({escena: 'recurso', carril: 'slide', recurso_src: 'proyecto/capturas/a.png'});
+    expect(plan.segmentos[0].piezas[0]).toMatchObject({
+      escena: 'pantalla',
+      carril: 'slide',
+      recurso_src: 'proyecto/capturas/a.png',
+      composicion: 'pantalla',
+      pantalla: {fuente: 'recurso', zoom: null, marcas: []},
+    });
   });
 
   it('duracion_s 0 es una nota de montaje, no una pieza', () => {
@@ -249,7 +255,7 @@ describe('tomas grabadas (tiempos.json y toma.json)', () => {
   it('cada pista se desplaza según su desfase respecto a la voz', () => {
     const [s] = construirPlan({tomas: [toma()]}, [entrada]).segmentos;
     // voz: 0,75 s → 22,5 → 23 fotogramas (redondeo)
-    expect(s.clips.voz).toEqual({src: entrada.clips!.voz, desde: 0, duracion: 255, saltar: 23});
+    expect(s.clips.voz).toEqual({src: entrada.clips!.voz, desde: 0, duracion: 255, saltar: 23, desfase_s: 0});
     // cámara: 0,75 + 0,1 − 0 = 0,85 s → 26 fotogramas
     expect(s.clips.camara).toMatchObject({desde: 0, saltar: 26});
     // pantalla: 0,75 + 0,1 − 0,9 = −0,05 s → empieza 2 fotogramas tarde
@@ -333,7 +339,7 @@ describe('fondo, acciones e intervalo', () => {
 
   it('tapar y acelerar quedan como notas', () => {
     const t = toma({tapar: ['correo'], acelerar: [{desde_frase: 'uno dos', motivo: 'espera'}]});
-    expect(construirPlan({tomas: [t]}).segmentos[0].notas).toEqual(['tapar: correo', 'acelerar desde «uno dos»: espera']);
+    expect(construirPlan({tomas: [t]}).segmentos[0].notas).toEqual(['acelerar desde «uno dos»: espera', 'tapar: correo']);
   });
 
   it('--desde-toma y --hasta-toma', () => {
@@ -347,7 +353,8 @@ describe('fondo, acciones e intervalo', () => {
     const plan = construirPlan(ejemplo, [], {video: '01-demo'});
     expect(plan.video).toBe('01-demo');
     expect(plan.duracion).toBe((3 + 10 + 10 + 9 + 10) * 30);
-    expect(plan.avisos).toEqual([]);
+    // Solo avisa de las capturas que aún no tienen ni recurso ni pantalla.
+    for (const a of plan.avisos) expect(a).toMatch(/(captura_señalada|inserto)\): no hay recurso/);
     const ultimo = plan.segmentos[3];
     // «B = buena» no trae duración: dura hasta que entra «R = repetir».
     const [b, r] = ultimo.piezas.filter((p) => p.carril === 'rotulo');

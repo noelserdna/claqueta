@@ -23,6 +23,110 @@ export interface PiezaMontaje {
   montaje?: string | null;
   recurso?: string | null;
   solo_variante?: string | null;
+  /** Qué hacer sobre la grabación de pantalla o el recurso (zoom, marcas, tapar, código). Ver docs/MONTAJE.md §6. */
+  pantalla?: PantallaMontaje | null;
+  /** Fuerza el plano de composición: `camara`, `dividido`, `pantalla` o `dato`. */
+  plano?: string | null;
+}
+
+// --- escenas de pantalla (docs/MONTAJE.md §6) ---------------------------------------
+/** Región en fracciones del fotograma de la fuente: [x, y, ancho, alto], de 0 a 1 desde arriba a la izquierda. */
+export type Region = [number, number, number, number];
+/** Como se puede escribir una región: [x, y, w, h] o {x, y, w, h}; en fracciones o en tanto por ciento. */
+export type RegionEntrada = Region | {x: number; y: number; w: number; h: number};
+
+export type TipoMarca = 'recuadro' | 'subrayado' | 'flecha' | 'foco';
+
+export interface MarcaMontaje {
+  tipo: TipoMarca | string;
+  region: RegionEntrada;
+  /** Entra cuando empieza esta frase de la toma (si no, al entrar la pieza). */
+  en_frase?: string | null;
+  /** Segundos desde que entra la pieza. */
+  desde_s?: number | null;
+  /** Segundos en pantalla (si no, hasta que acaba la pieza). */
+  duracion_s?: number | null;
+  /** «acento» (por defecto), nombre de un nodo del tema («verde», «ambar», «rojo»…) o color #RRGGBB. */
+  color?: string | null;
+  /** Texto corto en una pastilla junto a la marca. */
+  etiqueta?: string | null;
+  /** Solo flecha: de qué lado llega («izquierda», «derecha», «arriba», «abajo»). */
+  lado?: string | null;
+}
+
+export interface TaparMontaje {
+  /** El texto de `tapar` de la hoja que esta región resuelve (para quitar el aviso). */
+  que?: string | null;
+  region: RegionEntrada;
+  /** `desenfoque` (por defecto) o `bloque` (color del tema). */
+  modo?: 'desenfoque' | 'bloque' | string;
+  desde_frase?: string | null;
+  hasta_frase?: string | null;
+  /** Segundos de la toma (reloj de tiempos.json). */
+  desde_s?: number | null;
+  hasta_s?: number | null;
+}
+
+export interface CodigoMontaje {
+  /** Cita del fichero: `ruta.ext`, `repo@ref:ruta.ext`. La resuelve el CLI. */
+  fichero?: string | null;
+  /** O el código tal cual. */
+  texto?: string | null;
+  lenguaje?: string | null;
+  /** Líneas del fichero que se enseñan, [primera, última] (1 = primera). */
+  lineas?: [number, number] | null;
+  /** Líneas resaltadas: números o intervalos [a, b], del fichero. */
+  resaltar?: Array<number | [number, number]> | null;
+  /** Segunda versión: el código se transforma en esta (magic move). */
+  despues?: Omit<CodigoMontaje, 'despues' | 'cambia_en_frase' | 'cambia_s'> | null;
+  cambia_en_frase?: string | null;
+  /** Segundos desde que entra la pieza. */
+  cambia_s?: number | null;
+}
+
+export interface PantallaMontaje {
+  /** `toma` (pantalla.mov), `codigo`, o la ruta de un recurso del proyecto. Si falta, se elige solo. */
+  fuente?: string | null;
+  /** Segundo del recurso de vídeo en que empieza (por defecto 0). */
+  inicio_s?: number | null;
+  /** Zoom suave a esta región mientras dura la pieza. */
+  zoom?: RegionEntrada | null;
+  marcas?: MarcaMontaje[] | null;
+  /** Atajos: una región o una lista de regiones por tipo de marca. */
+  recuadro?: RegionEntrada | RegionEntrada[] | null;
+  subrayado?: RegionEntrada | RegionEntrada[] | null;
+  flecha?: RegionEntrada | RegionEntrada[] | null;
+  foco?: RegionEntrada | RegionEntrada[] | null;
+  /** Tapar solo mientras dura la pieza. */
+  tapar?: TaparMontaje[] | null;
+  codigo?: CodigoMontaje | null;
+}
+
+export interface AcelerarMontaje {
+  desde_frase: string | null;
+  hasta_frase?: string | null;
+  /** Segundos de la toma (reloj de tiempos.json); mandan sobre las frases. */
+  desde_s?: number | null;
+  hasta_s?: number | null;
+  /** Veces más rápido, o `corte` para quitar el tramo. Si falta: el «×N» del motivo, o 4. */
+  factor?: number | 'corte' | null;
+  motivo?: string;
+}
+
+/** `<proyecto>/regiones/<vídeo>.json`: lo que se fija después de grabar. Ver docs/MONTAJE.md §7. */
+export interface Regiones {
+  video?: string;
+  tomas?: Record<
+    string,
+    {
+      /** id de pieza → lo que se añade o cambia de su `pantalla`. */
+      piezas?: Record<string, PantallaMontaje>;
+      /** Regiones que tapar (se suman a las de la hoja). */
+      tapar?: TaparMontaje[];
+      /** Si está, sustituye al `acelerar` de la hoja para esa toma. */
+      acelerar?: AcelerarMontaje[];
+    }
+  >;
 }
 
 export interface AccionMontaje {
@@ -40,8 +144,9 @@ export interface TomaMontaje {
   texto: string[];
   acciones?: AccionMontaje[];
   piezas?: PiezaMontaje[];
-  tapar?: string[];
-  acelerar?: {desde_frase: string | null; motivo?: string}[];
+  /** Texto libre (queda como nota hasta que tenga región) o una región que tapar. */
+  tapar?: Array<string | TaparMontaje>;
+  acelerar?: AcelerarMontaje[];
   cambios_plano?: {tras_frase: string | null; plano: Plano | string}[];
   variantes?: unknown[];
   pendientes?: string[];
@@ -103,6 +208,17 @@ export interface EntradaToma {
   clips?: {camara?: string | null; pantalla?: string | null; voz?: string | null};
   /** Recursos de pieza ya resueltos: id de pieza → ruta de imagen o vídeo. */
   recursos?: Record<string, string>;
+  /** Código de pieza ya leído: id de pieza → texto (y su segunda versión, si la hay). */
+  codigos?: Record<string, CodigoLeido>;
+  /** Tamaño y duración de los medios, por ruta (si se conocen). */
+  medios?: Record<string, {ancho?: number; alto?: number; duracion_s?: number}>;
+}
+
+export interface CodigoLeido {
+  fichero: string;
+  texto: string;
+  lenguaje: string;
+  despues?: {fichero: string; texto: string; lenguaje: string} | null;
 }
 
 export interface OpcionesPlan {
@@ -126,6 +242,8 @@ export interface OpcionesPlan {
   subtitulos?: boolean;
   /** Piezas con solo_variante distinto de este valor se omiten. */
   variante?: string | null;
+  /** Orden de preferencia de las esquinas para la tarjeta del presentador en el plano pantalla. */
+  esquinas?: Esquina[];
 }
 
 // --- salida -------------------------------------------------------------------
@@ -140,6 +258,8 @@ export type Escena =
   | 'glosario'
   | 'aviso'
   | 'recurso'
+  | 'pantalla'
+  | 'codigo'
   | 'marcador';
 
 export interface PiezaPlan {
@@ -159,6 +279,90 @@ export interface PiezaPlan {
   recurso_src: string | null;
   montaje: string;
   antes_de_la_voz: boolean;
+  /** Plano de composición que pide (null = va encima sin cambiar el plano). */
+  composicion?: Composicion | null;
+  /** Escena `pantalla`: qué medio, con qué encuadre y qué marcas. */
+  pantalla?: PantallaPlan | null;
+  /** Escena `codigo`. */
+  codigo?: CodigoPlan | null;
+}
+
+/** Planos de composición (docs/MONTAJE.md §3). */
+export type Composicion = 'camara' | 'dividido' | 'pantalla' | 'dato';
+export type Esquina = 'abajo-derecha' | 'abajo-izquierda' | 'arriba-derecha' | 'arriba-izquierda';
+
+export interface TramoComposicion {
+  desde: number;
+  duracion: number;
+  composicion: Composicion;
+  /** Pieza que manda en el tramo (null = el plano base de la toma). */
+  pieza: number | string | null;
+  /** Solo `pantalla`: esquina de la tarjeta del presentador. */
+  esquina: Esquina;
+}
+
+export interface MarcaPlan {
+  tipo: TipoMarca;
+  region: Region;
+  /** Fotogramas, relativos a la entrada de la pieza. */
+  desde: number;
+  duracion: number;
+  color: string | null;
+  etiqueta: string | null;
+  lado: 'izquierda' | 'derecha' | 'arriba' | 'abajo' | null;
+}
+
+export interface TaparPlan {
+  region: Region;
+  modo: 'desenfoque' | 'bloque';
+  /** Fotogramas del segmento. */
+  desde: number;
+  duracion: number;
+}
+
+export interface PantallaPlan {
+  /** `toma`: la pantalla.mov de la toma, al ritmo del segmento. `recurso`: `recurso_src`. */
+  fuente: 'toma' | 'recurso';
+  /** Ancho / alto de la fuente. */
+  aspecto: number;
+  /** Segundo del recurso de vídeo en que empieza. */
+  inicio_s: number;
+  zoom: Region | null;
+  marcas: MarcaPlan[];
+}
+
+export interface TokenCodigo {
+  /** Clave estable entre versiones (magic move). */
+  k: string;
+  t: string;
+  /** Línea (0 = primera enseñada) y columna, en caracteres. */
+  l: number;
+  x: number;
+  c?: string;
+  /** 1 cursiva, 2 negrita, 4 subrayado (como Shiki). */
+  e?: number;
+}
+
+export interface VersionCodigo {
+  fichero: string;
+  lenguaje: string;
+  /** Solo las líneas que se enseñan. */
+  texto: string;
+  /** Número de línea en el fichero de la primera que se enseña. */
+  primera: number;
+  /** Intervalos de líneas resaltadas, en números del fichero. */
+  resaltar: Array<[number, number]>;
+  /** Los pone el CLI con Shiki; sin ellos el código sale sin colores. */
+  tokens?: TokenCodigo[];
+  fondo?: string;
+  tinta?: string;
+}
+
+export interface CodigoPlan {
+  antes: VersionCodigo;
+  despues: VersionCodigo | null;
+  /** Fotograma, relativo a la pieza, en que empieza la transición. */
+  cambia: number | null;
 }
 
 export interface PalabraPlan {
@@ -184,6 +388,16 @@ export interface ClipPlan {
   duracion: number;
   /** Fotogramas del fichero que se saltan al principio. */
   saltar: number;
+  /** Segundo del fichero = segundo de la toma (reloj de la voz) + desfase_s. */
+  desfase_s?: number;
+}
+
+/** Tramo de la línea de tiempo con un ritmo: `duracion` fotogramas desde `origen_s` de la toma, a ×`factor`. */
+export interface TramoRitmo {
+  desde: number;
+  duracion: number;
+  origen_s: number;
+  factor: number;
 }
 
 export interface TramoFondo {
@@ -223,7 +437,15 @@ export interface Segmento {
   frases: FrasePlan[];
   piezas: PiezaPlan[];
   acciones: AccionPlan[];
-  /** Lo que la hoja pide y el montador v1 no hace solo (tapar, acelerar, notas). */
+  /** Ritmo de las pistas (acelerar): tramos seguidos que cubren el cuerpo del segmento. Sin acelerar, uno a ×1. */
+  ritmo?: TramoRitmo[];
+  /** Regiones de la pantalla que se tapan, en fotogramas del segmento. */
+  tapar?: TaparPlan[];
+  /** Ancho / alto de pantalla.mov. */
+  aspecto_pantalla?: number;
+  /** Plano de composición en cada momento. */
+  composicion?: TramoComposicion[];
+  /** Lo que la hoja pide y el montador no hace solo (tapar sin región, acelerar sin espera, notas). */
   notas: string[];
 }
 

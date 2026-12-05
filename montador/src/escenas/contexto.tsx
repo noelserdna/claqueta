@@ -16,3 +16,16 @@ export const ProveedorTema: React.FC<Contexto & {children: React.ReactNode}> = (
 
 export const useTema = (): Tema => useContext(C).tema;
 export const useEtiqueta = (): string => useContext(C).etiqueta;
+
+/** Caja en la que se pinta una pieza de contenido (el hueco que deja el presentador). */
+export interface Caja {
+  w: number;
+  h: number;
+  /** true dentro de un plano con presentador: sin fondo propio (se ve el del plano). */
+  enCaja: boolean;
+}
+const CCaja = createContext<Caja>({w: 1920, h: 1080, enCaja: false});
+export const ProveedorCaja: React.FC<{caja: Caja; children: React.ReactNode}> = ({caja, children}) => (
+  <CCaja.Provider value={caja}>{children}</CCaja.Provider>
+);
+export const useCaja = (): Caja => useContext(CCaja);

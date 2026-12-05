@@ -1,7 +1,8 @@
 import React from 'react';
 import {Audio, Video} from '@remotion/media';
 import {AbsoluteFill, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import type {ClipPlan, Segmento, TramoFondo} from '../plan/tipos';
+import type {ClipPlan, Segmento, TramoFondo, TramoRitmo} from '../plan/tipos';
+import {PistaConRitmo} from './Pantalla';
 import {useTema} from './contexto';
 import {css} from './tema';
 import type {Tema} from './tema';
@@ -43,12 +44,8 @@ const circulo = (tema: Tema): React.CSSProperties => ({
   boxSizing: 'border-box',
 });
 
-/** Voz de la toma. */
-export const Voz: React.FC<{clip: ClipPlan}> = ({clip}) => (
-  <Sequence from={clip.desde} durationInFrames={clip.duracion} layout="none" name="Voz">
-    <Audio src={url(clip.src)} trimBefore={clip.saltar} />
-  </Sequence>
-);
+/** Voz de la toma: suena en los tramos a ×1 (en los acelerados no hay voz que oír). */
+export const Voz: React.FC<{clip: ClipPlan; ritmo?: TramoRitmo[]}> = ({clip, ritmo}) => <PistaConRitmo clip={clip} ritmo={ritmo} audio nombre="Voz" />;
 
 /**
  * Fondo de un tramo:

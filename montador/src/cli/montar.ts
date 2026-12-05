@@ -1,13 +1,17 @@
 // claqueta-montar: hoja de montaje + tomas + tiempos → plan.json → MP4.
 import {spawn} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
-import {construirPlan} from '../plan';
-import type {Montaje, Plan} from '../plan';
+import {combinarRegiones, construirPlan} from '../plan';
+import type {Montaje, Plan, Regiones} from '../plan';
+import {resolverTema} from '../escenas/tema';
 import type {TemaProyecto} from '../escenas/tema';
+import {colorearCodigo} from './codigo';
 import {carpetaDelVideo, descubrir} from './descubrir';
+import {medirMedios} from './medir';
+import {prepararPublica} from './publica';
 import {prepararFuentes} from './fuentes';
 import {normalizar} from './normalizar';
 
@@ -21,6 +25,8 @@ const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
   --tema <fichero.json>   usa este tema en vez de <proyecto>/tema.json («no» = tema por defecto)
   --tomas <carpeta>       carpeta de tomas del grabador (dentro: <vídeo>/toma-NN/intento-K/)
   --tiempos <carpeta>     carpeta hecho/ del procesador (dentro: <vídeo>/toma-NN-intento-K/tiempos.json)
+  --regiones <fichero>    regiones fijadas tras grabar (por defecto <proyecto>/regiones/<vídeo>.json; «no» = sin)
+  --repos <carpeta>       carpeta con los clones de los repos citados como repo@ref:ruta (código con git show)
   --maqueta               lo que falte (tiempos, clips, voz) se pinta como animática en vez de dar error
   --salida <fichero.mp4>  por defecto out/<vídeo>.mp4 (out/<vídeo>-maqueta.mp4 en maqueta)
   --desde-toma N          primera toma que entra
@@ -68,17 +74,6 @@ const resumen = (plan: Plan) => {
   if (notas) console.log(`\n${notas} nota(s) de montaje que esta versión no aplica sola (tapar, acelerar…): están en el plan, en «notas».`);
 };
 
-/** Carpeta pública del render: tipografías, y enlaces a las tomas y al proyecto. */
-const prepararPublica = (trabajo: string, tomasVideo: string | null, proyecto: string): string => {
-  const publica = join(trabajo, 'public');
-  rmSync(publica, {recursive: true, force: true});
-  mkdirSync(publica, {recursive: true});
-  cpSync(join(RAIZ, 'public'), publica, {recursive: true});
-  if (tomasVideo) symlinkSync(resolve(tomasVideo), join(publica, 'tomas'), 'dir');
-  symlinkSync(resolve(proyecto), join(publica, 'proyecto'), 'dir');
-  return publica;
-};
-
 const main = async () => {
   const {values: o, positionals} = parseArgs({
     allowPositionals: true,
@@ -86,6 +81,8 @@ const main = async () => {
       proyecto: {type: 'string'},
       tomas: {type: 'string'},
       tiempos: {type: 'string'},
+      regiones: {type: 'string'},
+      repos: {type: 'string'},
       maqueta: {type: 'boolean', default: false},
       salida: {type: 'string'},
       'desde-toma': {type: 'string'},
@@ -121,16 +118,45 @@ const main = async () => {
   const rutaHoja = join(proyecto, 'montaje', `${video}.json`);
   if (!existsSync(rutaHoja)) return fallo(`No existe la hoja de montaje ${rutaHoja}`);
   let montaje: Montaje;
+
   try {
     montaje = JSON.parse(readFileSync(rutaHoja, 'utf8'));
   } catch (e) {
     return fallo(`La hoja ${rutaHoja} no es JSON válido: ${(e as Error).message}`);
   }
+  // 1b. Regiones fijadas después de grabar (zoom, marcas, tapar, acelerar): se combinan con la hoja.
+  const avisosRegiones: string[] = [];
+  const rutaRegiones = o.regiones === 'no' ? null : resolve(o.regiones ?? join(proyecto, 'regiones', `${video}.json`));
+  if (rutaRegiones && existsSync(rutaRegiones)) {
+    let regiones: Regiones;
+    try {
+      regiones = JSON.parse(readFileSync(rutaRegiones, 'utf8'));
+    } catch (e) {
+      return fallo(`Las regiones ${rutaRegiones} no son JSON válido: ${(e as Error).message}`);
+    }
+    montaje = combinarRegiones(montaje, regiones, (m) => avisosRegiones.push(m));
+    console.log(`Regiones: ${rutaRegiones}`);
+  } else if (o.regiones && o.regiones !== 'no') return fallo(`No existe el fichero de regiones ${rutaRegiones}`);
+
+  // 1c. Tema: lo marca el proyecto (también decide las esquinas preferidas de la tarjeta).
+  const rutaTema = o.tema === 'no' ? null : resolve(o.tema ?? join(proyecto, 'tema.json'));
+  let tema: TemaProyecto | null = null;
+  if (rutaTema && existsSync(rutaTema)) {
+    try {
+      tema = JSON.parse(readFileSync(rutaTema, 'utf8'));
+    } catch (e) {
+      return fallo(`El tema ${rutaTema} no es JSON válido: ${(e as Error).message}`);
+    }
+  } else if (o.tema && o.tema !== 'no') return fallo(`No existe el tema ${rutaTema}`);
+  const temaResuelto = resolverTema(tema);
+
   const tomasVideo = carpetaDelVideo(o.tomas, video);
   const tiemposVideo = carpetaDelVideo(o.tiempos, video);
   if (o.tomas && !tomasVideo) console.warn(`  · no existe la carpeta de tomas ${o.tomas}`);
   if (o.tiempos && !tiemposVideo) console.warn(`  · no existe la carpeta de tiempos ${o.tiempos}`);
-  const {entradas, avisos: avisosDisco} = descubrir(montaje, video, tomasVideo, tiemposVideo, proyecto);
+  const {entradas, avisos: avisosDisco, enDisco} = descubrir(montaje, video, tomasVideo, tiemposVideo, proyecto, 'tomas', o.repos ? resolve(o.repos) : null);
+  const medios = await medirMedios(enDisco);
+  for (const e of entradas) e.medios = medios;
 
   // 2. Calcular el plan.
   const margen = numero('margen', o.margen);
@@ -147,11 +173,13 @@ const main = async () => {
       subtitulos: o.subtitulos,
       marcadores: o['sin-marcadores'] ? false : o.marcadores,
       variante: o.variante ?? null,
+      esquinas: temaResuelto.planos.pantalla.esquinas,
     });
   } catch (e) {
     return fallo((e as Error).message);
   }
-  plan.avisos.unshift(...avisosDisco);
+  plan.avisos.unshift(...avisosRegiones, ...avisosDisco);
+  plan.avisos.push(...(await colorearCodigo(plan, temaResuelto.color.codigo, typeof tema?.shiki === 'string' ? tema.shiki : null)));
   if (plan.maqueta && !o.maqueta) {
     resumen(plan);
     return fallo('Falta algún clip o la voz de alguna toma (mira los avisos). Con --maqueta se monta igual, con animática.');
@@ -169,16 +197,14 @@ const main = async () => {
 
   // 3b. Aspecto: el tema lo pone el proyecto.
   const publica = prepararPublica(trabajo, tomasVideo, proyecto);
-  const rutaTema = o.tema === 'no' ? null : resolve(o.tema ?? join(proyecto, 'tema.json'));
-  let tema: TemaProyecto | null = null;
-  if (rutaTema && existsSync(rutaTema)) {
-    try {
-      tema = JSON.parse(readFileSync(rutaTema, 'utf8'));
-    } catch (e) {
-      return fallo(`El tema ${rutaTema} no es JSON válido: ${(e as Error).message}`);
-    }
-  } else if (o.tema && o.tema !== 'no') return fallo(`No existe el tema ${rutaTema}`);
-  const {fuentes, avisos: avisosFuentes} = await prepararFuentes(tema, proyecto, publica);
+  const {fuentes: fuentesTema, avisos: avisosFuentes} = await prepararFuentes(tema, proyecto, publica);
+  // Monoespaciada de la escena de código (OFL), con la misma caché: solo si hay código.
+  const hayCodigo = plan.segmentos.some((s) => s.piezas.some((p) => p.codigo));
+  const mono = hayCodigo
+    ? await prepararFuentes({tipografia: {familia: 'JetBrains Mono', fuente_google: 'JetBrains Mono:wght@400;700'}}, proyecto, publica)
+    : {fuentes: [], avisos: []};
+  const fuentes = [...fuentesTema, ...mono.fuentes];
+  avisosFuentes.push(...mono.avisos);
   for (const a of avisosFuentes) console.warn(`  · ${a}`);
   console.log(`Tema: ${tema ? `${tema.nombre ?? 'del proyecto'} (${rutaTema})` : 'el de Claqueta (el proyecto no trae tema.json)'}`);
   const inputProps = {plan, tema, fuentes};

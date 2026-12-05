@@ -1,10 +1,24 @@
-import {clasificar, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
+import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
+import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
+import {composicionBase, composicionDePieza, ESQUINAS, tramosDeComposicion} from './composicion';
+import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
+import {construirRitmo, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
+import type {TramoAcelerado} from './ritmo';
 import {repartirFrases, tiemposEstimados} from './estimar';
 import {abreFrase, casarPalabras, presentar} from './palabras';
 import {buscarFrase, normalizar} from './texto';
 import type {
   AccionPlan,
   ClipPlan,
+  CodigoLeido,
+  CodigoPlan,
+  Composicion,
+  MarcaPlan,
+  PantallaPlan,
+  PiezaMontaje,
+  TaparMontaje,
+  TaparPlan,
+  TipoMarca,
   EntradaToma,
   FraseTiempos,
   Montaje,
@@ -85,6 +99,7 @@ const construirSegmento = (
   entrada: EntradaToma | undefined,
   o: Required<Pick<OpcionesPlan, 'fps' | 'margen_antes_s' | 'margen_despues_s' | 'duracion_portada_s' | 'palabras_por_segundo'>> & {
     variante: string | null;
+    esquinas?: OpcionesPlan['esquinas'];
   },
   avisarPlan: (m: string) => void,
 ): Omit<Segmento, 'desde'> => {
@@ -109,7 +124,18 @@ const construirSegmento = (
     t0 = 0;
     t1 = Math.max(tiempos.duracion_s, 1 / fps);
   }
-  const cuerpo = Math.max(1, Math.round((t1 - t0) * fps));
+  // Frases en segundos de la toma, y tramos acelerados (solo con tiempos reales: en maqueta no hay esperas).
+  const frasesT = frasesDeLaToma(toma, tiempos, avisar);
+  let acelerados: TramoAcelerado[] = [];
+  if (toma.acelerar?.length) {
+    if (reales) {
+      const r = resolverAcelerar(toma.acelerar, toma.texto, frasesT, t0, t1);
+      acelerados = r.tramos;
+      notas.push(...r.notas);
+    } else {
+      for (const a of toma.acelerar) notas.push(`acelerar desde «${a.desde_frase ?? 'inicio de toma'}»: ${a.motivo ?? ''}`.trim());
+    }
+  }
 
   // 2. Piezas que van antes de la voz: alargan el segmento por delante.
   const piezasHoja = (toma.piezas ?? []).filter((p) => {
@@ -131,11 +157,12 @@ const construirSegmento = (
     entradasAntes.set(k, antes);
     antes += fotogramasDe(p.duracion_s && p.duracion_s > 0 ? p.duracion_s : o.duracion_portada_s);
   });
+  const ritmo = construirRitmo(t0, t1, acelerados, fps, antes);
+  const cuerpo = Math.max(1, ritmo.reduce((n, r) => n + r.duracion, 0));
   const duracion = antes + cuerpo;
-  const fotograma = (t: number) => antes + Math.min(cuerpo, Math.max(0, Math.round((t - t0) * fps)));
+  const fotograma = (t: number) => Math.min(antes + cuerpo, Math.max(antes, fotogramaEnRitmo(ritmo, t, fps)));
 
   // 3. Frases y palabras, en fotogramas del segmento.
-  const frasesT = frasesDeLaToma(toma, tiempos, avisar);
   const frases = frasesT.map((f) => ({
     i: f.i,
     texto: f.texto,
@@ -159,21 +186,43 @@ const construirSegmento = (
 
   // 4. Piezas: entrada en su frase, salida por duración o por la siguiente de su carril.
   type Borrador = Omit<PiezaPlan, 'duracion'> & {duracion: number | null};
+  const pantallaToma = entrada?.clips?.pantalla ?? null;
+  const pistaPantalla = entrada?.ficha?.pistas?.pantalla;
+  const aspectoDe = (src: string | null, ancho?: number, alto?: number): number => {
+    const m = src ? entrada?.medios?.[src] : undefined;
+    const w = m?.ancho ?? ancho;
+    const h = m?.alto ?? alto;
+    return w && h ? Math.round((w / h) * 10000) / 10000 : 16 / 9;
+  };
+  const aspectoPantalla = aspectoDe(pantallaToma, pistaPantalla?.ancho, pistaPantalla?.alto);
+  const especiales = new Map<Borrador, {hoja: PiezaMontaje; codigo: CodigoLeido | null}>();
   const borradores = piezasHoja.map((p, k): Borrador => {
     const recursoSrc = entrada?.recursos?.[String(p.id)] ?? null;
-    const {carril, escena} = clasificar(p, recursoSrc);
+    const fuente = elegirFuente(p, recursoSrc, entrada?.codigos?.[String(p.id)] ?? null, Boolean(pantallaToma));
+    const {carril, escena} = fuente.escena ? {carril: 'slide' as const, escena: fuente.escena} : clasificar(p, null);
     if (!(TIPOS_ADMITIDOS as readonly string[]).includes(p.tipo)) {
       avisar(`pieza ${p.id}: tipo «${p.tipo}» desconocido; se deja un marcador`);
+    }
+    if (escena === 'marcador' && (p.tipo === 'captura_señalada' || p.tipo === 'inserto')) {
+      avisar(
+        `pieza ${p.id} (${p.tipo}): no hay recurso${p.recurso ? ` «${p.recurso.slice(0, 50)}»` : ''} ni pantalla.mov; solo sale como marcador en la maqueta`,
+      );
     }
     const esAntes = entradasAntes.has(k);
     const desde = esAntes ? entradasAntes.get(k)! : entradaDeFrase(p.entra_en_frase, `pieza ${p.id}`);
     const conDuracion = typeof p.duracion_s === 'number' && p.duracion_s > 0;
-    const duracionPropia = esAntes
+    let duracionPropia = esAntes
       ? fotogramasDe(conDuracion ? p.duracion_s! : o.duracion_portada_s)
       : conDuracion
         ? fotogramasDe(p.duracion_s!)
         : null;
-    return {
+    // Un clip del proyecto no dura más que el propio clip.
+    const largo = fuente.tipo === 'recurso' && recursoSrc && esVideo(recursoSrc) ? entrada?.medios?.[recursoSrc]?.duracion_s : undefined;
+    if (largo) {
+      const tope = fotogramasDe(Math.max(0.5, largo - (p.pantalla?.inicio_s ?? 0)));
+      duracionPropia = Math.min(duracionPropia ?? tope, tope);
+    }
+    const borrador: Borrador = {
       id: p.id,
       tipo: p.tipo,
       carril,
@@ -187,7 +236,20 @@ const construirSegmento = (
       recurso_src: recursoSrc,
       montaje: p.montaje ?? '',
       antes_de_la_voz: esAntes,
+      ...(fuente.tipo === 'toma' || fuente.tipo === 'recurso'
+        ? {
+            pantalla: {
+              fuente: fuente.tipo,
+              aspecto: fuente.tipo === 'toma' ? aspectoPantalla : aspectoDe(recursoSrc),
+              inicio_s: Math.max(0, p.pantalla?.inicio_s ?? 0),
+              zoom: null,
+              marcas: [],
+            },
+          }
+        : {}),
     };
+    if (fuente.tipo) especiales.set(borrador, {hoja: p, codigo: fuente.codigo});
+    return borrador;
   });
   const piezas = (
     resolverSolapes(borradores, duracion, {
@@ -196,6 +258,79 @@ const construirSegmento = (
       alDescartar: (p, motivo) => avisar(`pieza ${p.id} (${p.tipo}) no se monta: ${motivo}`),
     }) as PiezaPlan[]
   ).sort((x, y) => x.desde - y.desde);
+
+  // 4b. Escenas de pantalla y de código: zoom, marcas, tapar y versiones, ya con la entrada definitiva de cada pieza.
+  const tapar: TaparPlan[] = [];
+  const frameDeFrase = (frase: string | null | undefined, que: string): number | null => {
+    if (!frase) return null;
+    const i = buscarFrase(toma.texto, frase);
+    if (i < 0) {
+      avisar(`${que}: la frase «${frase}» no está en el texto de la toma`);
+      return null;
+    }
+    return frases[i].desde;
+  };
+  const aTapar = (t: TaparMontaje, desde: number, hasta: number, que: string): TaparPlan | null => {
+    const region = aRegion(t.region);
+    if (!region) {
+      avisar(`${que}: región no válida`);
+      return null;
+    }
+    const a = frameDeFrase(t.desde_frase, que) ?? (typeof t.desde_s === 'number' ? fotograma(t.desde_s) : desde);
+    const fin = t.hasta_frase ? (() => {
+      const i = buscarFrase(toma.texto, t.hasta_frase!);
+      return i < 0 ? hasta : frases[i].hasta;
+    })() : typeof t.hasta_s === 'number' ? fotograma(t.hasta_s) : hasta;
+    const b = Math.min(fin, duracion);
+    return b > a ? {region, modo: t.modo === 'bloque' ? 'bloque' : 'desenfoque', desde: a, duracion: b - a} : null;
+  };
+  for (const p of piezas) {
+    const extra = especiales.get(p as unknown as Borrador);
+    if (!extra) continue;
+    const spec = extra.hoja.pantalla ?? {};
+    const que = `pieza ${p.id}`;
+    if (p.pantalla) {
+      p.pantalla.zoom = spec.zoom ? aRegion(spec.zoom) : null;
+      if (spec.zoom && !p.pantalla.zoom) avisar(`${que}: el zoom no es una región válida`);
+      p.pantalla.marcas = marcasDe(spec)
+        .map((m): MarcaPlan | null => {
+          const region = aRegion(m.region);
+          const tipo = String(m.tipo) as TipoMarca;
+          if (!region || !(TIPOS_MARCA as readonly string[]).includes(tipo)) {
+            avisar(`${que}: marca «${m.tipo}» sin región válida; se ignora`);
+            return null;
+          }
+          const absoluto = frameDeFrase(m.en_frase, `${que}, marca`);
+          const d = Math.min(
+            Math.max(0, absoluto !== null ? absoluto - p.desde : typeof m.desde_s === 'number' ? Math.round(m.desde_s * fps) : 0),
+            Math.max(0, p.duracion - 1),
+          );
+          const dur = typeof m.duracion_s === 'number' && m.duracion_s > 0 ? Math.round(m.duracion_s * fps) : p.duracion - d;
+          const lado = String(m.lado ?? '').toLowerCase();
+          return {
+            tipo,
+            region,
+            desde: d,
+            duracion: Math.max(1, Math.min(dur, p.duracion - d)),
+            color: m.color ?? null,
+            etiqueta: m.etiqueta ?? null,
+            lado: (['izquierda', 'derecha', 'arriba', 'abajo'] as const).find((x) => x === lado) ?? null,
+          };
+        })
+        .filter((m): m is MarcaPlan => m !== null);
+    }
+    for (const t of spec.tapar ?? []) {
+      const r = aTapar(t, p.desde, p.desde + p.duracion, `${que}, tapar`);
+      if (r) tapar.push(r);
+    }
+    if (p.escena === 'codigo' && extra.codigo) p.codigo = planDeCodigo(extra.hoja, extra.codigo, p, (f) => frameDeFrase(f, `${que}, código`), fps);
+  }
+  for (const t of toma.tapar ?? []) {
+    if (typeof t === 'object' && t !== null) {
+      const r = aTapar(t, 0, duracion, `tapar${t.que ? ` «${t.que}»` : ''}`);
+      if (r) tapar.push(r);
+    }
+  }
 
   // 5. Fondo: el plano de la toma y sus cambios.
   const cambios = (toma.cambios_plano ?? [])
@@ -216,10 +351,17 @@ const construirSegmento = (
   const clip = (src: string | null | undefined, inicioPista: number): ClipPlan | null => {
     if (!src) return null;
     // Segundo de la pista que corresponde al inicio del recorte.
-    const s = t0 + vozInicio - inicioPista;
-    const retraso = s < 0 ? Math.min(cuerpo, Math.round(-s * fps)) : 0;
-    if (cuerpo - retraso <= 0) return null;
-    return {src, desde: antes + retraso, duracion: cuerpo - retraso, saltar: s > 0 ? Math.round(s * fps) : 0};
+    const desfase = vozInicio - inicioPista;
+    const s = t0 + desfase;
+    const entra = s < 0 ? fotograma(-desfase) : antes;
+    if (antes + cuerpo - entra <= 0) return null;
+    return {
+      src,
+      desde: entra,
+      duracion: antes + cuerpo - entra,
+      saltar: s > 0 ? Math.round(s * fps) : 0,
+      desfase_s: redondear(desfase),
+    };
   };
   const clips = {
     camara: clip(entrada?.clips?.camara, pistas?.camara?.inicio_s ?? 0),
@@ -245,11 +387,18 @@ const construirSegmento = (
     })
     .filter((a) => a.duracion > 0);
 
-  // 8. Lo que la hoja pide y esta versión no hace sola.
-  for (const t of toma.tapar ?? []) notas.push(`tapar: ${t}`);
-  for (const a of toma.acelerar ?? []) {
-    notas.push(`acelerar desde «${a.desde_frase ?? 'inicio de toma'}»: ${a.motivo ?? ''}`.trim());
+  // 8. Lo que la hoja pide y no se puede hacer solo.
+  for (const t of taparSinRegion(toma.tapar ?? [])) {
+    notas.push(`tapar: ${t}`);
+    if (reales && clips.pantalla) avisar(`hay que tapar «${t}» y no tiene región: ponla en regiones/<vídeo>.json`);
   }
+
+  // 9. Plano de composición en cada momento.
+  const baseEn = (f: number): Composicion => composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano});
+  for (const p of piezas) {
+    p.composicion = composicionDePieza(p, especialesHoja(p, piezasHoja)?.plano, baseEn(p.desde));
+  }
+  const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);
   for (const p of toma.pendientes ?? []) notas.push(`pendiente: ${p}`);
 
@@ -268,8 +417,77 @@ const construirSegmento = (
     frases,
     piezas,
     acciones,
+    ritmo,
+    tapar,
+    aspecto_pantalla: aspectoPantalla,
+    composicion,
     notas,
   };
+};
+
+const especialesHoja = (p: PiezaPlan, hoja: PiezaMontaje[]): PiezaMontaje | undefined => hoja.find((h) => h.id === p.id);
+
+/**
+ * De dónde sale una pieza que enseña algo:
+ * - recurso que existe como fichero → `recurso` (salvo que `pantalla.fuente` pida otra cosa);
+ * - `pantalla.fuente`: `toma` o `codigo`, si existen;
+ * - captura_señalada: la pantalla de la toma y, si no hay, el código; inserto: al revés;
+ * - cualquier pieza con el texto entre ``` → código.
+ * Sin fuente: null (la pieza se clasifica como siempre; una captura queda de marcador).
+ */
+const elegirFuente = (
+  p: PiezaMontaje,
+  recursoSrc: string | null,
+  leido: CodigoLeido | null,
+  hayPantalla: boolean,
+): {tipo: 'toma' | 'recurso' | 'codigo' | null; escena: 'pantalla' | 'codigo' | null; codigo: CodigoLeido | null} => {
+  const spec = p.pantalla ?? {};
+  const enLinea = spec.codigo?.texto
+    ? {fichero: spec.codigo.fichero ?? '', texto: spec.codigo.texto, lenguaje: spec.codigo.lenguaje ?? lenguajeDe(spec.codigo.fichero ?? '')}
+    : null;
+  const cercado = codigoCercado(p.texto);
+  const codigo = leido ?? enLinea ?? (cercado ? {fichero: '', texto: cercado.texto, lenguaje: cercado.lenguaje} : null);
+  const forzada = (spec.fuente ?? '').toLowerCase();
+  const de = (tipo: 'toma' | 'recurso' | 'codigo') =>
+    ({tipo, escena: tipo === 'codigo' ? ('codigo' as const) : ('pantalla' as const), codigo: tipo === 'codigo' ? codigo : null});
+  if (forzada === 'codigo' && codigo) return de('codigo');
+  if (forzada === 'toma' && hayPantalla) return de('toma');
+  if (recursoSrc) return de('recurso');
+  const deCaptura = p.tipo === 'captura_señalada' || p.tipo === 'inserto' || Boolean(spec.zoom || spec.marcas || spec.recuadro);
+  if (deCaptura) {
+    const orden: Array<'toma' | 'codigo'> = p.tipo === 'inserto' ? ['codigo', 'toma'] : ['toma', 'codigo'];
+    for (const t of orden) if (t === 'toma' ? hayPantalla : codigo) return de(t);
+  }
+  if (cercado || (enLinea && forzada !== 'toma')) return de('codigo');
+  return {tipo: null, escena: null, codigo: null};
+};
+
+/** Versión (o versiones) del código que se pinta, con la ventana de líneas y los resaltados. */
+const planDeCodigo = (
+  hoja: PiezaMontaje,
+  leido: CodigoLeido,
+  p: PiezaPlan,
+  frameDeFrase: (f: string | null | undefined) => number | null,
+  fps: number,
+): CodigoPlan => {
+  const spec = hoja.pantalla?.codigo ?? {};
+  const resaltar = spec.resaltar ? aIntervalos(spec.resaltar) : lineasDeNota(hoja.montaje);
+  const antes = versionDeCodigo(leido.texto, leido.fichero, leido.lenguaje, resaltar, spec.lineas ?? null);
+  let despues = null;
+  let cambia: number | null = null;
+  const d = leido.despues ?? (spec.despues?.texto ? {fichero: spec.despues.fichero ?? leido.fichero, texto: spec.despues.texto, lenguaje: spec.despues.lenguaje ?? leido.lenguaje} : null);
+  if (d) {
+    despues = versionDeCodigo(d.texto, d.fichero, d.lenguaje, aIntervalos(spec.despues?.resaltar), spec.despues?.lineas ?? spec.lineas ?? null);
+    const absoluto = frameDeFrase(spec.cambia_en_frase);
+    cambia =
+      absoluto !== null
+        ? absoluto - p.desde
+        : typeof spec.cambia_s === 'number'
+          ? Math.round(spec.cambia_s * fps)
+          : Math.round(p.duracion / 2);
+    cambia = Math.max(0, Math.min(cambia, p.duracion - 1));
+  }
+  return {antes, despues, cambia};
 };
 
 const redondear = (n: number) => Math.round(n * 1000) / 1000;
@@ -308,7 +526,7 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
   let cursor = 0;
   let maqueta = false;
   const segmentos: Segmento[] = elegidas.map((toma) => {
-    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null}, avisar);
+    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null, esquinas: opciones.esquinas}, avisar);
     if (!completo(s)) {
       maqueta = true;
       if (!o.maqueta) avisar(`toma ${toma.n}: falta algún clip o la voz; se pinta la animática`);

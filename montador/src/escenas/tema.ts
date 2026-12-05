@@ -10,8 +10,36 @@ export interface Estilo {
   mayusculas?: boolean;
 }
 
+/** Proporciones de los planos de composición (docs/MONTAJE.md §3). Fracciones del cuadro salvo donde dice px. */
+export interface Planos {
+  /** Duración de las transiciones entre planos, en fotogramas a 30 fps. */
+  transicion: number;
+  tarjeta: {radio: number; borde: number};
+  dividido: {
+    /** Ancho del contenido, en fracción del cuadro. */
+    contenido: number;
+    /** Tarjeta vertical del presentador: [x, y, ancho, alto]. */
+    tarjeta: [number, number, number, number];
+  };
+  pantalla: {
+    /** Margen del área de la captura, en px. */
+    margen: number;
+    tarjeta: {ancho: number; aspecto: number; margen: number};
+    /** Orden de preferencia de las esquinas. */
+    esquinas: Array<'abajo-derecha' | 'abajo-izquierda' | 'arriba-derecha' | 'arriba-izquierda'>;
+  };
+  camara: {
+    /** Hueco libre junto al presentador para un elemento gráfico: [x, y, ancho, alto]. */
+    hueco: [number, number, number, number];
+  };
+  fondo: {brillo: boolean; reticula: boolean};
+}
+
 export interface Tema {
   nombre: string;
+  /** Logotipo (ruta en la carpeta pública), arriba a la derecha en todo el vídeo. */
+  logo: string | null;
+  planos: Planos;
   color: {
     /** Detrás de todo (bandas al encajar una pantalla que no es 16:9). */
     fondo: string;
@@ -45,6 +73,8 @@ export interface Tema {
     /** Pila de familias CSS; la primera es la que se carga como fichero. */
     familia: string;
     codigo: string;
+    /** Monoespaciada de la escena de código (las columnas se alinean por carácter). */
+    mono: string;
     /** letter-spacing en em. */
     tracking: number;
   };
@@ -60,6 +90,15 @@ export interface Tema {
 /** Tema de Claqueta: sobrio, oscuro, con un solo color de énfasis. */
 export const TEMA_POR_DEFECTO: Tema = {
   nombre: 'Claqueta',
+  logo: null,
+  planos: {
+    transicion: 18,
+    tarjeta: {radio: 28, borde: 3},
+    dividido: {contenido: 0.6, tarjeta: [0.625, 0.1, 0.335, 0.8]},
+    pantalla: {margen: 40, tarjeta: {ancho: 0.2, aspecto: 0.8, margen: 40}, esquinas: ['abajo-derecha', 'abajo-izquierda', 'arriba-derecha', 'arriba-izquierda']},
+    camara: {hueco: [0.05, 0.12, 0.3, 0.6]},
+    fondo: {brillo: true, reticula: true},
+  },
   color: {
     fondo: '#0B0E12',
     papel: '#11161D',
@@ -84,6 +123,7 @@ export const TEMA_POR_DEFECTO: Tema = {
   tipografia: {
     familia: "Inter, 'Helvetica Neue', Arial, sans-serif",
     codigo: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    mono: "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
     tracking: -0.012,
   },
   estilo: {
@@ -123,6 +163,10 @@ export interface TemaProyecto {
     Record<'oscuro' | 'claro', {fondo?: string; texto?: string; titulo?: string; h2?: string; enlace?: string; codigo_fondo?: string}>
   >;
   nodos?: {nombre: string; fondo: string; borde: string}[];
+  /** Ruta del logotipo, relativa al proyecto. */
+  logo?: string;
+  /** Proporciones de los planos: cualquier trozo de `Planos`. */
+  planos?: DeepPartial<Planos>;
   tipografia?: {
     familia?: string;
     fuente_google?: string;
@@ -256,9 +300,12 @@ export const resolverTema = (p: TemaProyecto | null | undefined): Tema => {
     tipografia: {
       familia: t.familia ? `'${t.familia}', ${d.tipografia.familia}` : d.tipografia.familia,
       codigo: familiaCodigo ? `'${familiaCodigo}', ${d.tipografia.codigo}` : d.tipografia.codigo,
+      mono: d.tipografia.mono,
       tracking: typeof t.tracking_em === 'number' ? t.tracking_em : d.tipografia.tracking,
     },
     estilo,
+    logo: typeof p.logo === 'string' && p.logo && !p.logo.includes('..') ? `proyecto/${p.logo.replace(/^\.?\//, '')}` : null,
+    planos: mezclarProfundo(d.planos, p.planos),
   };
   return mezclarProfundo(tema, p.montador);
 };

@@ -1,9 +1,11 @@
 import React from 'react';
 import {Video} from '@remotion/media';
-import {AbsoluteFill, Img, staticFile} from 'remotion';
+import {AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame} from 'remotion';
 import type {PiezaPlan} from '../plan/tipos';
 import {useEntradaSalida, useEscalonado} from './animacion';
-import {useEtiqueta, useTema} from './contexto';
+import {Codigo} from './Codigo';
+import {useCaja, useEtiqueta, useTema} from './contexto';
+import {LINEA_DATO} from '../plan/composicion';
 import {css, fondoDeMarca} from './tema';
 import type {Tema} from './tema';
 import {encoger, leerGlosario, leerTabla, lineas, recortar} from './texto';
@@ -21,11 +23,19 @@ const base = (tema: Tema): React.CSSProperties => ({
 
 const SOMBRA = '0 12px 40px rgba(0,0,0,0.35)';
 
-/** Texto con `código` entre acentos graves: lo de dentro va sobre el gris de código. */
+/** Texto con *palabra clave* entre asteriscos: va en el color de énfasis del tema. */
+const ConClave: React.FC<{children: string}> = ({children}) => {
+  const tema = useTema();
+  const trozos = children.split(/\*([^*\n]+)\*/);
+  if (trozos.length < 3) return <>{children}</>;
+  return <>{trozos.map((t, k) => (k % 2 === 1 ? <span key={k} style={{color: tema.color.acento}}>{t}</span> : <React.Fragment key={k}>{t}</React.Fragment>))}</>;
+};
+
+/** Texto con `código` entre acentos graves (va sobre el gris de código) y *clave* entre asteriscos (color de énfasis). */
 export const Texto: React.FC<{children: string}> = ({children}) => {
   const tema = useTema();
   const trozos = children.split('`');
-  if (trozos.length < 3) return <>{children}</>;
+  if (trozos.length < 3) return <ConClave>{children}</ConClave>;
   return (
     <>
       {trozos.map((t, k) =>
@@ -44,7 +54,7 @@ export const Texto: React.FC<{children: string}> = ({children}) => {
             {t}
           </span>
         ) : (
-          <React.Fragment key={k}>{t}</React.Fragment>
+          <ConClave key={k}>{t}</ConClave>
         ),
       )}
     </>
@@ -131,26 +141,27 @@ const partirTitulo = (linea: string, etiqueta: string): {pastilla: string; titul
 /** Slide a pantalla completa: pastilla, título (primera línea) y hasta 4 líneas cómodas. */
 export const Slide: React.FC<PropsPieza> = ({pieza}) => {
   const tema = useTema();
+  const {enCaja} = useCaja();
   const etiqueta = useEtiqueta();
   const {opacidad, desplazamiento} = useEntradaSalida(pieza.duracion);
   const [primera = '', ...resto] = lineas(pieza.texto);
   const {pastilla, titulo} = partirTitulo(primera, etiqueta);
   const largo = Math.max(0, ...resto.map((l) => l.length));
-  const tam = encoger(tema.estilo.entradilla.tam, {lineas: resto.length, caracteres: largo, maxLineas: 4, maxCaracteres: 58});
+  const tam = encoger(tema.estilo.entradilla.tam, {lineas: resto.length, caracteres: largo, maxLineas: 4, maxCaracteres: enCaja ? 44 : 58});
   return (
     <AbsoluteFill
       style={{
         ...base(tema),
         opacity: opacidad,
-        background: tema.color.papel,
+        background: enCaja ? 'transparent' : tema.color.papel,
         justifyContent: 'center',
-        padding: `${tema.margen.y + 40}px ${tema.margen.x + 72}px`,
+        padding: enCaja ? 0 : `${tema.margen.y + 40}px ${tema.margen.x + 72}px`,
       }}
     >
       {pastilla ? <Pastilla estilo={{marginBottom: 34, translate: `${-desplazamiento}px 0px`}}>{pastilla}</Pastilla> : null}
       <div
         style={{
-          ...css(tema, 'h1', encoger(tema.estilo.h1.tam, {caracteres: titulo.length, maxCaracteres: 34})),
+          ...css(tema, 'h1', encoger(tema.estilo.h1.tam, {caracteres: titulo.length, maxCaracteres: enCaja ? 28 : 34})),
           color: tema.color.titulo,
           textWrap: 'balance',
         }}
@@ -173,6 +184,7 @@ export const Slide: React.FC<PropsPieza> = ({pieza}) => {
 // --- Tabla ----------------------------------------------------------------------
 export const Tabla: React.FC<PropsPieza> = ({pieza}) => {
   const tema = useTema();
+  const {enCaja} = useCaja();
   const {opacidad} = useEntradaSalida(pieza.duracion);
   const tabla = leerTabla(pieza.texto);
   const columnas = Math.max(1, tabla.cabecera?.length ?? 0, ...tabla.filas.map((f) => f.length));
@@ -184,7 +196,7 @@ export const Tabla: React.FC<PropsPieza> = ({pieza}) => {
     lineas: tabla.filas.length + (tabla.cabecera ? 1 : 0),
     caracteres: largo,
     maxLineas: 6,
-    maxCaracteres: 62,
+    maxCaracteres: enCaja ? 44 : 62,
   });
   const celda: React.CSSProperties = {padding: `${Math.round(tam * 0.42)}px ${Math.round(tam * 0.7)}px`, textAlign: 'left'};
   return (
@@ -192,9 +204,9 @@ export const Tabla: React.FC<PropsPieza> = ({pieza}) => {
       style={{
         ...base(tema),
         opacity: opacidad,
-        background: tema.color.papel,
+        background: enCaja ? 'transparent' : tema.color.papel,
         justifyContent: 'center',
-        padding: `${tema.margen.y + 24}px ${tema.margen.x + 56}px`,
+        padding: enCaja ? 0 : `${tema.margen.y + 24}px ${tema.margen.x + 56}px`,
       }}
     >
       {tabla.titulo.map((l, k) => (
@@ -248,8 +260,10 @@ export const Tabla: React.FC<PropsPieza> = ({pieza}) => {
 /** Ficha arriba a la derecha, con el número de entrada del glosario en una pastilla. */
 export const Glosario: React.FC<PropsPieza> = ({pieza}) => {
   const tema = useTema();
+  const {enCaja} = useCaja();
   const {opacidad, desplazamiento} = useEntradaSalida(pieza.duracion);
   const g = leerGlosario(pieza.texto);
+  if (enCaja) return <GlosarioGrande pieza={pieza} />;
   return (
     <div
       style={{
@@ -297,6 +311,142 @@ export const Glosario: React.FC<PropsPieza> = ({pieza}) => {
     </div>
   );
 };
+
+/** Glosario en el plano dividido: el término grande en el color de énfasis y la definición debajo. */
+const GlosarioGrande: React.FC<PropsPieza> = ({pieza}) => {
+  const tema = useTema();
+  const g = leerGlosario(pieza.texto);
+  const {opacidad, desplazamiento} = useEntradaSalida(pieza.duracion);
+  const def = useEscalonado(1, pieza.duracion);
+  return (
+    <AbsoluteFill style={{...base(tema), opacity: opacidad, justifyContent: 'center'}}>
+      <Pastilla estilo={{translate: `${-desplazamiento}px 0px`}}>Glosario{pieza.glosario_n !== null ? ` · n.º ${pieza.glosario_n}` : ''}</Pastilla>
+      <div
+        style={{
+          ...css(tema, 'h1', encoger(Math.round(tema.estilo.h1.tam * 1.15), {caracteres: g.termino.length, maxCaracteres: 16})),
+          color: tema.color.acento,
+          marginTop: 30,
+          textWrap: 'balance',
+        }}
+      >
+        {g.termino}
+      </div>
+      {g.definicion ? (
+        <div style={{...css(tema, 'entradilla', encoger(tema.estilo.entradilla.tam, {caracteres: g.definicion.length, maxCaracteres: 120})), marginTop: 28, opacity: def.avance, translate: `0px ${def.desplazamiento}px`}}>
+          <Texto>{g.definicion}</Texto>
+        </div>
+      ) : null}
+      {g.entradilla.map((l, k) => (
+        <div key={k} style={{...css(tema, 'pie'), color: tema.color.tintaSuave, marginTop: 16}}>
+          <Texto>{l}</Texto>
+        </div>
+      ))}
+    </AbsoluteFill>
+  );
+};
+
+// --- Dato -------------------------------------------------------------------------
+export interface LineaDato {
+  valor: string;
+  /** El número, si se puede leer (49 de «49 %»). */
+  numero: number | null;
+  porCiento: boolean;
+  etiqueta: string;
+}
+
+/** «Título\n21 % · implementando\n49 % · no ha comenzado» → título + datos. */
+export const leerDato = (texto: string): {titulo: string[]; datos: LineaDato[]; pie: string[]} => {
+  const todas = lineas(texto);
+  const datos: LineaDato[] = [];
+  const titulo: string[] = [];
+  const pie: string[] = [];
+  for (const l of todas) {
+    if (LINEA_DATO.test(l)) {
+      const m = /^\s*([~≈+-]?\d[\d.,]*\s*(?:%|×|x|k|K|M|€|\$|s|ms)?)\s*[·:—–-]\s+(.*)$/.exec(l)!;
+      const valor = m[1].replace(/\s+/g, '');
+      const n = Number(valor.replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.'));
+      datos.push({valor, numero: Number.isFinite(n) ? n : null, porCiento: valor.endsWith('%'), etiqueta: m[2]});
+    } else (datos.length ? pie : titulo).push(l);
+  }
+  return {titulo, datos, pie};
+};
+
+/**
+ * Plano «dato»: titular arriba, las cifras enormes en el color de énfasis y una infografía que se rellena:
+ * una cuadrícula de 10×10 si son porcentajes; barras si no.
+ */
+export const Dato: React.FC<PropsPieza> = ({pieza}) => {
+  const tema = useTema();
+  const caja = useCaja();
+  const frame = useCurrentFrame();
+  const {opacidad} = useEntradaSalida(pieza.duracion);
+  const {titulo, datos, pie} = leerDato(pieza.texto);
+  const colores = [tema.color.acento, tema.color.degradado?.[1] ?? tema.color.marcador, tema.color.tintaSuave];
+  const llenado = interpolate(frame, [12, 12 + 40], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const porCiento = datos.length > 0 && datos.every((d) => d.porCiento && d.numero !== null);
+  const celdas: string[] = [];
+  if (porCiento) {
+    for (const [k, d] of datos.entries()) for (let i = 0; i < Math.round(d.numero!); i++) celdas.push(colores[k % colores.length]);
+  }
+  const lado = Math.min(caja.w * 0.42, caja.h * 0.6);
+  const celda = lado / 10;
+  const maximo = Math.max(1, ...datos.map((d) => d.numero ?? 0));
+  const grande = Math.round(tema.estilo.h1.tam * (datos.length > 2 ? 0.95 : 1.25));
+  return (
+    <AbsoluteFill style={{...base(tema), opacity: opacidad, justifyContent: 'center', gap: 48}}>
+      <div style={{...css(tema, 'h1', encoger(tema.estilo.h1.tam, {caracteres: titulo.join(' ').length, maxCaracteres: 40})), color: tema.color.titulo, textWrap: 'balance'}}>
+        {titulo.map((l, k) => (
+          <div key={k}>
+            <Texto>{l}</Texto>
+          </div>
+        ))}
+      </div>
+      <div style={{display: 'flex', gap: 56, alignItems: 'center'}}>
+        {porCiento ? (
+          <div style={{display: 'grid', gridTemplateColumns: `repeat(10, ${celda}px)`, gap: 0, flexShrink: 0}}>
+            {Array.from({length: 100}, (_, i) => {
+              const lleno = i < celdas.length && i / 100 < llenado;
+              return (
+                <div key={i} style={{width: celda, height: celda, padding: celda * 0.12, boxSizing: 'border-box'}}>
+                  <div style={{width: '100%', height: '100%', borderRadius: celda * 0.18, background: lleno ? celdas[i] : conAlfaSeguro(tema.color.tinta, 0.1)}} />
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+        <div style={{display: 'flex', flexDirection: 'column', gap: 26, flex: 1}}>
+          {datos.map((d, k) => {
+            const e = useEscalonadoSeguro(k + 1, pieza.duracion, frame);
+            return (
+              <div key={k} style={{opacity: e}}>
+                <div style={{...css(tema, 'h1', grande), color: colores[k % colores.length], lineHeight: 1, fontVariantNumeric: 'tabular-nums'}}>{d.valor}</div>
+                <div style={{...css(tema, 'parrafo'), color: tema.color.tinta, marginTop: 6}}>
+                  <Texto>{d.etiqueta}</Texto>
+                </div>
+                {!porCiento && d.numero !== null ? (
+                  <div style={{height: 14, borderRadius: 7, marginTop: 12, width: `${(d.numero / maximo) * 100 * llenado}%`, background: colores[k % colores.length]}} />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {pie.map((l, k) => (
+        <div key={k} style={{...css(tema, 'pie'), color: tema.color.tintaSuave}}>
+          <Texto>{l}</Texto>
+        </div>
+      ))}
+    </AbsoluteFill>
+  );
+};
+
+const conAlfaSeguro = (c: string, a: number) => (/^#[0-9a-f]{6}$/i.test(c) ? `${c}${Math.round(a * 255).toString(16).padStart(2, '0')}` : c);
+/** Aparición escalonada sin hooks (se llama dentro de un map). */
+const useEscalonadoSeguro = (k: number, duracion: number, frame: number) =>
+  Math.min(
+    interpolate(frame, [k * 8 + 6, k * 8 + 18], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
+    interpolate(frame, [duracion - 8, duracion], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
+  );
 
 // --- Aviso ----------------------------------------------------------------------
 export const Aviso: React.FC<PropsPieza> = ({pieza}) => {
@@ -356,16 +506,17 @@ export const Aviso: React.FC<PropsPieza> = ({pieza}) => {
 /** Por ahora, una tarjeta con el texto sobre el fondo oscurecido. */
 export const Analogia: React.FC<PropsPieza> = ({pieza}) => {
   const tema = useTema();
+  const {enCaja} = useCaja();
   const {opacidad, desplazamiento} = useEntradaSalida(pieza.duracion);
   const [titulo = '', ...resto] = lineas(pieza.texto);
   const tam = encoger(tema.estilo.entradilla.tam, {lineas: resto.length, caracteres: Math.max(0, ...resto.map((l) => l.length)), maxCaracteres: 52});
   return (
-    <AbsoluteFill style={{...base(tema), opacity: opacidad, background: tema.color.velo, alignItems: 'center', justifyContent: 'center'}}>
+    <AbsoluteFill style={{...base(tema), opacity: opacidad, background: enCaja ? 'transparent' : tema.color.velo, alignItems: 'center', justifyContent: 'center'}}>
       <div
         style={{
           translate: `0px ${desplazamiento}px`,
           display: 'flex',
-          maxWidth: 1440,
+          maxWidth: enCaja ? '100%' : 1440,
           background: tema.color.papel,
           border: `2px solid ${tema.color.linea}`,
           borderRadius: tema.radio.tarjeta,
@@ -407,15 +558,16 @@ const NOMBRES: Record<string, string> = {
   aviso: 'Aviso',
 };
 
-/** Recurso (imagen o vídeo) a pantalla completa. */
+/** Recurso (imagen o vídeo) encajado en su caja: el elemento gráfico junto al presentador, o a pantalla completa. */
 export const Recurso: React.FC<PropsPieza> = ({pieza}) => {
   const tema = useTema();
+  const {enCaja} = useCaja();
   const {opacidad} = useEntradaSalida(pieza.duracion);
   const src = pieza.recurso_src ?? '';
   const url = /^https?:/.test(src) ? src : staticFile(src);
   const estilo: React.CSSProperties = {width: '100%', height: '100%', objectFit: 'contain'};
   return (
-    <AbsoluteFill style={{opacity: opacidad, background: tema.color.fondo}}>
+    <AbsoluteFill style={{opacity: opacidad, background: enCaja ? 'transparent' : tema.color.fondo}}>
       {/\.(mp4|mov|webm|mkv|m4v)$/i.test(src) ? <Video src={url} muted style={estilo} /> : <Img src={url} style={estilo} />}
     </AbsoluteFill>
   );
@@ -462,6 +614,9 @@ export const ESCENAS: Record<PiezaPlan['escena'], React.FC<PropsPieza>> = {
   glosario: Glosario,
   aviso: Aviso,
   recurso: Recurso,
+  // En el plano pantalla la pinta la capa de pantalla; si se fuerza otro plano, se enseña el recurso en su caja.
+  pantalla: Recurso,
+  codigo: Codigo,
   marcador: Marcador,
 };
 

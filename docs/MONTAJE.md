@@ -72,7 +72,9 @@ Cualquier otro campo se conserva y se ignora.
 | `piezas` | no | Lo que entra en pantalla encima del plano (abajo). |
 | `acciones` | no | Lo que hace el presentador con las manos. Solo se enseñan en la animática. |
 | `cambios_plano` | no | Cambia el fondo al **acabar** `tras_frase` (`null` = no hace nada). |
-| `tapar`, `acelerar`, `variantes`, `pendientes` | no | El montador v1 no los aplica: los copia al plan como `notas` para hacerlos a mano. |
+| `tapar` | no | Lo que hay que tapar en pantalla (texto libre: «correo de la cuenta»). Se aplica cuando `regiones/<vídeo>.json` le da región (§7); si no, queda en `notas` y, con la toma grabada, en `avisos`. |
+| `acelerar` | no | Tramos que van rápidos o se quitan (§6.4). Con tiempos reales se aplican solos; en maqueta quedan en `notas`. |
+| `variantes`, `pendientes` | no | No se aplican: se copian al plan como `notas`. |
 
 ### Pieza
 
@@ -85,7 +87,9 @@ Cualquier otro campo se conserva y se ignora.
 | `duracion_s` | Segundos en pantalla. `null` = hasta que entre otra pieza de su carril o acabe la toma. `0` = no es una pieza, es una nota (va a `notas`). |
 | `glosario_n` | Número de la entrada del glosario (solo `glosario`). |
 | `montaje` | Nota libre. El montador solo la lee para una cosa: ver si una slide va antes de la voz. |
-| `recurso` | Ruta, relativa al proyecto, de una imagen o un vídeo. Si el fichero existe, se enseña a pantalla completa en vez de la pieza. Cualquier otro texto se trata como referencia y sale en el marcador. |
+| `recurso` | Lo que se enseña: ruta de una imagen o vídeo del proyecto, nombre de un fichero de `recursos/<vídeo>/`, o cita de código (`repo@ref:ruta.ext`). Cómo se resuelve: §6.1. |
+| `pantalla` | Opcional: fuente, zoom, marcas, tapar y código de una pieza de pantalla (§6). Normalmente va en `regiones/<vídeo>.json`, no en la hoja. |
+| `plano` | Opcional: fuerza el plano de composición (`camara`, `dividido`, `pantalla`, `dato`, §3). |
 | `solo_variante` | Si está, la pieza solo se monta con `--variante <valor>`. |
 
 ### Tipos de pieza
@@ -98,8 +102,8 @@ Cualquier otro campo se conserva y se ignora.
 | `rotulo_inferior` | rótulo | Placa abajo a la izquierda. La primera línea, fuerte; las demás, más pequeñas. |
 | `glosario` | glosario | Ficha arriba a la derecha con «Glosario · n.º N». El texto es `TÉRMINO: definición`; una línea `Glosario · n.º N` dentro del texto se descarta. |
 | `aviso` | aviso | Banda con un signo de admiración, arriba a la izquierda. |
-| `captura_señalada` | marcador | Con `recurso` que existe: el recurso a pantalla completa (carril slide). Sin él: marcador de «falta recurso». |
-| `inserto` | marcador | Igual que `captura_señalada`. |
+| `captura_señalada` | slide | Escena de pantalla (§6): la grabación de la toma o el recurso, con zoom, marcas y tapar, en el plano `pantalla`. Sin fuente: marcador solo en maqueta. |
+| `inserto` | slide | Igual, pero si `recurso` cita un fichero de código se prefiere la escena de código (§6.3). |
 
 Una pieza de cualquier tipo sin `texto` queda también como marcador. Los **marcadores** recuerdan que ahí va algo que el montador no sabe hacer solo (un recuadro sobre la captura, un clip aparte). Salen en la maqueta y no en el vídeo final; se fuerza con `--marcadores` o `--sin-marcadores`.
 
@@ -121,19 +125,39 @@ El plan se guarda en JSON al lado del MP4 (`<salida>.plan.json`). Cada segmento 
 
 ## 3. Planos
 
-| `plano` | Fondo |
+Hay dos cosas que se llaman plano:
+
+**El plano de la toma** (`plano` en la hoja) dice qué se grabó:
+
+| `plano` | Qué hay |
 |---|---|
-| `camara` | `camara.mov` a pantalla completa. |
-| `pantalla` | `pantalla.mov` a pantalla completa. Si hay `camara.mov`, la cámara va en un círculo abajo a la derecha. |
-| `demo` | Igual que `pantalla`. |
+| `camara` | `camara.mov`: el presentador. |
+| `pantalla` / `demo` | `pantalla.mov` (la pantalla) y, normalmente, `camara.mov`. |
 
-La voz es siempre `voz.wav`; el sonido de los `.mov` no se usa. Si falta el clip del plano, ese tramo es **animática**: fondo neutro, la frase en curso en grande (se ilumina palabra a palabra), las acciones debajo y una banda con el número de toma y de frase. Si hay `voz.wav`, suena.
+La voz es siempre `voz.wav`; el sonido de los `.mov` no se usa. Si falta el clip, ese tramo es **animática**: fondo neutro, la frase en curso en grande (se ilumina palabra a palabra), las acciones debajo y una banda con el número de toma y de frase. Una toma **grabada solo con voz** (pista `voz` sin `camara` ni `pantalla`) monta sin `--maqueta`, con la animática y la banda «SOLO VOZ».
 
-Una toma **grabada solo con voz** (su `toma.json` trae la pista `voz` y ninguna de `camara` ni `pantalla`) no cuenta como maqueta: monta sin `--maqueta`, con la animática como fondo previsto, la voz sonando y la banda «SOLO VOZ · … · sin cámara».
+**El plano de composición** dice cómo se reparte el cuadro en cada momento. El presentador sale siempre; lo que cambia es su tamaño:
 
-La animática y los subtítulos pintan las palabras del **guion** (`texto` de la hoja), con su puntuación; las del procesador solo dan el reloj: se casan por palabra normalizada y las que no casan se interpolan. Las MAYÚSCULAS de énfasis salen en minúscula normal y en negrita (peso 600); las siglas conocidas (IA, API, MCP…) se quedan como están. Mientras el fondo es animática no salen subtítulos (ya está la frase en grande), y si la toma no trae pista de cámara no se dibuja el hueco de la cámara. El rótulo inferior solo sube para dejar sitio cuando debajo hay subtítulos.
+| Composición | Cuadro |
+|---|---|
+| `camara` | El presentador a pantalla completa. Una pieza forzada a `camara` va como elemento gráfico grande en el hueco libre junto a él (`planos.camara.hueco`). |
+| `dividido` | Contenido a la izquierda (~60 %: titular grande y gráfico) y el presentador en una tarjeta vertical redondeada a la derecha. |
+| `pantalla` | La captura o grabación grande y el presentador en una tarjeta pequeña en una esquina libre. Si la tarjeta taparía una marca o el zoom, cambia de esquina. |
+| `dato` | Cifra enorme e infografía (rejilla de 10×10 para porcentajes, barras para lo demás) con la tarjeta a la derecha. |
 
-Zonas fijas del cuadro, para que nada se pise: avisos y marcadores arriba a la izquierda, glosario arriba a la derecha, rótulo abajo a la izquierda, cámara abajo a la derecha, subtítulos (opcionales, `--subtitulos`) abajo en el centro.
+Se elige solo, por pieza, mientras la pieza está en pantalla:
+
+- toma de cámara sin piezas → `camara`; toma de pantalla/demo sin piezas → `pantalla`;
+- `captura_señalada`, `inserto` y cualquier recurso → `pantalla`;
+- `slide`, `tabla`, `analogia`, código → `dividido`; una `slide` con alguna línea (después del título) de la forma `49 % · etiqueta` → `dato`;
+- `glosario` → `dividido` sobre cámara; sobre pantalla va como ficha arriba a la derecha sin cambiar el plano;
+- rótulo, aviso y marcador no cambian el plano.
+
+`plano` en la pieza (en la hoja o en `regiones/`) lo fuerza. Entre planos **no hay cortes**: la tarjeta crece o encoge desde donde estaba (`planos.transicion` fotogramas, curva suave) y el contenido aparece debajo.
+
+En una slide, lo que vaya entre asteriscos (`Validar *mensajes*`) sale en el color de énfasis.
+
+Zonas fijas del cuadro: logo (si el tema lo trae) arriba a la derecha, glosario debajo, avisos y marcadores arriba a la izquierda, indicador de acelerado arriba en el centro, rótulo abajo a la izquierda, subtítulos (`--subtitulos`) abajo en el centro, apartados de la tarjeta.
 
 ## 4. El tema: `<proyecto>/tema.json`
 
@@ -188,7 +212,26 @@ El aspecto lo marca el proyecto. Si `tema.json` no existe, se usa el tema de Cla
 | `tipografia.tracking_em` | Espaciado entre letras. |
 | `tipografia.estilos_web_px` | Tamaño (`tam`, en px de página web), `peso`, `interlineado` y `mayusculas` de cada estilo. |
 | `tipografia.escala_video` | Por cuánto se multiplican los tamaños de web para el cuadro de 1920×1080 (2,6 si no se dice). El interlineado se limita a 1,4. |
+| `logo` | Ruta, relativa al proyecto, de un logotipo: va arriba a la derecha en todo el vídeo. |
+| `planos` | Proporciones de los planos de composición (abajo). |
+| `shiki` | Tema de Shiki para el código (`github-dark`, `vitesse-dark`…). Si falta: `github-dark` o `github-light` según lo oscuro de `gris_codigo`. |
 | `montador` | Ajuste fino: cualquier trozo del tema ya resuelto (`radio`, `margen`, `camara`, `tiempo`, `color`…), ver `montador/src/escenas/tema.ts`. |
+
+`planos` (todo opcional; fracciones del cuadro salvo donde dice px; los valores son los de por defecto):
+
+```json
+"planos": {
+  "transicion": 18,
+  "tarjeta":  { "radio": 28, "borde": 3 },
+  "dividido": { "contenido": 0.6, "tarjeta": [0.625, 0.1, 0.335, 0.8] },
+  "pantalla": { "margen": 40, "tarjeta": { "ancho": 0.2, "aspecto": 0.8, "margen": 40 },
+                "esquinas": ["abajo-derecha", "abajo-izquierda", "arriba-derecha", "arriba-izquierda"] },
+  "camara":   { "hueco": [0.05, 0.12, 0.3, 0.6] },
+  "fondo":    { "brillo": true, "reticula": true }
+}
+```
+
+`transicion` en fotogramas; `tarjeta.borde` en px (con el degradado del tema); `dividido.tarjeta` y `camara.hueco` son `[x, y, ancho, alto]`; `pantalla.tarjeta.ancho` es fracción del ancho del cuadro y `aspecto` ancho÷alto; `esquinas`, el orden de preferencia; `fondo`, el brillo con los colores del degradado y la retícula tenue detrás de todo.
 
 Los colores con nombre de `color` (`verde`, `marino`…) son para quien lee el fichero; el montador solo mira `degradado`, `gris_codigo`, `fondo`, `texto` y `acento`. Campos que no conoce (`origen`, notas) se ignoran.
 
@@ -204,6 +247,8 @@ Qué estilo usa cada escena:
 | Analogía | `h2` + `entradilla` |
 | Animática | cabecera `eyebrow`, frase en `h2`, acciones en `codigo` |
 | Subtítulos | `h3` |
+| Dato | `h1` grande para el titular; cifras en `h1` ×1,8 |
+| Código | monoespaciada (JetBrains Mono, que se baja como las demás), sobre `gris_codigo` |
 
 El texto sobre un color (pastilla, cabecera de tabla, aviso) se elige solo entre claro y oscuro, el que más contraste dé.
 
@@ -229,9 +274,108 @@ node bin/claqueta-montar.mjs 15-1.3.70 --proyecto ~/curso --maqueta --estudio
 - Sin `--maqueta`, que falten los tiempos o un clip de una toma es un error. Con `--maqueta`, lo que falte se pinta como animática y lo que haya se usa.
 - De cada toma se coge el último intento con `"estado": "buena"` en su `toma.json`; si no hay fichas, el último que tenga `tiempos.json`.
 - Al acabar, el audio se normaliza a −16 LUFS (`--sin-normalizar` para saltarlo). A mano: `node bin/claqueta-normalizar.mjs video.mp4`.
+- `--regiones fichero.json` usa otras regiones (por defecto `<proyecto>/regiones/<vídeo>.json`; `--regiones no` no usa ninguna).
+- `--repos <carpeta>`: dónde están clonados los repositorios que citan las piezas de código (`repo@ref:ruta`); se lee con `git show`, sin tocar la copia de trabajo.
 - `--tema otro.json` usa otro tema; `--tema no`, el de Claqueta.
 - `--concurrencia` es 4 como mucho. `--escala 0.5` renderiza a 960×540 para una prueba rápida.
 - `node bin/claqueta-montar.mjs --ayuda` lista todas las opciones.
 - Tests del cálculo: `npm test`.
 
 El render necesita Node 20 o más y pesa (Chrome sin ventana + ffmpeg, los dos los baja Remotion): mejor en un ordenador que no sea el de grabar. Remotion es gratis para uso individual y equipos pequeños; mira su licencia si lo usa una empresa.
+
+## 6. Piezas de pantalla
+
+Una pieza de pantalla enseña una captura o grabación y la señala. Todo es **declarativo**: regiones en fracciones del cuadro de la fuente, `[x, y, ancho, alto]` de 0 a 1 (también `{x, y, w, h}` o porcentajes). Lo que no se declara tiene un valor por defecto digno: sin región, la fuente entera con un ken burns suave (+5 %), sin marcadores.
+
+```json
+"pantalla": {
+  "fuente": "toma",
+  "zoom": [0.0, 0.05, 0.65, 0.14],
+  "marcas": [
+    { "tipo": "recuadro", "region": [0.355, 0.072, 0.25, 0.042], "etiqueta": "la orden", "desde_s": 0.6 },
+    { "tipo": "flecha", "region": [0.018, 0.857, 0.022, 0.034], "lado": "derecha", "etiqueta": "código de salida" }
+  ],
+  "subrayado": [0.02, 0.228, 0.445, 0.033],
+  "tapar": [ { "region": [0.09, 0.188, 0.29, 0.036], "modo": "bloque" } ]
+}
+```
+
+| Campo | Qué hace |
+|---|---|
+| `fuente` | `toma` (el `pantalla.mov` de la toma), `codigo`, o un recurso. Si falta, se elige solo (§6.1). |
+| `inicio_s` | Segundo del recurso de vídeo en que empieza (0). |
+| `zoom` | Zoom suave a la región (hasta ×3, con aire alrededor y sin enseñar fuera de la fuente). Entra y sale con curva. |
+| `marcas` | Lista de marcas: `tipo` (`recuadro`, `subrayado`, `flecha`, `foco`), `region`, y opcionales `en_frase` (entra al empezar esa frase), `desde_s` (segundos desde que entra la pieza), `duracion_s`, `color` (`acento` por defecto, un nodo del tema o `#RRGGBB`), `etiqueta` (pastilla de texto) y `lado` (de dónde llega la flecha). |
+| `recuadro`, `subrayado`, `flecha`, `foco` | Atajos: una región o lista de regiones de ese tipo, con todo por defecto. |
+| `tapar` | Regiones que tapar solo mientras dura la pieza (`modo`: `desenfoque` por defecto o `bloque` del color de código del tema). |
+| `codigo` | La escena de código (§6.3). |
+
+Las marcas: **recuadro** (borde redondeado que se dibuja), **subrayado** (raya bajo la región), **flecha** (llega desde el lado libre hasta la región; la etiqueta va en su cola), **foco** (oscurece todo lo demás). Las marcas siguen al zoom: se pintan en coordenadas del cuadro final, así que no engordan con él.
+
+### 6.1 De dónde sale lo que se enseña
+
+1. Un fichero en `<proyecto>/recursos/<vídeo>/` con el nombre de `recurso` (cualquier extensión de imagen o vídeo; vale también si el nombre del fichero empieza por el identificador de la cita), o la ruta del proyecto que diga `recurso`.
+2. Si no, el `pantalla.mov` de la toma (con su desfase y su ritmo).
+3. Si `recurso` cita código (`ruta.ext`, `repo@ref:ruta.ext`) y el fichero se encuentra (en `recursos/<vídeo>/` o con `--repos`), la escena de código. En un `inserto` el código va antes que la toma; en una `captura_señalada`, después.
+4. Si no hay nada: un marcador discreto **solo en la maqueta**, nada en el vídeo final, y un aviso en el plan.
+
+### 6.2 Tapar
+
+`tapar` de la hoja es texto. Su región va en `regiones/<vídeo>.json` (`tomas.<n>.tapar`), con `que` igual al texto de la hoja (así se quita el aviso), `region`, `modo` y cuándo: `desde_frase`/`hasta_frase` o `desde_s`/`hasta_s` (reloj de `tiempos.json`); sin nada, toda la toma. Lo tapado se tapa en la fuente, así que sigue al zoom. Un `tapar` sin región queda en `notas` y, si la toma está grabada, en `avisos`.
+
+### 6.3 Código
+
+```json
+"codigo": {
+  "fichero": "demo-incidencias@v1.3.30:scripts/validar.mjs",
+  "lineas": [1, 30],
+  "resaltar": [3, [8, 11]],
+  "despues": { "fichero": "scripts/validar-v2.mjs", "resaltar": [3, 4] },
+  "cambia_en_frase": "Con un cambio en la línea tres, queda así."
+}
+```
+
+Ventana de editor sobre `gris_codigo` con el nombre del fichero, números de línea, las líneas resaltadas con banda de acento (las demás, atenuadas) y, si hay `despues`, una transformación token a token (magic move) en `cambia_en_frase` o `cambia_s`. Colorea Shiki con el tema `shiki` del proyecto, al preparar el render: el render no tokeniza. Sin `codigo` en la pieza, se deduce de la hoja: la cita de `recurso`, las líneas de la nota `montaje` («resaltar líneas 8-11 y 13-18») y el bloque de código cercado (tres acentos graves) del texto de la pieza. Se enseñan como mucho 24 líneas alrededor de lo resaltado.
+
+### 6.4 Acelerar
+
+Cada entrada de `acelerar` de la toma es un tramo: de `desde_frase` a `hasta_frase` (o `desde_s`/`hasta_s`). Sin `hasta_frase`, el tramo es el silencio que sigue a la frase: desde su final + 0,5 s hasta el comienzo de la siguiente − 0,5 s (con `desde_frase: null`, el silencio más largo de la toma). Tramos de menos de 1,5 s se ignoran.
+
+- `factor`: veces más rápido. Si falta, el «×N» del `motivo`; si el motivo solo habla de quitar o cortar, se corta; si no, ×4.
+- Acelerado, la imagen va a ×N y la voz se calla; arriba en el centro sale una pastilla «▶▶ ×N». Cortado, el tramo desaparece.
+- Las piezas y las marcas siguen a sus frases: el ritmo se aplica al reloj, no a las piezas.
+
+Solo se aplica con tiempos reales; en maqueta queda en `notas`.
+
+## 7. Regiones: `<proyecto>/regiones/<vídeo>.json`
+
+La hoja la genera el guion; las regiones se fijan después de grabar, mirando la grabación. Por eso van aparte y el montador junta las dos cosas (`combinarRegiones`). Lo que diga `regiones/` manda sobre la hoja.
+
+```json
+{
+  "video": "15-1.3.70",
+  "tomas": {
+    "4": {
+      "piezas": { "21": { "zoom": [0.0, 0.05, 0.65, 0.14], "recuadro": [0.355, 0.072, 0.25, 0.042] },
+                  "23": { "foco": [0.015, 0.776, 0.42, 0.12], "plano": "pantalla" } },
+      "tapar":  [ { "que": "correo de la cuenta", "region": [0.09, 0.188, 0.29, 0.036] } ],
+      "acelerar": [ { "desde_s": 41.2, "hasta_s": 63.0, "factor": 8 } ]
+    }
+  }
+}
+```
+
+- `piezas.<id>`: lo mismo que `pantalla` (§6) más `plano`. Se suma a lo que traiga la hoja.
+- `tapar`: se suma al de la hoja.
+- `acelerar`: si está, sustituye al de la hoja para esa toma.
+- Las claves que empiezan por `_` (`_nota`, `_imagen`) se ignoran: son para quien lo rellena.
+
+Para escribirlas a ojo:
+
+```bash
+node bin/claqueta-regiones.mjs 15-1.3.70 --proyecto ~/curso --tomas ~/claqueta-tomas --tiempos ~/compartida/hecho --toma 4 [--crear]
+```
+
+Saca un PNG por pieza de pantalla de la toma: el fotograma en que entra (0,5 s después, `--retraso`) con una rejilla numerada cada 0,05 (líneas gruesas y números cada 0,1), y en discontinuo lo que ya tenga (zoom, marcas, tapar). Deja también `piezas.json` con la nota de cada pieza. `--crear` crea el fichero de regiones con una entrada vacía por pieza si no existe. `--pieza <id>` saca solo una.
+
+Las regiones son fracciones de la fuente: si se cambia la resolución de grabación pero no el encuadre, siguen valiendo; si cambia lo que sale en pantalla (otra ventana, otro tamaño de letra), hay que rehacerlas.
