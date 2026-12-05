@@ -79,3 +79,12 @@ export const leerGlosario = (texto: string): GlosarioLeido => {
 
 export const recortar = (texto: string, max: number): string =>
   texto.length <= max ? texto : `${texto.slice(0, max - 1).trimEnd()}…`;
+
+/**
+ * Pesos de las frases palabra a palabra (animática y subtítulos): las palabras de énfasis del guion
+ * van a 600; las demás, al peso del estilo o, si este ya es 600 o más, a 400 para que se note.
+ */
+export const pesosPalabra = (base: number): {normal: number; enfasis: number} => ({
+  normal: base >= 600 ? 400 : base,
+  enfasis: 600,
+});

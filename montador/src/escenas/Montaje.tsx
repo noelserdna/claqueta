@@ -1,7 +1,7 @@
 import React, {useMemo} from 'react';
 import {AbsoluteFill, Sequence} from 'remotion';
 import type {Carril, PiezaPlan, Plan, Segmento} from '../plan/tipos';
-import {Fondo, Voz} from './Fondo';
+import {esAnimatica, Fondo, Voz} from './Fondo';
 import {ProveedorTema, useTema} from './contexto';
 import {cargarFuentes, FUENTES_POR_DEFECTO} from './fuentes';
 import type {Fuente} from './fuentes';
@@ -66,7 +66,12 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
         ))}
       </div>
 
-      {plan.subtitulos ? <Subtitulos frases={segmento.frases} /> : null}
+      {plan.subtitulos ? (
+        <Subtitulos
+          frases={segmento.frases}
+          ocultos={segmento.fondo.filter((t) => esAnimatica(segmento, t)).map((t): [number, number] => [t.desde, t.desde + t.duracion])}
+        />
+      ) : null}
     </AbsoluteFill>
   );
 };

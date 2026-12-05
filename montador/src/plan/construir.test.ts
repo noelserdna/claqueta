@@ -281,12 +281,24 @@ describe('tomas grabadas (tiempos.json y toma.json)', () => {
     expect(plan.maqueta).toBe(false);
     expect(plan.marcadores).toBe(false);
     expect(plan.segmentos.map((s) => s.solo_voz)).toEqual([true, true]);
+    expect(plan.segmentos.map((s) => s.sin_camara)).toEqual([true, true]);
     expect(plan.segmentos[0].clips.voz).toMatchObject({desde: 0, saltar: 23});
     // Si la ficha dice que había cámara y no está el fichero, sigue faltando el clip.
     const sinFichero = {...soloVoz, ficha: {toma: 1, pistas: {...soloVoz.ficha!.pistas, camara: {fichero: 'camara.mov', inicio_s: 0}}}};
     const otro = construirPlan({tomas: [toma()]}, [sinFichero]);
     expect(otro.segmentos[0].solo_voz).toBeUndefined();
     expect(otro.maqueta).toBe(true);
+  });
+
+  it('las palabras del plan son las del guion (puntuación y énfasis), con el reloj del procesador', () => {
+    const t = toma({texto: ['Uno, DOS.', 'tres cuatro cinco seis', 'siete ocho nueve diez']});
+    const conTexto: Tiempos = {...tiempos, frases: [{...tiempos.frases[0], texto: 'Uno, DOS.'}, tiempos.frases[1], tiempos.frases[2]]};
+    const [s] = construirPlan({tomas: [t]}, [{...entrada, tiempos: conTexto}]).segmentos;
+    expect(s.frases[0].palabras).toEqual([
+      {w: 'Uno,', desde: 8, hasta: 23},
+      {w: 'dos.', enfasis: true, desde: 23, hasta: 38},
+    ]);
+    expect(s.sin_camara).toBeUndefined();
   });
 
   it('si las frases de tiempos.json no cuadran, se casan por texto', () => {

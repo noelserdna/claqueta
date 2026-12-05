@@ -131,6 +131,8 @@ La voz es siempre `voz.wav`; el sonido de los `.mov` no se usa. Si falta el clip
 
 Una toma **grabada solo con voz** (su `toma.json` trae la pista `voz` y ninguna de `camara` ni `pantalla`) no cuenta como maqueta: monta sin `--maqueta`, con la animática como fondo previsto, la voz sonando y la banda «SOLO VOZ · … · sin cámara».
 
+La animática y los subtítulos pintan las palabras del **guion** (`texto` de la hoja), con su puntuación; las del procesador solo dan el reloj: se casan por palabra normalizada y las que no casan se interpolan. Las MAYÚSCULAS de énfasis salen en minúscula normal y en negrita (peso 600); las siglas conocidas (IA, API, MCP…) se quedan como están. Mientras el fondo es animática no salen subtítulos (ya está la frase en grande), y si la toma no trae pista de cámara no se dibuja el hueco de la cámara.
+
 Zonas fijas del cuadro, para que nada se pise: avisos y marcadores arriba a la izquierda, glosario arriba a la derecha, rótulo abajo a la izquierda, cámara abajo a la derecha, subtítulos (opcionales, `--subtitulos`) abajo en el centro.
 
 ## 4. El tema: `<proyecto>/tema.json`

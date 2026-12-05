@@ -5,7 +5,11 @@ import type {ClipPlan, Segmento, TramoFondo} from '../plan/tipos';
 import {useTema} from './contexto';
 import {css} from './tema';
 import type {Tema} from './tema';
-import {encoger, recortar} from './texto';
+import {encoger, pesosPalabra, recortar} from './texto';
+
+/** ¿Se pinta la animática en este tramo? (falta el clip del plano, o la toma es solo de voz) */
+export const esAnimatica = (segmento: Segmento, tramo: TramoFondo): boolean =>
+  tramo.plano === 'camara' ? !segmento.clips.camara : !segmento.clips.pantalla;
 
 const url = (src: string) => (/^https?:/.test(src) ? src : staticFile(src));
 
@@ -101,6 +105,7 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
   const frase = frases[actual];
   const acciones = segmento.acciones.filter((a) => a.desde <= frame && frame < a.desde + a.duracion);
   const cuerpo = encoger(tema.estilo.h2.tam, {caracteres: frase?.texto.length ?? 0, maxCaracteres: 70});
+  const peso = pesosPalabra(tema.estilo.h2.peso);
   return (
     <AbsoluteFill style={{background: c.fondo, fontFamily: tema.tipografia.familia, color: c.tinta}}>
       {/* Arranca a media altura para no pisar los avisos y marcadores de arriba. */}
@@ -121,7 +126,7 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
             }}
           >
             {frase.palabras.map((w, k) => (
-              <span key={k} style={{color: frame >= w.desde ? c.tinta : c.suave}}>
+              <span key={k} style={{color: frame >= w.desde ? c.tinta : c.suave, fontWeight: w.enfasis ? peso.enfasis : peso.normal}}>
                 {w.w}{' '}
               </span>
             ))}
@@ -148,7 +153,7 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
           ))}
         </div>
       </AbsoluteFill>
-      {tramo.plano !== 'camara' ? (
+      {tramo.plano !== 'camara' && !segmento.sin_camara ? (
         <div
           style={{
             ...circulo(tema),

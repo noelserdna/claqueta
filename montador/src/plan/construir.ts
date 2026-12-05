@@ -1,5 +1,6 @@
 import {clasificar, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
-import {repartirFrases, repartirPalabras, tiemposEstimados} from './estimar';
+import {repartirFrases, tiemposEstimados} from './estimar';
+import {abreFrase, casarPalabras, presentar} from './palabras';
 import {buscarFrase, normalizar} from './texto';
 import type {
   AccionPlan,
@@ -54,7 +55,8 @@ const frasesDeLaToma = (toma: TomaMontaje, tiempos: Tiempos, avisar: (m: string)
     texto,
     inicio: f.inicio,
     fin: Math.max(f.fin, f.inicio),
-    palabras: f.palabras?.length ? f.palabras : repartirPalabras(texto, f.inicio, f.fin),
+    // Las palabras son las del guion; las del procesador solo ponen el reloj.
+    palabras: casarPalabras(texto, f.palabras, f.inicio, Math.max(f.fin, f.inicio)),
   });
   if (tiempos.frases.length === toma.texto.length) {
     return toma.texto.map((texto, i) => {
@@ -139,7 +141,11 @@ const construirSegmento = (
     texto: f.texto,
     desde: fotograma(f.inicio),
     hasta: fotograma(f.fin),
-    palabras: (f.palabras ?? []).map((w) => ({w: w.w, desde: fotograma(w.inicio), hasta: fotograma(w.fin)})),
+    palabras: (f.palabras ?? []).map((w, k, todas) => ({
+      ...presentar(w.w, abreFrase(todas.map((x) => x.w), k)),
+      desde: fotograma(w.inicio),
+      hasta: fotograma(w.fin),
+    })),
   }));
   const entradaDeFrase = (frase: string | null, que: string, alFinal = false): number => {
     if (frase === null || frase === undefined) return antes;
@@ -223,6 +229,7 @@ const construirSegmento = (
   // Grabada solo con voz (la ficha no trae pista de vídeo): la animática es el fondo previsto.
   const soloVoz = reales && Boolean(pistas?.voz) && !pistas?.camara && !pistas?.pantalla && Boolean(clips.voz);
   if (soloVoz) notas.push('grabada solo con voz: el fondo es la animática');
+  const sinCamara = reales && Boolean(pistas) && !pistas?.camara;
 
   // 7. Acciones del presentador (solo se enseñan en la animática).
   const accionesBase = (toma.acciones ?? []).map((a) => ({
@@ -257,6 +264,7 @@ const construirSegmento = (
     fondo,
     clips,
     ...(soloVoz ? {solo_voz: true} : {}),
+    ...(sinCamara ? {sin_camara: true} : {}),
     frases,
     piezas,
     acciones,

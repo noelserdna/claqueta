@@ -162,9 +162,12 @@ export interface PiezaPlan {
 }
 
 export interface PalabraPlan {
+  /** La palabra del guion, con su puntuación (las MAYÚSCULAS de énfasis, en minúscula). */
   w: string;
   desde: number;
   hasta: number;
+  /** Estaba en MAYÚSCULAS en el guion: se pinta en negrita. */
+  enfasis?: true;
 }
 export interface FrasePlan {
   i: number;
@@ -215,6 +218,8 @@ export interface Segmento {
    * pantalla): el fondo es la animática y no cuenta como que falte nada.
    */
   solo_voz?: boolean;
+  /** true si la toma se grabó y su toma.json no trae pista de cámara: no se dibuja el hueco de la cámara. */
+  sin_camara?: boolean;
   frases: FrasePlan[];
   piezas: PiezaPlan[];
   acciones: AccionPlan[];
