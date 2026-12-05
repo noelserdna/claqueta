@@ -210,6 +210,11 @@ export interface Segmento {
   recorte: {inicio_s: number; fin_s: number};
   fondo: TramoFondo[];
   clips: {camara: ClipPlan | null; pantalla: ClipPlan | null; voz: ClipPlan | null};
+  /**
+   * true si la toma se grabó a propósito solo con voz (su toma.json no trae pista de cámara ni de
+   * pantalla): el fondo es la animática y no cuenta como que falte nada.
+   */
+  solo_voz?: boolean;
   frases: FrasePlan[];
   piezas: PiezaPlan[];
   acciones: AccionPlan[];

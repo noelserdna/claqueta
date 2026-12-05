@@ -27,7 +27,7 @@ if [ ! -f "$CONFIG" ]; then
     di "Primera vez: no existe $CONFIG. Tres preguntas (Intro deja el valor entre corchetes)."
     read -r -e -p "  Carpeta del proyecto, la que tiene prompter/*.txt [$P_DEF]: " proyecto
     read -r -e -p "  Carpeta donde guardar las tomas [$T_DEF]: " tomas
-    read -r -e -p "  PC que procesa, destino rsync tipo usuario@host:claqueta/cola [ninguno]: " pc
+    read -r -e -p "  PC que procesa, destino rsync tipo usuario@host:~/claqueta/cola [ninguno]: " pc
   else
     di "No existe $CONFIG y no hay terminal para preguntar: se crea con el proyecto de ejemplo."
   fi
@@ -38,7 +38,7 @@ if [ ! -f "$CONFIG" ]; then
     *) { echo "# Configuración de Claqueta (./claqueta). Rutas absolutas o con ~."
          echo "proyecto = \"$proyecto\""
          echo "tomas = \"$tomas\""
-         if [ -n "$pc" ]; then echo "pc = \"$pc\""; else echo "# pc = \"usuario@host:claqueta/cola\"   # PC que procesa (rsync sobre SSH)"; fi
+         if [ -n "$pc" ]; then echo "pc = \"$pc\""; else echo "# pc = \"usuario@host:~/claqueta/cola\"   # PC que procesa (rsync sobre SSH)"; fi
          echo "# compartida = \"…\"   # carpeta local de la cola; por defecto <tomas>/_compartida"
          echo "# puerto = 4700"; } > "$CONFIG" ;;
   esac

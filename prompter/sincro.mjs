@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// Comillas para el shell remoto; «~/…» se deja expandir a la carpeta personal.
+const q1 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const q = (s) => (String(s).startsWith('~/') ? `"$HOME"/${q1(String(s).slice(2))}` : s === '~' ? '"$HOME"' : q1(s));
 const FICHEROS_CLIP = (f) => f.endsWith('.mov') || f === 'voz.wav';
 
 /**
@@ -102,7 +104,7 @@ export function crearSincro(o) {
     }
     return lista;
   }
-  const tieneVeredicto = (e) => fs.existsSync(path.join(o.compartida, 'hecho', e, 'tiempos.json'));
+  const tieneVeredicto = (e) => ['tiempos.json', 'error.json'].some((f) => fs.existsSync(path.join(o.compartida, 'hecho', e, f)));
 
   function recontar() {
     const locales = entradasLocales();
@@ -160,9 +162,10 @@ export function crearSincro(o) {
 
   const tamanosLocales = (dir) => Object.fromEntries(fs.readdirSync(dir).filter(FICHEROS_CLIP).map((f) => [f, fs.statSync(path.join(dir, f)).size]));
   async function tamanosRemotos(rel) {
-    const r = await sh(`cd ${q(remota(rel))} && for f in *; do [ -f "$f" ] && echo "$(wc -c < "$f") $f"; done; true`);
+    // «ls -ln» sin variables de shell: la orden puede atravesar varias capas (p. ej. OpenSSH de Windows → WSL).
+    const r = await sh(`ls -ln -- ${q(remota(rel))}`);
     if (r.codigo !== 0) throw new Error(r.error || 'no se pudo comprobar en el PC');
-    return Object.fromEntries(r.salida.split('\n').map((l) => /^\s*(\d+)\s+(.+)$/.exec(l)).filter(Boolean).map((x) => [x[2], Number(x[1])]));
+    return Object.fromEntries(r.salida.split('\n').map((l) => /^-\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s.*\s(\S+)$/.exec(l)).filter(Boolean).map((x) => [x[2], Number(x[1])]));
   }
   const relClips = (b) => `clips/${b.video}/toma-${String(b.toma).padStart(2, '0')}/intento-${b.intento}`;
 
@@ -197,7 +200,7 @@ export function crearSincro(o) {
           if (r.senal || o.grabando()) { cambiar({ clips_pausado: true, clips_subiendo: null }); return; } // pausado: se reanuda al parar
           if (r.codigo !== 0) throw new Error(r.error || `rsync salió con ${r.codigo}`);
           const v = await verificar(b);
-          if (!v.iguales) throw new Error(`los tamaños de ${rel} no coinciden en el PC`);
+          if (!v.iguales) throw Object.assign(new Error(`los tamaños de ${rel} no coinciden en el PC`), { conConexion: true });
           o.marcarClips(b.dir, { verificado: new Date().toISOString(), destino: `${o.pc}/${rel}`, ficheros: v.locales });
           o.log(`sincro: clips de ${b.video} toma ${b.toma} intento ${b.intento} en el PC y verificados`);
           recontar();
@@ -207,7 +210,7 @@ export function crearSincro(o) {
       } catch (e) {
         procClips = null;
         cambiar({ clips_subiendo: null });
-        fallo(e);
+        if (e.conConexion) { o.log(`sincro: ${e.message}; se reintenta en 20 s`); cambiar({ error: e.message }); } else fallo(e);
         setTimeout(() => { if (quiereClips && !cerrado) enviarClips(); }, 20_000).unref();
       } finally {
         clipsEnCurso = null;
@@ -242,6 +245,19 @@ export function crearSincro(o) {
     return { bytes, intentos, omitidos };
   }
 
+  /** Vuelve a mandar al PC una toma que no pudo procesar (borra su error.json y la resube). */
+  async function reenviar(e) {
+    if (!fs.existsSync(path.join(o.compartida, 'entrada', e, 'toma.json'))) throw new Error('esa toma no está en la cola local');
+    await conectar();
+    const r = await sh(`rm -f ${q(remota(`hecho/${e}/error.json`))}`);
+    if (r.codigo !== 0) throw new Error(r.error || 'no se pudo borrar el error en el PC');
+    fs.rmSync(path.join(o.compartida, 'hecho', e, 'error.json'), { force: true });
+    subidas.delete(e);
+    guardar();
+    recontar();
+    pasada(true).catch(() => {});
+  }
+
   const reloj = setInterval(() => { pasada().catch(() => {}); }, 4000);
   reloj.unref();
   recontar();
@@ -251,7 +267,7 @@ export function crearSincro(o) {
     estado,
     /** Hay algo nuevo que subir (se acaba de marcar una toma buena). */
     avisar() { recontar(); pasada(true).catch(() => {}); },
-    recontar, enviarClips, pausar, reanudar, liberar,
+    recontar, enviarClips, pausar, reanudar, liberar, reenviar,
     clipsPendientes: () => o.buenas().filter((b) => !b.ficha.clips?.verificado).length,
     cerrar() { cerrado = true; clearInterval(reloj); procClips?.kill('SIGTERM'); },
   };

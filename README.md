@@ -20,12 +20,16 @@ Lees cada toma en un teleprompter, se graba con su nombre, otro ordenador saca e
 ## Empezar (Mac)
 
 ```bash
-cd grabador && swift build -c release && cd ..
-node prompter/servidor.mjs --proyecto ejemplo --tomas ~/claqueta-tomas
-# abre http://localhost:4700
+./claqueta        # o doble clic en Claqueta.command
 ```
 
-La primera vez, macOS pide permiso de cámara, micrófono y grabación de pantalla para la aplicación de terminal desde la que se lanza.
+La primera vez pregunta dónde está el proyecto (la carpeta con `prompter/*.txt`), dónde guardar las tomas y, si lo hay, el PC que procesa (`usuario@host:~/claqueta/cola`, por rsync sobre SSH). Lo guarda en `~/.claqueta.toml`. Después compila el grabador si hace falta, arranca el prompter y abre el navegador. Si ya está en marcha, solo abre el navegador.
+
+Para probar sin cámara ni contenido propio: `./claqueta --simulado` con el proyecto `ejemplo`.
+
+macOS pide permiso de cámara, micrófono y grabación de pantalla para la aplicación de terminal desde la que se lanza.
+
+Teclas, pedal, teleprompter de cristal y transporte al PC: [`prompter/README.md`](prompter/README.md).
 
 ## Licencia
 

@@ -182,8 +182,8 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
         }}
       >
         <span>
-          MAQUETA · {video} · toma {segmento.toma} · frase {Math.min(actual + 1, frases.length)}/{frases.length} ·{' '}
-          {segmento.tiempos === 'estimados' ? 'tiempos estimados' : 'falta el clip'}
+          {segmento.solo_voz ? 'SOLO VOZ' : 'MAQUETA'} · {video} · toma {segmento.toma} · frase {Math.min(actual + 1, frases.length)}/
+          {frases.length} · {segmento.tiempos === 'estimados' ? 'tiempos estimados' : segmento.solo_voz ? 'sin cámara' : 'falta el clip'}
         </span>
         <span>{reloj((segmento.desde + frame) / fps)}</span>
       </div>

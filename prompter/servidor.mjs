@@ -19,7 +19,7 @@ const WEB = path.join(AQUI, 'web');
 
 // ───────────────────────── argumentos ─────────────────────────
 const USO = `Uso: node prompter/servidor.mjs --proyecto <carpeta> --tomas <carpeta>
-         [--compartida <carpeta>] [--pc <destino rsync, p. ej. usuario@host:claqueta/cola>]
+         [--compartida <carpeta>] [--pc <destino rsync, p. ej. usuario@host:~/claqueta/cola>]
          [--grabador <ejecutable>] [--puerto 4700] [--simulado] [--red]`;
 let args;
 try {
@@ -151,11 +151,19 @@ function intentosDe(video, n) {
 }
 const siguienteIntento = (video, n) => (intentosDe(video, n).at(-1)?.k ?? 0) + 1;
 
+function textoError(e) {
+  const m = e?.mensaje ?? e?.error ?? e?.message ?? '';
+  return `el PC no pudo procesar la toma${m ? `: ${String(m).slice(0, 160)}` : ''}`;
+}
 function veredictoDe(video, n, k) {
   if (!COMPARTIDA) return null;
-  const t = leerJSON(path.join(COMPARTIDA, 'hecho', video, nombreCola(n, k), 'tiempos.json'));
-  if (!t) return null;
-  return { veredicto: t.veredicto ?? null, diff: t.diff ?? null };
+  const dir = path.join(COMPARTIDA, 'hecho', video, nombreCola(n, k));
+  const t = leerJSON(path.join(dir, 'tiempos.json'));
+  if (t) return { veredicto: t.veredicto ?? null, diff: t.diff ?? null };
+  // El procesador deja error.json cuando no ha podido con la toma.
+  const e = leerJSON(path.join(dir, 'error.json'));
+  if (e) return { veredicto: 'error', diff: null, error: textoError(e) };
+  return null;
 }
 
 /** Frase corta con lo que encontró el procesador: «falta “y nadie le miraba” · dijiste “modelos” por “modelo”». */
@@ -188,7 +196,7 @@ function resumenToma(video, n) {
     incompleta: ref?.ficha.incompleta === true,
     veredicto: v?.veredicto ?? ref?.ficha.veredicto ?? null,
     diff: v?.diff ?? null,
-    diff_resumen: resumenDiff(v?.diff),
+    diff_resumen: v?.error ?? resumenDiff(v?.diff),
     clips: !buena ? null : buena.ficha.clips?.liberado ? 'liberado' : buena.ficha.clips?.verificado ? 'subido' : 'pendiente',
     siguiente_intento: (intentos.at(-1)?.k ?? 0) + 1,
   };
@@ -697,14 +705,26 @@ function sondearVeredictos(silencio = false) {
     for (const c of carpetas) {
       const m = /^toma-(\d+)-intento-(\d+)$/.exec(c);
       if (!m) continue;
-      const fichero = path.join(hecho, video, c, 'tiempos.json');
+      let fichero = path.join(hecho, video, c, 'tiempos.json');
       let mtimeMs;
-      try { mtimeMs = fs.statSync(fichero).mtimeMs; } catch { continue; }
+      try { mtimeMs = fs.statSync(fichero).mtimeMs; } catch {
+        fichero = path.join(hecho, video, c, 'error.json');
+        try { mtimeMs = fs.statSync(fichero).mtimeMs; } catch { continue; }
+      }
       if (veredictosVistos.get(fichero) === mtimeMs) continue;
       const t = leerJSON(fichero);
       if (!t) continue; // a medio escribir: se reintenta en el siguiente sondeo
       veredictosVistos.set(fichero, mtimeMs);
       const [toma, intento] = [Number(m[1]), Number(m[2])];
+      if (fichero.endsWith('error.json')) {
+        if (!silencio) {
+          log(`el PC no pudo procesar ${video} toma ${toma} intento ${intento}: ${textoError(t)}`);
+          emitir('veredicto', { video, toma, intento, veredicto: 'error', resumen: textoError(t) });
+          emitir('video', { video });
+          sincro?.recontar();
+        }
+        continue;
+      }
       const fichaRuta = path.join(dirIntento(video, toma, intento), 'toma.json');
       const ficha = leerJSON(fichaRuta);
       if (ficha && ficha.veredicto !== (t.veredicto ?? null)) {
@@ -851,6 +871,15 @@ async function atender(req, res) {
         sincro.enviarClips();
         return json(res, 200, sincro.estado);
       case '/api/liberar': return json(res, 200, await liberarEspacio(cuerpo.video));
+      case '/api/reenviar': {
+        if (!sincro) throw new ErrorHTTP(409, 'no se ha arrancado con --pc');
+        const t = tomaDe(cuerpo.video, cuerpo.toma);
+        const r = resumenToma(cuerpo.video, t.n);
+        if (r.estado !== 'buena') throw new ErrorHTTP(409, 'solo se reenvían tomas buenas');
+        try { await sincro.reenviar(`${cuerpo.video}/${nombreCola(t.n, r.intento)}`); } catch (e) { throw new ErrorHTTP(502, e.message); }
+        emitir('video', { video: cuerpo.video });
+        return json(res, 200, { video: cuerpo.video, toma: t.n, intento: r.intento, reenviada: true });
+      }
       default: throw new ErrorHTTP(404, 'no existe');
     }
   }

@@ -220,6 +220,9 @@ const construirSegmento = (
     pantalla: clip(entrada?.clips?.pantalla, pistas?.pantalla?.inicio_s ?? 0),
     voz: clip(entrada?.clips?.voz, vozInicio),
   };
+  // Grabada solo con voz (la ficha no trae pista de vídeo): la animática es el fondo previsto.
+  const soloVoz = reales && Boolean(pistas?.voz) && !pistas?.camara && !pistas?.pantalla && Boolean(clips.voz);
+  if (soloVoz) notas.push('grabada solo con voz: el fondo es la animática');
 
   // 7. Acciones del presentador (solo se enseñan en la animática).
   const accionesBase = (toma.acciones ?? []).map((a) => ({
@@ -253,6 +256,7 @@ const construirSegmento = (
     recorte: {inicio_s: redondear(t0), fin_s: redondear(t1)},
     fondo,
     clips,
+    ...(soloVoz ? {solo_voz: true} : {}),
     frases,
     piezas,
     acciones,
@@ -266,7 +270,7 @@ const redondear = (n: number) => Math.round(n * 1000) / 1000;
 const completo = (s: Omit<Segmento, 'desde'>): boolean =>
   s.tiempos === 'reales' &&
   Boolean(s.clips.voz) &&
-  s.fondo.every((t) => (t.plano === 'camara' ? Boolean(s.clips.camara) : Boolean(s.clips.pantalla)));
+  (s.solo_voz === true || s.fondo.every((t) => (t.plano === 'camara' ? Boolean(s.clips.camara) : Boolean(s.clips.pantalla))));
 
 /**
  * Calcula la línea de tiempo de un vídeo.

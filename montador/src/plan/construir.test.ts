@@ -270,6 +270,25 @@ describe('tomas grabadas (tiempos.json y toma.json)', () => {
     expect(plan.maqueta).toBe(true);
   });
 
+  it('una toma grabada solo con voz no es maqueta: el fondo es la animática', () => {
+    const soloVoz: EntradaToma = {
+      n: 1,
+      tiempos,
+      ficha: {toma: 1, pistas: {voz: {fichero: 'voz.wav', inicio_s: 0}}},
+      clips: {camara: null, pantalla: null, voz: 'tomas/toma-01/intento-2/voz.wav'},
+    };
+    const plan = construirPlan({tomas: [toma(), toma({n: 2, plano: 'demo'})]}, [soloVoz, {...soloVoz, n: 2}], {maqueta: false});
+    expect(plan.maqueta).toBe(false);
+    expect(plan.marcadores).toBe(false);
+    expect(plan.segmentos.map((s) => s.solo_voz)).toEqual([true, true]);
+    expect(plan.segmentos[0].clips.voz).toMatchObject({desde: 0, saltar: 23});
+    // Si la ficha dice que había cámara y no está el fichero, sigue faltando el clip.
+    const sinFichero = {...soloVoz, ficha: {toma: 1, pistas: {...soloVoz.ficha!.pistas, camara: {fichero: 'camara.mov', inicio_s: 0}}}};
+    const otro = construirPlan({tomas: [toma()]}, [sinFichero]);
+    expect(otro.segmentos[0].solo_voz).toBeUndefined();
+    expect(otro.maqueta).toBe(true);
+  });
+
   it('si las frases de tiempos.json no cuadran, se casan por texto', () => {
     const raro: Tiempos = {...tiempos, frases: [tiempos.frases[0], tiempos.frases[2]]};
     const plan = construirPlan({tomas: [toma()]}, [{...entrada, tiempos: raro}]);

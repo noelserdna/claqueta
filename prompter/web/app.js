@@ -328,7 +328,7 @@ function mia0() {
 /** Tomas buenas que el procesador pide revisar: aviso discreto, con vuelta a la toma con V. */
 function porRevisar() {
   if (!video) return [];
-  return video.tomas.filter((t, i) => t.estado === 'buena' && (t.veredicto === 'revisar' || t.veredicto === 'falsa')
+  return video.tomas.filter((t, i) => t.estado === 'buena' && ['revisar', 'falsa', 'error'].includes(t.veredicto)
     && i !== idx && !revisadas.has(`${t.n}:${t.intento}`));
 }
 function pintarRevisar() {
@@ -340,7 +340,7 @@ function pintarRevisar() {
   caja.className = t.veredicto;
   caja.replaceChildren(`toma ${t.n}: ${t.diff_resumen ?? (t.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarla')}${lista.length > 1 ? `  (y ${lista.length - 1} más)` : ''}`);
   const k = document.createElement('kbd'); k.textContent = 'V';
-  caja.append(k, ' volver a ella');
+  caja.append(k, t.veredicto === 'error' ? ' ir a ella (en el tablero, N la reenvía)' : ' volver a ella');
 }
 function volverARevisar() {
   const t = porRevisar()[0];
@@ -509,6 +509,13 @@ async function enviarClips() {
   const r = await orden('/api/enviar-clips');
   if (r) avisar(r.clips_pendientes ? `Enviando al PC los clips de ${r.clips_pendientes} tomas buenas.` : 'No hay clips por enviar.', 'ok');
 }
+/** Tecla N en el tablero: vuelve a mandar al PC la toma elegida si no pudo procesarla. */
+async function reenviar() {
+  const t = video.tomas[selTablero];
+  if (t?.veredicto !== 'error') return avisar('Solo se reenvían las tomas que el PC no pudo procesar.');
+  const r = await orden('/api/reenviar', { video: video.id, toma: t.n });
+  if (r) avisar(`Toma ${t.n} reenviada al PC.`, 'ok');
+}
 async function liberarEspacio() {
   if (Date.now() - confirmaLiberar > 6000) {
     confirmaLiberar = Date.now();
@@ -589,7 +596,7 @@ function pintarTablero() {
     celda(t.estado + (t.incompleta ? ' (incompleta)' : ''), t.estado === 'sin grabar' ? 'e-sin' : `e-${t.estado}`);
     celda(String(t.intentos));
     celda(mmss(t.duracion_s));
-    const v = celda(t.veredicto === 'ok' ? '✓' : (t.veredicto ?? '—'), t.veredicto ? `v-${t.veredicto}` : 'e-sin');
+    const v = celda(t.veredicto === 'ok' ? '✓' : t.veredicto === 'error' ? 'sin procesar · N reenvía' : (t.veredicto ?? '—'), t.veredicto ? `v-${t.veredicto}` : 'e-sin');
     if (t.diff_resumen && t.veredicto !== 'ok') {
       const d = document.createElement('div'); d.className = 'diff';
       d.textContent = t.diff_resumen;
@@ -691,6 +698,7 @@ document.addEventListener('keydown', (e) => {
     else if (k === 'ArrowUp') { hecho(); selTablero = Math.max(0, selTablero - 1); pintarTablero(); }
     else if (k === 'Enter') { hecho(); cerrarTablero(); irA(selTablero); }
     else if (k === 's' && estado?.sincro) { hecho(); if (!e.repeat) enviarClips(); }
+    else if (k === 'n' && estado?.sincro) { hecho(); if (!e.repeat) reenviar(); }
     else if (k === 'l' && estado?.sincro) { hecho(); if (!e.repeat) liberarEspacio(); }
     return;
   }
