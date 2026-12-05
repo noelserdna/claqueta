@@ -2,7 +2,9 @@ import React from 'react';
 import {Audio, Video} from '@remotion/media';
 import {AbsoluteFill, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {ClipPlan, Segmento, TramoFondo} from '../plan/tipos';
-import {tema} from './tema';
+import {useTema} from './contexto';
+import {css} from './tema';
+import type {Tema} from './tema';
 import {encoger, recortar} from './texto';
 
 const url = (src: string) => (/^https?:/.test(src) ? src : staticFile(src));
@@ -28,7 +30,7 @@ const ClipVideo: React.FC<{clip: ClipPlan; tramoDesde: number; nombre: string; e
 
 const lleno: React.CSSProperties = {position: 'absolute', inset: 0, width: '100%', height: '100%'};
 
-const circulo: React.CSSProperties = {
+const circulo = (tema: Tema): React.CSSProperties => ({
   position: 'absolute',
   right: tema.camara.margen,
   bottom: tema.camara.margen,
@@ -37,7 +39,7 @@ const circulo: React.CSSProperties = {
   borderRadius: '50%',
   overflow: 'hidden',
   boxSizing: 'border-box',
-};
+});
 
 /** Voz de la toma. */
 export const Voz: React.FC<{clip: ClipPlan}> = ({clip}) => (
@@ -53,6 +55,7 @@ export const Voz: React.FC<{clip: ClipPlan}> = ({clip}) => (
  * Si falta el clip que toca, se pinta la animática.
  */
 export const Fondo: React.FC<{segmento: Segmento; tramo: TramoFondo; video: string}> = ({segmento, tramo, video}) => {
+  const tema = useTema();
   const {camara, pantalla} = segmento.clips;
   if (tramo.plano === 'camara') {
     return camara ? (
@@ -68,7 +71,7 @@ export const Fondo: React.FC<{segmento: Segmento; tramo: TramoFondo; video: stri
     <AbsoluteFill style={{background: tema.color.fondo}}>
       <ClipVideo clip={pantalla} tramoDesde={tramo.desde} nombre="Pantalla" estilo={lleno} encaje="contain" />
       {camara ? (
-        <div style={{...circulo, border: `${tema.camara.borde}px solid ${tema.color.tinta}`, boxShadow: '0 10px 36px rgba(0,0,0,0.45)'}}>
+        <div style={{...circulo(tema), border: `${tema.camara.borde}px solid ${tema.color.tinta}`, boxShadow: '0 10px 36px rgba(0,0,0,0.45)'}}>
           <ClipVideo clip={camara} tramoDesde={tramo.desde} nombre="Cámara (círculo)" estilo={{width: '100%', height: '100%'}} encaje="cover" />
         </div>
       ) : null}
@@ -90,27 +93,27 @@ const reloj = (segundos: number) => {
 export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: string}> = ({segmento, tramo, video}) => {
   const frame = useCurrentFrame() + tramo.desde; // fotograma del segmento
   const {fps} = useVideoConfig();
+  const tema = useTema();
   const c = tema.color.maqueta;
   const {frases} = segmento;
   let actual = 0;
   for (let k = 0; k < frases.length; k++) if (frases[k].desde <= frame) actual = k;
   const frase = frases[actual];
   const acciones = segmento.acciones.filter((a) => a.desde <= frame && frame < a.desde + a.duracion);
-  const cuerpo = encoger(tema.cuerpo.animatica, {caracteres: frase?.texto.length ?? 0, maxCaracteres: 70});
+  const cuerpo = encoger(tema.estilo.h2.tam, {caracteres: frase?.texto.length ?? 0, maxCaracteres: 70});
   return (
     <AbsoluteFill style={{background: c.fondo, fontFamily: tema.tipografia.familia, color: c.tinta}}>
-      <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', padding: '0 220px 40px'}}>
-        <div style={{fontSize: 26, fontWeight: tema.tipografia.peso.fuerte, letterSpacing: '0.16em', textTransform: 'uppercase', color: c.suave}}>
+      {/* Arranca a media altura para no pisar los avisos y marcadores de arriba. */}
+      <AbsoluteFill style={{alignItems: 'center', justifyContent: 'flex-start', padding: '372px 220px 0'}}>
+        <div style={{...css(tema, 'eyebrow'), color: c.suave}}>
           Toma {segmento.toma}
           {segmento.bloque ? ` · ${segmento.bloque}` : ''} · {NOMBRE_PLANO[tramo.plano]}
         </div>
         {frase ? (
           <div
             style={{
-              fontSize: cuerpo,
-              fontWeight: tema.tipografia.peso.fuerte,
-              lineHeight: 1.2,
-              letterSpacing: '-0.015em',
+              ...css(tema, 'h2', cuerpo),
+              lineHeight: 1.22,
               textAlign: 'center',
               textWrap: 'balance',
               marginTop: 28,
@@ -129,12 +132,11 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
             <div
               key={k}
               style={{
-                fontFamily: tema.tipografia.mono,
-                fontSize: 28,
+                fontFamily: tema.tipografia.codigo,
+                fontSize: tema.estilo.codigo.tam,
                 lineHeight: 1.3,
-                color: c.tinta,
-                background: 'rgba(255,255,255,0.07)',
-                border: `2px solid ${tema.color.linea}`,
+                color: tema.color.sobreCodigo,
+                background: tema.color.codigo,
                 borderRadius: tema.radio.placa,
                 padding: '10px 20px',
                 maxWidth: 1300,
@@ -149,7 +151,7 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
       {tramo.plano !== 'camara' ? (
         <div
           style={{
-            ...circulo,
+            ...circulo(tema),
             border: `4px dashed ${c.suave}`,
             display: 'flex',
             alignItems: 'center',
@@ -169,7 +171,8 @@ export const Animatica: React.FC<{segmento: Segmento; tramo: TramoFondo; video: 
           bottom: 0,
           height: 40,
           background: c.banda,
-          color: c.suave,
+          color: tema.color.sobreCodigo,
+          opacity: 0.9,
           fontSize: 20,
           display: 'flex',
           alignItems: 'center',

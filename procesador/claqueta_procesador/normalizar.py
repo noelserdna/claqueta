@@ -17,7 +17,7 @@ _SIMBOLOS = {"%": " por ciento ", "&": " y ", "€": " euros ", "$": " dólares 
 _ORDINAL = re.compile(r"(\d+)\.?([ºª])")
 _MILES = re.compile(r"\d{1,3}(?:\.\d{3})+")
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
-_PUNTO_ENTRE_LETRAS = re.compile(r"(?<=[^\W\d_])\.(?=[^\W\d_])")
+_PUNTO_ENTRE_LETRAS = re.compile(r"(?<=[^\W\d_])\.(?=[^\W\d_])|^\.(?=[^\W\d_])")
 _NO_PALABRA = re.compile(r"[^\w]|_")
 _BORDES = re.compile(r"^[^\w]+|[^\w%€ºª]+$")
 
@@ -91,7 +91,7 @@ def normalizar_token(token: str) -> list[str]:
     t = _ORDINAL.sub(_ordinal_a_letras, t)
     for simbolo, palabra in _SIMBOLOS.items():
         t = t.replace(simbolo, palabra)
-    t = _PUNTO_ENTRE_LETRAS.sub(" punto ", t)  # node.js, desarrollomcp.com
+    t = _PUNTO_ENTRE_LETRAS.sub(" punto ", t)  # node.js, desarrollomcp.com, y el «.com» suelto que escribe el ASR
     t = _NUMERO.sub(_numero_a_letras, t)
     t = _NO_PALABRA.sub(" ", t)
     return t.split()

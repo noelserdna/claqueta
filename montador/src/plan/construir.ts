@@ -310,6 +310,7 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
   return {
     version: 1,
     video: o.video ?? montaje.codigo ?? 'video',
+    codigo: montaje.codigo ?? '',
     titulo: montaje.titulo ?? '',
     fps: o.fps,
     ancho: o.ancho,

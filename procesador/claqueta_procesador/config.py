@@ -14,7 +14,7 @@ except ModuleNotFoundError:  # Python 3.10
 RAIZ = Path(__file__).resolve().parent.parent
 
 POR_DEFECTO: dict = {
-    "general": {"hilos": 6, "idioma": "es", "vocabulario": "vocabulario.txt"},
+    "general": {"hilos": 6, "idioma": "es", "vocabulario": "vocabulario.txt", "modelos": ""},
     "asr": {
         "modelo": "large-v3-turbo",
         "compute_type": "int8",

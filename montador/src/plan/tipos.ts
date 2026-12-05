@@ -220,6 +220,8 @@ export interface Segmento {
 export interface Plan {
   version: 1;
   video: string;
+  /** Código corto del vídeo (el `codigo` de la hoja). */
+  codigo: string;
   titulo: string;
   fps: number;
   ancho: number;

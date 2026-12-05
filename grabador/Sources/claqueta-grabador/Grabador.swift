@@ -285,7 +285,8 @@ final class Grabador: @unchecked Sendable {
                 }
                 eCamara = try EscritorVideo(
                     url: dir.appendingPathComponent("camara.mov"), ancho: an, alto: al, fps: c.fps,
-                    bitrate: bitrateVideo(ancho: an, alto: al, fps: c.fps, bitsPorPixel: 0.20, variable: "CLAQUETA_CAMARA_MBPS"),
+                    bitrate: bitrateVideo(ancho: an, alto: al, fps: c.fps, bitsPorPixel: 0.20, variable: "CLAQUETA_CAMARA_MBPS",
+                                          maximoMbps: camaraMbpsMaximoPorDefecto),
                     color709: true, contarHuecos: true)
             }
             if pistas.contains("pantalla"), let p = pantalla {

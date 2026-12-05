@@ -5,11 +5,12 @@ const $ = (id) => document.getElementById(id);
 const TAM_MIN = 26, TAM_MAX = 140, TAM_PASO = 4, TAM_INICIAL = 54;
 
 // ───────── preferencias locales (tamaño de letra y espejo) ─────────
-const prefs = { tam: TAM_INICIAL, espejo: false };
+const prefs = { tam: TAM_INICIAL, espejo: false, modo: false };
 try {
   const g = JSON.parse(localStorage.getItem('claqueta.prefs') || '{}');
   if (Number.isFinite(g.tam)) prefs.tam = Math.min(TAM_MAX, Math.max(TAM_MIN, g.tam));
   prefs.espejo = g.espejo === true;
+  prefs.modo = g.modo === true;
 } catch { /* sin almacenamiento: valores por defecto */ }
 function guardarPrefs() {
   try { localStorage.setItem('claqueta.prefs', JSON.stringify(prefs)); } catch { /* da igual */ }
@@ -29,6 +30,11 @@ let ocupado = false;     // hay una orden en vuelo
 let tInicio = null;      // reloj local del comienzo de la grabación
 let selTablero = 0;
 let copiaSig = 0;
+let selVentana = 0;
+let listaVentanas = [];
+let ventanaPreguntada = null;   // toma en la que ya se abrió el selector (para no insistir tras Esc)
+const revisadas = new Set();     // avisos de veredicto ya atendidos: «toma:intento»
+let confirmaLiberar = 0;
 
 const grabando = () => Boolean(estado?.sesion?.grabando);
 const toma = () => video?.tomas[idx] ?? null;
@@ -74,8 +80,8 @@ function conectar() {
   oir('nivel', (d) => pintarNivel(d.db));
   oir('video', (d) => { if (video && d.video === video.id) recargarVideo(); if (vista === 'lista') cargarLista(); });
   oir('aviso', (d) => avisar(d.mensaje, d.nivel));
-  oir('cola', (d) => avisar(`Toma ${d.toma} (intento ${d.intento}) enviada al procesador.`, 'ok'));
-  oir('veredicto', (d) => avisar(`Toma ${d.toma} (intento ${d.intento}): veredicto «${d.veredicto}».`, d.veredicto === 'ok' ? 'ok' : 'aviso'));
+  // Los veredictos no interrumpen: «ok» solo se ve en el tablero; «revisar» y «falsa» salen en la franja de abajo.
+  oir('veredicto', () => {});
 }
 
 function alCambiarEstado(nuevo) {
@@ -86,8 +92,38 @@ function alCambiarEstado(nuevo) {
   document.body.classList.toggle('grabando', grabando());
   pintarFallo();
   pintarSimulado();
+  pintarSincro();
   pintarCabecera();
   if (grabando() !== antes && vista === 'prompter') ajustar(true);
+  // Toma de pantalla o demo sin ventana elegida: se pregunta una vez.
+  const s = estado.sesion;
+  if (estado.pide_ventana && vista === 'prompter' && s && !grabando() && !cuenta && $('ventanas').hidden && $('ajustes').hidden) {
+    const clave = `${s.video}:${s.toma}`;
+    if (ventanaPreguntada !== clave) { ventanaPreguntada = clave; abrirVentanas(); }
+  }
+  if (!$('ajustes').hidden) pintarVentanaAjustes();
+}
+
+function pintarSincro() {
+  const s = estado?.sincro;
+  let texto = '', clase = '', detalle = '';
+  if (s) {
+    const pend = s.entrada_pendientes + s.clips_pendientes;
+    detalle = `PC: ${s.pc} · fichas por subir: ${s.entrada_pendientes} · clips por subir: ${s.clips_pendientes} · sin veredicto: ${s.sin_veredicto}${s.error ? ` · ${s.error}` : ''}`;
+    if (s.conexion === false) { texto = `sin conexión con el PC${pend ? ` · ↑ ${pend}` : ''}`; clase = 'sin-conexion'; }
+    else if (s.clips_subiendo) { texto = `↑ subiendo clips (${s.clips_pendientes})`; clase = 'pendiente'; }
+    else if (pend) { texto = `↑ ${pend} pendiente${pend > 1 ? 's' : ''}${s.clips_pausado ? ' (en pausa)' : ''}`; clase = 'pendiente'; }
+    else if (s.conexion === true) { texto = s.sin_veredicto ? `✓ al día · ${s.sin_veredicto} sin veredicto` : '✓ al día'; clase = 'al-dia'; }
+    else texto = 'PC…';
+  }
+  for (const e of document.querySelectorAll('.js-sincro')) { e.textContent = texto; e.className = `js-sincro sincro ${clase}`; e.title = detalle; }
+  const gb = estado?.disco_libre_gb;
+  for (const e of document.querySelectorAll('.js-disco')) {
+    e.hidden = !(typeof gb === 'number' && gb < 20);
+    e.textContent = typeof gb === 'number' ? `${gb.toFixed(gb < 10 ? 1 : 0)} GB libres` : '';
+    e.className = `js-disco disco ${gb < 5 ? 'critico' : ''}`;
+  }
+  if (!$('tablero').hidden) $('t-sincro').textContent = s ? texto : 'Sin PC configurado (--pc).';
 }
 
 function pintarFallo() {
@@ -134,6 +170,8 @@ function pintarLista() {
     li.className = (i === selLista ? 'sel ' : '') + (v.tomas && v.buenas === v.tomas ? 'completo' : '');
     const id = document.createElement('span'); id.className = 'id'; id.textContent = v.id;
     li.append(id);
+    const ti = document.createElement('span'); ti.className = 'titulo'; ti.textContent = v.titulo ?? '';
+    li.append(ti);
     if (v.avisos) {
       const ojo = document.createElement('span'); ojo.className = 'ojo';
       ojo.textContent = v.error ? v.error : `${v.avisos} aviso${v.avisos > 1 ? 's' : ''} de formato`;
@@ -259,15 +297,18 @@ function pintarCabecera() {
   const t = toma();
   if (!t) return;
   $('p-video').textContent = video.id;
-  $('p-toma').textContent = `toma ${idx + 1} de ${video.tomas.length}`;
+  $('p-toma').textContent = prefs.modo ? `toma ${idx + 1}/${video.tomas.length} · intento ${mia0() ? estado.sesion.intento : t.siguiente_intento}` : `toma ${idx + 1} de ${video.tomas.length}`;
   $('p-etiqueta').textContent = t.n === idx + 1 ? t.etiqueta : `nº ${t.n} · ${t.etiqueta}`;
   const s = estado?.sesion;
   const mia = s && s.video === video.id && s.toma === t.n;
-  $('p-intento').textContent = `intento ${mia ? s.intento : t.siguiente_intento}`;
+  $('p-intento').textContent = prefs.modo ? '' : `intento ${mia ? s.intento : t.siguiente_intento}`;
   $('p-plano').textContent = t.plano;
   const e = $('p-estado');
-  e.textContent = t.estado === 'sin grabar' ? '' : t.estado + (t.incompleta ? ' (incompleta)' : '');
-  e.className = `chapa ${t.estado}`;
+  const marca = t.estado !== 'buena' || !t.veredicto ? '' : t.veredicto === 'ok' ? ' ✓' : ` · ${t.veredicto}`;
+  e.textContent = t.estado === 'sin grabar' ? '' : t.estado + (t.incompleta ? ' (incompleta)' : '') + marca;
+  e.className = `chapa ${t.estado}${marca && t.veredicto !== 'ok' ? ` v-${t.veredicto}` : ''}`;
+  e.title = t.diff_resumen ?? '';
+  pintarRevisar();
   $('p-pagina').textContent = paginas > 1 ? `página ${pagina + 1}/${paginas} ${pagina < paginas - 1 ? '↓' : '↑'}` : '';
   const rec = $('rec');
   const g = estado?.grabador;
@@ -280,6 +321,45 @@ function pintarCabecera() {
   $('rec-texto').textContent = texto;
   pintarTiempo();
 }
+function mia0() {
+  const s = estado?.sesion;
+  return Boolean(s && video && s.video === video.id && s.toma === toma()?.n);
+}
+/** Tomas buenas que el procesador pide revisar: aviso discreto, con vuelta a la toma con V. */
+function porRevisar() {
+  if (!video) return [];
+  return video.tomas.filter((t, i) => t.estado === 'buena' && (t.veredicto === 'revisar' || t.veredicto === 'falsa')
+    && i !== idx && !revisadas.has(`${t.n}:${t.intento}`));
+}
+function pintarRevisar() {
+  const caja = $('revisar');
+  const lista = porRevisar();
+  caja.hidden = !lista.length;
+  if (!lista.length) return;
+  const t = lista[0];
+  caja.className = t.veredicto;
+  caja.replaceChildren(`toma ${t.n}: ${t.diff_resumen ?? (t.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarla')}${lista.length > 1 ? `  (y ${lista.length - 1} más)` : ''}`);
+  const k = document.createElement('kbd'); k.textContent = 'V';
+  caja.append(k, ' volver a ella');
+}
+function volverARevisar() {
+  const t = porRevisar()[0];
+  if (!t || grabando() || cuenta) return;
+  revisadas.add(`${t.n}:${t.intento}`);
+  irA(video.tomas.findIndex((x) => x.n === t.n));
+}
+function cambiarModo() {
+  prefs.modo = !prefs.modo;
+  guardarPrefs();
+  document.body.classList.toggle('modo', prefs.modo);
+  try {
+    if (prefs.modo && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (!prefs.modo && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  } catch { /* sin pantalla completa: el modo sigue valiendo */ }
+  pintarCabecera();
+  ajustar(true);
+}
+
 function pintarTiempo() {
   if (vista !== 'prompter') return;
   $('p-tiempo').textContent = grabando() && tInicio ? mmss((Date.now() - tInicio) / 1000) : mmss(toma()?.duracion_s ?? 0);
@@ -358,8 +438,11 @@ async function grabar() {
 }
 function espacio() {
   if (cuenta) return cancelarCuenta();
-  if (grabando()) return orden('/api/parar');
+  if (grabando()) {
+    return orden('/api/parar').then((r) => { if (r && estado?.config?.auto_avance) buena(); });
+  }
   if (ocupado) return;
+  if (estado?.pide_ventana) return abrirVentanas();
   if (!estado?.grabador?.listo) return avisar('El grabador no está listo.', 'error');
   const s = estado?.config?.cuenta_atras_s ?? 3;
   if (s <= 0) return grabar();
@@ -421,9 +504,71 @@ function abrirTablero() {
   $('tablero').hidden = false;
   pintarTablero();
 }
-function cerrarTablero() { $('tablero').hidden = true; }
+function cerrarTablero() { $('tablero').hidden = true; confirmaLiberar = 0; }
+async function enviarClips() {
+  const r = await orden('/api/enviar-clips');
+  if (r) avisar(r.clips_pendientes ? `Enviando al PC los clips de ${r.clips_pendientes} tomas buenas.` : 'No hay clips por enviar.', 'ok');
+}
+async function liberarEspacio() {
+  if (Date.now() - confirmaLiberar > 6000) {
+    confirmaLiberar = Date.now();
+    return avisar('Liberar espacio borra del Mac los vídeos de las tomas buenas que ya están en el PC (se comprueba el tamaño). Pulsa L otra vez para confirmar.');
+  }
+  confirmaLiberar = 0;
+  const r = await orden('/api/liberar', { video: video?.id });
+  if (r) avisar(`Liberados ${(r.bytes / 1e9).toFixed(2)} GB de ${r.intentos} tomas${r.omitidos ? ` (${r.omitidos} sin borrar: no coinciden en el PC)` : ''}.`, 'ok');
+}
+$('t-enviar').addEventListener('click', (e) => { e.currentTarget.blur(); enviarClips(); });
+$('t-liberar').addEventListener('click', (e) => { e.currentTarget.blur(); liberarEspacio(); });
+
+// ───────── elegir ventana ─────────
+async function abrirVentanas() {
+  if (grabando() || cuenta) return;
+  $('ventanas').hidden = false;
+  $('v-nota').textContent = 'Buscando ventanas…';
+  try {
+    const r = await api('/api/ventanas');
+    listaVentanas = r.ventanas;
+    const i = listaVentanas.findIndex((v) => v.app === r.recordada?.app);
+    selVentana = i < 0 ? 0 : i;
+    $('v-nota').textContent = listaVentanas.length
+      ? 'Se pregunta una vez; después se recuerda por aplicación y título.'
+      : 'No hay ventanas que grabar. Abre la aplicación (sin minimizar, en este escritorio) y pulsa R.';
+  } catch (e) {
+    listaVentanas = [];
+    $('v-nota').textContent = `No se han podido pedir las ventanas: ${e.message}`;
+  }
+  pintarVentanas();
+}
+function pintarVentanas() {
+  const ul = $('v-lista');
+  ul.replaceChildren();
+  listaVentanas.forEach((v, i) => {
+    const li = document.createElement('li');
+    if (i === selVentana) li.className = 'sel';
+    const app = document.createElement('b'); app.textContent = v.app;
+    const ti = document.createElement('span'); ti.textContent = v.titulo || '(sin título)';
+    const tam = document.createElement('small'); tam.textContent = `${v.ancho}×${v.alto}`;
+    li.append(app, ti, tam);
+    li.addEventListener('click', () => { selVentana = i; elegirVentana(); });
+    ul.append(li);
+  });
+  ul.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+async function elegirVentana() {
+  const v = listaVentanas[selVentana];
+  if (!v) return;
+  const r = await orden('/api/ventana', { id: v.id });
+  if (r) $('ventanas').hidden = true;
+}
+function pintarVentanaAjustes() {
+  const c = estado?.config ?? {};
+  $('a-ventana').textContent = c.ventana_app ? `${c.ventana_app} — ${c.ventana_titulo ?? ''}${estado?.ventana ? '' : ' (se buscará al entrar en una toma de pantalla)'}` : 'sin elegir: se preguntará en la primera toma de pantalla';
+}
 function pintarTablero() {
-  $('t-video').textContent = video.id;
+  $('t-video').textContent = video.titulo ? `${video.id} · ${video.titulo}` : video.id;
+  $('t-enviar').hidden = $('t-liberar').hidden = !estado?.sincro;
+  pintarSincro();
   const buenas = video.tomas.filter((t) => t.estado === 'buena').length;
   $('t-progreso').textContent = `${buenas} / ${video.tomas.length} buenas`;
   const hoja = $('t-hoja');
@@ -444,13 +589,14 @@ function pintarTablero() {
     celda(t.estado + (t.incompleta ? ' (incompleta)' : ''), t.estado === 'sin grabar' ? 'e-sin' : `e-${t.estado}`);
     celda(String(t.intentos));
     celda(mmss(t.duracion_s));
-    const v = celda(t.veredicto ?? '—', t.veredicto ? `v-${t.veredicto}` : 'e-sin');
-    if (t.diff && t.veredicto !== 'ok') {
+    const v = celda(t.veredicto === 'ok' ? '✓' : (t.veredicto ?? '—'), t.veredicto ? `v-${t.veredicto}` : 'e-sin');
+    if (t.diff_resumen && t.veredicto !== 'ok') {
       const d = document.createElement('div'); d.className = 'diff';
-      d.textContent = typeof t.diff === 'string' ? t.diff : JSON.stringify(t.diff);
+      d.textContent = t.diff_resumen;
       d.title = d.textContent;
       v.append(d);
     }
+    celda({ pendiente: estado?.sincro ? '↑ por subir' : '—', subido: 'en el PC ✓', liberado: 'solo en el PC' }[t.clips] ?? '', t.clips ? `c-${t.clips}` : '');
     tr.addEventListener('click', () => { cerrarTablero(); irA(i); });
     cuerpo.append(tr);
   });
@@ -468,17 +614,17 @@ function opciones(sel, lista, actual, vacia) {
 }
 async function cargarDispositivos() {
   const c = estado?.config ?? {};
-  $('a-nota').textContent = 'Buscando dispositivos y ventanas…';
-  let d = { camaras: [], micros: [], ventanas: [] };
+  $('a-nota').textContent = 'Buscando dispositivos…';
+  let d = { camaras: [], micros: [] };
   try {
     d = await api('/api/dispositivos');
-    $('a-nota').textContent = estado?.simulado ? 'Modo simulado: los dispositivos son de mentira.' : '';
+    $('a-nota').textContent = estado?.simulado ? 'Modo simulado: los dispositivos son de mentira.' : 'Sin tocar nada se usan la cámara y el micrófono por defecto del sistema.';
   } catch (e) {
     $('a-nota').textContent = `No se han podido pedir al grabador: ${e.message}`;
   }
-  opciones($('a-camara'), d.camaras.map((x) => [x.id, x.nombre]), c.camara, '— por defecto —');
-  opciones($('a-micro'), d.micros.map((x) => [x.id, x.nombre]), c.micro, '— por defecto —');
-  opciones($('a-ventana'), d.ventanas.map((x) => [x.id, `${x.app} — ${x.titulo} (${x.ancho}×${x.alto})`]), c.ventana, '— ninguna —');
+  const nombre = (x) => `${x.nombre}${x.defecto ? ' (por defecto)' : ''}`;
+  opciones($('a-camara'), d.camaras.map((x) => [x.id, nombre(x)]), c.camara, '— la del sistema —');
+  opciones($('a-micro'), d.micros.map((x) => [x.id, nombre(x)]), c.micro, '— el del sistema —');
 }
 function abrirAjustes() {
   if (grabando() || cuenta) return;
@@ -488,9 +634,12 @@ function abrirAjustes() {
   if (![...fps.options].some((o) => o.value === String(c.fps))) fps.append(new Option(String(c.fps), String(c.fps)));
   fps.value = String(c.fps ?? 30);
   $('a-cuenta').value = c.cuenta_atras_s ?? 3;
-  opciones($('a-camara'), [], c.camara, '— por defecto —');
-  opciones($('a-micro'), [], c.micro, '— por defecto —');
-  opciones($('a-ventana'), [], c.ventana, '— ninguna —');
+  $('a-auto').checked = c.auto_avance === true;
+  $('a-borrar').checked = c.borrar_descartadas !== false;
+  $('a-bw').value = c.bwlimit_kbps ?? 0;
+  opciones($('a-camara'), [], c.camara, '— la del sistema —');
+  opciones($('a-micro'), [], c.micro, '— el del sistema —');
+  pintarVentanaAjustes();
   $('a-camara').focus();
   cargarDispositivos();
 }
@@ -500,19 +649,20 @@ function cerrarAjustes() {
 }
 $('a-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const v = $('a-ventana');
   const r = await orden('/api/ajustes', {
     camara: $('a-camara').value || null,
     micro: $('a-micro').value || null,
-    ventana: v.value === '' ? null : Number(v.value),
-    ventana_nombre: v.value === '' ? null : v.selectedOptions[0].textContent,
     fps: Number($('a-fps').value),
     cuenta_atras_s: Number($('a-cuenta').value),
+    auto_avance: $('a-auto').checked,
+    borrar_descartadas: $('a-borrar').checked,
+    bwlimit_kbps: Number($('a-bw').value) || 0,
   });
   if (r) { avisar('Ajustes guardados.', 'ok'); cerrarAjustes(); }
 });
 $('a-cerrar').addEventListener('click', cerrarAjustes);
 $('a-recargar').addEventListener('click', cargarDispositivos);
+$('a-ventana-cambiar').addEventListener('click', () => { cerrarAjustes(); abrirVentanas(); });
 $('fallo-reintentar').addEventListener('click', (e) => { e.currentTarget.blur(); orden('/api/reintentar'); });
 
 // ───────── teclado ─────────
@@ -521,6 +671,14 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const hecho = () => { e.preventDefault(); };
 
+  if (!$('ventanas').hidden) {
+    if (k === 'Escape') { hecho(); $('ventanas').hidden = true; }
+    else if (k === 'ArrowDown') { hecho(); selVentana = Math.min(listaVentanas.length - 1, selVentana + 1); pintarVentanas(); }
+    else if (k === 'ArrowUp') { hecho(); selVentana = Math.max(0, selVentana - 1); pintarVentanas(); }
+    else if (k === 'Enter' || k === ' ' || k === 'ArrowRight') { hecho(); if (!e.repeat) elegirVentana(); }
+    else if (k === 'r') { hecho(); abrirVentanas(); }
+    return;
+  }
   if (!$('ajustes').hidden) {
     if (k === 'Escape') { hecho(); cerrarAjustes(); }
     return; // el formulario se maneja con Tab, flechas e Intro
@@ -532,6 +690,8 @@ document.addEventListener('keydown', (e) => {
     else if (k === 'ArrowDown') { hecho(); selTablero = Math.min(video.tomas.length - 1, selTablero + 1); pintarTablero(); }
     else if (k === 'ArrowUp') { hecho(); selTablero = Math.max(0, selTablero - 1); pintarTablero(); }
     else if (k === 'Enter') { hecho(); cerrarTablero(); irA(selTablero); }
+    else if (k === 's' && estado?.sincro) { hecho(); if (!e.repeat) enviarClips(); }
+    else if (k === 'l' && estado?.sincro) { hecho(); if (!e.repeat) liberarEspacio(); }
     return;
   }
 
@@ -544,7 +704,7 @@ document.addEventListener('keydown', (e) => {
   }
 
   // Vista de prompter. Las teclas que se quedan pulsadas no repiten órdenes.
-  const unaVez = [' ', 'b', 'r', 'ArrowRight', 'ArrowLeft', 'e', 't', 'a', 'c', 'Escape'];
+  const unaVez = [' ', 'b', 'r', 'ArrowRight', 'ArrowLeft', 'e', 't', 'a', 'c', 'f', 'v', 'w', 'Escape'];
   if (e.repeat && unaVez.includes(k)) return hecho();
   switch (k) {
     case ' ': hecho(); document.activeElement?.blur(); espacio(); break;
@@ -558,18 +718,33 @@ document.addEventListener('keydown', (e) => {
     case 'c': hecho(); copiarSiguiente(); break;
     case 't': hecho(); if (!grabando() && !cuenta) abrirTablero(); break;
     case 'a': hecho(); abrirAjustes(); break;
+    case 'f': hecho(); cambiarModo(); break;
+    case 'v': hecho(); volverARevisar(); break;
+    case 'w': hecho(); abrirVentanas(); break;
     case 'Escape':
       hecho();
       if (cuenta) cancelarCuenta();
-      else if (!grabando()) { video = null; mostrar('lista'); cargarLista(); }
+      else if (!grabando()) { salirDelVideo(); video = null; mostrar('lista'); cargarLista(); }
       break;
     default: break;
   }
 });
 
+/** Al salir del vídeo el servidor limpia los intentos descartados y manda los clips al PC. */
+function salirDelVideo() {
+  if (!video) return;
+  ventanaPreguntada = null;
+  api('/api/salir-video', { video: video.id }).catch(() => {});
+}
+window.addEventListener('pagehide', () => {
+  if (!video || grabando()) return;
+  try { navigator.sendBeacon('/api/salir-video', new Blob([JSON.stringify({ video: video.id })], { type: 'application/json' })); } catch { /* da igual */ }
+});
 window.addEventListener('resize', () => ajustar(true));
+document.addEventListener('fullscreenchange', () => ajustar(true));
 
 // ───────── arranque ─────────
 document.body.classList.toggle('espejo', prefs.espejo);
+document.body.classList.toggle('modo', prefs.modo);
 conectar();
 cargarLista();

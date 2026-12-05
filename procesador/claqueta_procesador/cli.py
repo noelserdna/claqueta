@@ -28,7 +28,7 @@ def _preparar_log(fichero: str | None, detalle: bool) -> None:
         manejadores.append(logging.handlers.RotatingFileHandler(ruta, maxBytes=5_000_000, backupCount=3, encoding="utf-8"))
     logging.basicConfig(level=logging.DEBUG if detalle else logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         datefmt="%Y-%m-%d %H:%M:%S", handlers=manejadores, force=True)
-    for ruidoso in ("faster_whisper", "httpx", "urllib3", "transformers", "huggingface_hub"):
+    for ruidoso in ("faster_whisper", "httpx", "httpx2", "httpcore", "urllib3", "transformers", "huggingface_hub", "filelock"):
         logging.getLogger(ruidoso).setLevel(logging.WARNING)
 
 
@@ -75,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = config_mod.cargar(args.config)
     _preparar_hilos(int(cfg["general"]["hilos"]))
+    if cfg["general"].get("modelos"):
+        # Antes de importar nada de Hugging Face: ahí se descargan y se buscan los modelos.
+        os.environ.setdefault("HF_HOME", os.path.expanduser(cfg["general"]["modelos"]))
     _preparar_log(args.log, args.detalle)
     log = logging.getLogger("claqueta")
     log.info("Configuración: %s · hilos: %s", cfg["_fichero"] or "(valores por defecto)", cfg["general"]["hilos"])

@@ -6,7 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {construirPlan} from '../plan';
 import type {Montaje, Plan} from '../plan';
+import type {TemaProyecto} from '../escenas/tema';
 import {carpetaDelVideo, descubrir} from './descubrir';
+import {prepararFuentes} from './fuentes';
 import {normalizar} from './normalizar';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -15,7 +17,8 @@ const CONCURRENCIA_MAXIMA = 4;
 const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
 
   <vídeo>                 nombre de la hoja sin extensión, p. ej. 15-1.3.70
-  --proyecto <carpeta>    carpeta de proyecto (dentro: montaje/<vídeo>.json)
+  --proyecto <carpeta>    carpeta de proyecto (dentro: montaje/<vídeo>.json y, si quiere, tema.json)
+  --tema <fichero.json>   usa este tema en vez de <proyecto>/tema.json («no» = tema por defecto)
   --tomas <carpeta>       carpeta de tomas del grabador (dentro: <vídeo>/toma-NN/intento-K/)
   --tiempos <carpeta>     carpeta hecho/ del procesador (dentro: <vídeo>/toma-NN-intento-K/tiempos.json)
   --maqueta               lo que falte (tiempos, clips, voz) se pinta como animática en vez de dar error
@@ -93,6 +96,7 @@ const main = async () => {
       marcadores: {type: 'boolean'},
       'sin-marcadores': {type: 'boolean'},
       variante: {type: 'string'},
+      tema: {type: 'string'},
       margen: {type: 'string'},
       fps: {type: 'string'},
       concurrencia: {type: 'string'},
@@ -159,13 +163,27 @@ const main = async () => {
   const trabajo = join(dirname(salida), '.claqueta', basename(salida).replace(/\.[^.]+$/, ''));
   mkdirSync(trabajo, {recursive: true});
   writeFileSync(rutaPlan, JSON.stringify(plan, null, 2));
-  const rutaProps = join(trabajo, 'props.json');
-  writeFileSync(rutaProps, JSON.stringify({plan}));
   resumen(plan);
   console.log(`\nPlan: ${rutaPlan}`);
   if (o['solo-plan']) return;
 
+  // 3b. Aspecto: el tema lo pone el proyecto.
   const publica = prepararPublica(trabajo, tomasVideo, proyecto);
+  const rutaTema = o.tema === 'no' ? null : resolve(o.tema ?? join(proyecto, 'tema.json'));
+  let tema: TemaProyecto | null = null;
+  if (rutaTema && existsSync(rutaTema)) {
+    try {
+      tema = JSON.parse(readFileSync(rutaTema, 'utf8'));
+    } catch (e) {
+      return fallo(`El tema ${rutaTema} no es JSON válido: ${(e as Error).message}`);
+    }
+  } else if (o.tema && o.tema !== 'no') return fallo(`No existe el tema ${rutaTema}`);
+  const {fuentes, avisos: avisosFuentes} = await prepararFuentes(tema, proyecto, publica);
+  for (const a of avisosFuentes) console.warn(`  · ${a}`);
+  console.log(`Tema: ${tema ? `${tema.nombre ?? 'del proyecto'} (${rutaTema})` : 'el de Claqueta (el proyecto no trae tema.json)'}`);
+  const inputProps = {plan, tema, fuentes};
+  const rutaProps = join(trabajo, 'props.json');
+  writeFileSync(rutaProps, JSON.stringify(inputProps));
 
   // 4a. Studio.
   if (o.estudio) {
@@ -188,7 +206,6 @@ const main = async () => {
   const serveUrl = await bundle({entryPoint: join(RAIZ, 'src', 'index.ts'), publicDir: publica, onProgress: () => undefined});
   console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-  const inputProps = {plan};
   const composition = await selectComposition({serveUrl, id: 'Montaje', inputProps, logLevel: 'error'});
   const t1 = Date.now();
   let ultimo = -1;

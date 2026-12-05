@@ -1,0 +1,22 @@
+# Servicio de usuario de systemd para el procesador de Claqueta.
+# Instalar:  systemctl --user enable --now ~/claqueta/procesador/servicio/claqueta-procesador.service
+# (supone el proyecto en ~/claqueta/procesador y la cola en ~/claqueta/cola; cambia las rutas si no)
+[Unit]
+Description=Claqueta · procesador de tomas (ASR, comparación con el guion y alineación)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/claqueta/procesador
+ExecStart=%h/claqueta/procesador/.venv/bin/claqueta-procesador --log %h/claqueta/procesador.log vigilar --cola %h/claqueta/cola
+Restart=on-failure
+RestartSec=15
+# Deja terminar la toma en curso al parar.
+KillSignal=SIGTERM
+TimeoutStopSec=180
+# Buen vecino: prioridad baja y como mucho 6 núcleos.
+Nice=10
+CPUQuota=600%
+
+[Install]
+WantedBy=default.target

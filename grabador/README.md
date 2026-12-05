@@ -74,14 +74,14 @@ Todas las marcas de tiempo se pasan al reloj del host. El instante cero es el mo
 
 | Pista | Formato |
 |---|---|
-| `camara.mov` | HEVC Main 4:2:0 de 8 bit, codificador por hardware (VideoToolbox, se exige), ~0,20 bit/píxel/fotograma (4K a 30 fps ≈ 50 Mb/s), una clave por segundo, sin fotogramas B, etiquetado BT.709. La cámara se abre en su mayor resolución que dé los fps pedidos, prefiriendo formato sin compresión. |
+| `camara.mov` | HEVC Main 4:2:0 de 8 bit, codificador por hardware (VideoToolbox, se exige), ~0,20 bit/píxel/fotograma con un tope por defecto de 25 Mb/s (4K a 30 fps = 25 Mb/s), una clave por segundo, sin fotogramas B, etiquetado BT.709. La cámara se abre en su mayor resolución que dé los fps pedidos, prefiriendo formato sin compresión. |
 | `pantalla.mov` | HEVC Main 4:2:0 de 8 bit por hardware, ~0,25 bit/píxel/fotograma, a la resolución real de la ventana en píxeles (puntos × escala, redondeada a par), con cursor. |
 | `voz.wav` | PCM entero de 24 bit, 48 kHz, mono. |
 
 - **MOV fragmentado** (un fragmento por segundo): si el proceso muere, queda legible lo escrito hasta el último fragmento. Comprobado con `kill -9`: de 3,6 s grabados se recuperan 3,0 s. La cabecera del WAV se reescribe también cada segundo.
 - **Color de la pantalla**: no se fuerza `pixelFormat`, `colorSpaceName` ni `colorMatrix` en ScreenCaptureKit, ni propiedades de color en el codificador. En macOS 26.5 el formato por defecto llega como `420v` (Y'CbCr 4:2:0, 8 bit, rango de vídeo) con etiquetas BT.709, y así se graba. El grabador escribe en la salida de error el formato y las etiquetas del primer fotograma de cada ventana.
 - **Sin 4:4:4 ni 10 bit**: VideoToolbox no ofrece perfil HEVC 4:4:4 (solo Main, Main10 y Main 4:2:2 10). Main10 no aportaría nitidez porque la fuente es de 8 bit. La nitidez del texto se confía a la resolución nativa y al bitrate.
-- El bitrate se puede cambiar con `CLAQUETA_CAMARA_MBPS` y `CLAQUETA_PANTALLA_MBPS` (en Mb/s). El resultado se limita a 8–120 Mb/s cuando se calcula solo.
+- El bitrate se puede cambiar con `CLAQUETA_CAMARA_MBPS` y `CLAQUETA_PANTALLA_MBPS` (en Mb/s). Cuando se calcula solo, el resultado se limita a 8–25 Mb/s en la cámara y a 8–120 Mb/s en la pantalla.
 
 ## Limitaciones conocidas
 

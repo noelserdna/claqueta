@@ -1,12 +1,14 @@
 import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import type {FrasePlan} from '../plan/tipos';
-import {tema} from './tema';
+import {useTema} from './contexto';
+import {css} from './tema';
 import {encoger} from './texto';
 
 /** Subtítulos palabra a palabra: la frase en curso, con lo ya dicho resaltado. */
 export const Subtitulos: React.FC<{frases: FrasePlan[]}> = ({frases}) => {
   const frame = useCurrentFrame();
+  const tema = useTema();
   const frase = frases.find((f) => f.desde <= frame && frame < f.hasta);
   if (!frase) return null;
   return (
@@ -14,8 +16,7 @@ export const Subtitulos: React.FC<{frases: FrasePlan[]}> = ({frases}) => {
       <div
         style={{
           fontFamily: tema.tipografia.familia,
-          fontSize: encoger(tema.cuerpo.subtitulo, {caracteres: frase.texto.length, maxCaracteres: 64}),
-          fontWeight: tema.tipografia.peso.medio,
+          ...css(tema, 'h3', encoger(tema.estilo.h3.tam, {caracteres: frase.texto.length, maxCaracteres: 64})),
           lineHeight: 1.25,
           textAlign: 'center',
           maxWidth: 1400,

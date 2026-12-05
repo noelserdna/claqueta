@@ -1,1 +1,165 @@
 # Procesador de Claqueta
+
+Servicio que vigila una cola de tomas y, por cada una, escribe su `tiempos.json`
+(ver [`docs/CONTRATO.md`](../docs/CONTRATO.md), secciones 3 y 6):
+
+1. **Transcribe** la voz con un ASR (faster-whisper, `large-v3-turbo`, int8, en CPU).
+2. **Compara** lo dicho con el guion (`toma.json.texto`) → WER, diff con tiempos y veredicto `ok` / `revisar` / `falsa`.
+3. **Alinea** el texto del guion con el audio (wav2vec2 + CTC) → inicio y fin de cada palabra y de cada frase.
+4. Detecta **silencios** e inicio/fin de la voz (Silero VAD).
+
+Todo en CPU, sin GPU y sin compilar nada. Idioma: español.
+
+```
+cola/
+  entrada/<vídeo>/toma-07-intento-2/{voz-16k.wav, toma.json}   ← la deja el prompter
+  hecho/<vídeo>/toma-07-intento-2/tiempos.json                 ← la deja el procesador
+```
+
+## Instalar (Linux / WSL2)
+
+Hace falta [uv](https://docs.astral.sh/uv/) (instala él solo el Python 3.12 que usa el proyecto). No hace falta `sudo`, ni ffmpeg, ni compilador.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh      # si no tienes uv
+cd ~/claqueta/procesador
+uv sync                                              # ~1,3 GB (PyTorch solo-CPU)
+uv run claqueta-procesador descargar-modelos         # ~3,9 GB, a ~/claqueta/modelos
+uv run pytest                                        # opcional: pruebas de normalización, diff y veredicto
+```
+
+## Arrancar
+
+```bash
+uv run claqueta-procesador vigilar --cola ~/claqueta/cola
+```
+
+Carga los modelos (unos 7 s) y se queda mirando `cola/entrada/`. Con `--log fichero` escribe además un log rotativo. `Ctrl-C` o `SIGTERM`: termina la toma en curso y sale.
+
+### Como servicio (systemd de usuario)
+
+Si `systemctl --user status` funciona (en WSL2: `systemd=true` en `/etc/wsl.conf`):
+
+```bash
+systemctl --user enable --now ~/claqueta/procesador/servicio/claqueta-procesador.service
+loginctl enable-linger "$USER"      # para que siga arrancado sin sesión abierta (si no lo está ya)
+```
+
+| | |
+|---|---|
+| Estado | `systemctl --user status claqueta-procesador` |
+| Log | `tail -f ~/claqueta/procesador.log` |
+| Parar | `systemctl --user stop claqueta-procesador` |
+| Arrancar / reiniciar | `systemctl --user start claqueta-procesador` · `… restart …` |
+| Quitar del arranque | `systemctl --user disable --now claqueta-procesador` |
+
+El servicio va con prioridad baja (`Nice=10`) y un tope de 6 núcleos (`CPUQuota=600%`). Las rutas del `.service` suponen `~/claqueta/procesador` y `~/claqueta/cola`.
+
+### Sin systemd
+
+```bash
+./arrancar.sh [carpeta-de-la-cola]   # nohup; log en ~/claqueta/procesador.log, PID en ~/claqueta/procesador.pid
+./parar.sh
+```
+
+## Probar una toma a mano
+
+```bash
+uv run claqueta-procesador procesar-una carpeta/con/voz-16k.wav+toma.json [--salida otra/carpeta]
+uv run claqueta-procesador transcribir audio.wav      # solo ASR: palabras con sus tiempos, en JSON
+```
+
+`procesar-una` escribe `tiempos.json` e imprime un resumen (veredicto, WER, tiempos de frase, diff).
+
+## Cómo funciona la cola
+
+- Una carpeta de `entrada/` está **lista** cuando tiene `voz-16k.wav` (o `voz.wav`) y `toma.json`, no quedan temporales (`*.tmp` o los `.fichero.XXXXXX` de rsync) y lleva 2 s sin cambiar.
+- Se **reclama** moviéndola a `procesando/` con un renombrado atómico. `tiempos.json` se escribe como `.tmp` y se renombra.
+- Al acabar, la entrada pasa a `archivo/` (o se borra con `conservar_entrada = false`). Si hay un error, a `fallidas/`, y en `hecho/…/` queda un `error.json` con el motivo en vez de `tiempos.json`.
+- Si el prompter vuelve a subir **la misma entrega** (mismo audio y misma ficha) se ignora: su sha256 está en `.huellas/`. Para **reprocesar** una toma, borra su `hecho/<vídeo>/<toma>/tiempos.json` y vuelve a dejarla en `entrada/`.
+- Solo puede haber un procesador por cola (`.procesador.lock`). Lo que quedase en `procesando/` tras un corte vuelve a `entrada/` al arrancar.
+- Las tomas se procesan de una en una, por orden de llegada.
+
+## Comparación y veredicto
+
+Antes de comparar se normalizan guion y transcripción: minúsculas, sin puntuación, sin tildes, números y porcentajes con letras (`3` → `tres`, `50%` → `cincuenta por ciento`, `1ª` → `primera`), `node.js` → `node punto js`. Las MAYÚSCULAS de énfasis del guion desaparecen aquí. También cuentan como iguales `un`/`una`/`uno` y las palabras pegadas o separadas (`GitLab` ≈ `git lab`).
+
+- **WER** = (sustituciones + omisiones + inserciones) / palabras del guion.
+- **diff**: una entrada por palabra distinta: `sub` (se dijo otra), `omi` (no se dijo), `ins` (se dijo de más), con el segundo `t` en que ocurre.
+- Una **frase no se dijo** si el ASR reconoce menos de la mitad de sus palabras: sus tiempos (y los de sus palabras) van a `null`.
+- **Veredicto** (umbrales en `config.toml`):
+  - `ok`: WER ≤ 0,08 y ninguna frase omitida;
+  - `falsa`: WER > 0,40 o falta más de la mitad del guion;
+  - `revisar`: lo demás.
+
+## Vocabulario del curso
+
+`vocabulario.txt`, una entrada por línea:
+
+```
+Claude Code = cloud code, clod code @ clod coud
+MCP = eme ce pe, emecepé @ eme ce pe
+harness = harnes, jarnes
+```
+
+- El **término** se pasa al ASR como pista (`hotwords`), para que escriba «Claude» y no «Cloud».
+- Las **variantes** (tras `=`) cuentan como el término al comparar: «cloud code» ≈ «claude code».
+- La **pronunciación** (tras `@`, opcional) es cómo suena escrito «a la española»; la usa el alineador para situar mejor siglas y palabras inglesas.
+
+Whisper admite unas 200 «tokens» de pista: mejor no pasar de 60-80 términos. Tras cambiar el fichero, reinicia el servicio.
+
+## Alineación
+
+El texto del guion (solo las frases que sí se dijeron) se alinea con el audio con `jonatasgrosman/wav2vec2-large-xlsr-53-spanish` (Apache-2.0, el mismo modelo que usa WhisperX para español) y un Viterbi CTC escrito con numpy (`alinear.py`). Resolución: 20 ms.
+
+- Donde el ASR oyó algo que no está en el guion (una muletilla, una frase de más) se intercala un comodín que lo absorbe, para que no desplace a las palabras vecinas.
+- El inicio y el fin de cada **frase** se llevan al borde de voz del VAD si está a menos de 0,35 s (`ajustar_a_vad`); los de las **palabras** son los del alineador tal cual.
+- El audio se pasa por el modelo en trozos de 30 s con 2 s de contexto: la memoria no crece con tomas largas.
+- Si alineador y ASR sitúan el inicio de una frase a más de 1 s, se apunta en `avisos`.
+
+## `tiempos.json`
+
+Sigue el contrato §6. Además lleva campos de diagnóstico que el resto de piezas puede ignorar: `transcripcion` (lo que oyó el ASR), `frases_omitidas`, `frases_asr` (dónde sitúa el ASR cada frase), `avisos` y `proceso` (segundos por etapa).
+
+`duracion_s` es la duración real del audio recibido.
+
+## Configuración
+
+`config.toml` (se busca en `--config`, `$CLAQUETA_CONFIG`, la carpeta actual y la del proyecto): modelo de ASR, modelo del alineador, hilos, umbrales del veredicto y del VAD, tiempos de la cola y carpeta de modelos (`modelos`, por defecto `~/claqueta/modelos`; vacío = caché de Hugging Face).
+
+## Velocidad y memoria (medido)
+
+PC de pruebas: Intel i7-7700T (4 núcleos / 8 hilos, 35 W), WSL2 con 15 GB, sin GPU. Tomas de 22-28 s en español:
+
+| Etapa | Segundos de proceso por segundo de audio |
+|---|---|
+| ASR (`large-v3-turbo`, int8, beam 5) | 0,45 – 0,60 |
+| Alineación (wav2vec2 large) | 0,25 – 0,30 |
+| VAD | < 0,01 |
+| **Total** | **0,7 – 0,9** (una toma de 30 s tarda unos 20-25 s) |
+
+- **Hilos**: en esa CPU 4 hilos (los núcleos físicos) van más rápido que 6 u 8 (ASR: ×0,45 frente a ×0,56 y ×0,60). Por eso `hilos = 4`.
+- `beam_size = 1` ahorra un ~12 % del ASR.
+- **RAM**: unos 2,1 GB con los dos modelos cargados (pico 2,3 GB). Arranque: ~7 s.
+- Disco: 1,3 GB de entorno + 3,9 GB de modelos.
+
+## Estructura
+
+```
+claqueta_procesador/
+  cli.py          órdenes: vigilar, procesar-una, transcribir, descargar-modelos
+  cola.py         entrada/ → procesando/ → hecho/ (renombrado atómico, duplicados, errores)
+  procesar.py     la cadena completa de una toma → tiempos.json
+  asr.py          faster-whisper
+  comparar.py     distancia de edición, diff, WER, frases omitidas y veredicto
+  normalizar.py   texto en español → palabras habladas
+  vocabulario.py  vocabulario.txt: pistas, equivalencias y pronunciaciones
+  alinear.py      wav2vec2 + Viterbi CTC
+  vad.py          Silero VAD (el modelo ONNX que trae faster-whisper)
+tests/            pytest: normalización, diff, veredicto, Viterbi
+servicio/         unidad de systemd de usuario
+```
+
+## Licencias de lo que usa
+
+faster-whisper (MIT), Whisper large-v3-turbo (MIT), wav2vec2-large-xlsr-53-spanish (Apache-2.0), Silero VAD (MIT), PyTorch (BSD), transformers (Apache-2.0).

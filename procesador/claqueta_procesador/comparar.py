@@ -43,7 +43,8 @@ class Comparacion:
     n_frases: int
     cobertura: list[float | None] = field(default_factory=list)   # por frase (None = frase sin palabras)
     omitidas: list[int] = field(default_factory=list)             # índices de frases que no se dijeron
-    anclas: list[tuple[float, float] | None] = field(default_factory=list)  # dónde sitúa el ASR cada frase
+    # dónde sitúa el ASR cada frase: (inicio, fin, fin de su primera palabra reconocida)
+    anclas: list[tuple[float, float, float] | None] = field(default_factory=list)
     falta: float = 0.0                                            # fracción del guion que no se oyó
 
 
@@ -183,7 +184,7 @@ def comparar(frases: list[str], asr: list[dict], voc: Vocabulario | None = None,
         else:
             faltan += sum(1 for p in pals if p.estado == "omi")
             ts = [(dichas[p.dicha].inicio, dichas[p.dicha].fin) for p in oks if dichas[p.dicha].inicio is not None]
-            anclas.append((ts[0][0], ts[-1][1]) if ts else None)
+            anclas.append((ts[0][0], ts[-1][1], ts[0][1]) if ts else None)
 
     return Comparacion(
         guion=guion, dichas=dichas, inserciones=inserciones, diff=diff, wer=round(wer, 4),

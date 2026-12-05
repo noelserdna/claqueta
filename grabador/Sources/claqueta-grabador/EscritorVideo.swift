@@ -201,8 +201,12 @@ final class EscritorVideo: @unchecked Sendable {
     }
 }
 
-func bitrateVideo(ancho: Int, alto: Int, fps: Double, bitsPorPixel: Double, variable: String) -> Int {
+/// Tope por defecto del bitrate de la cámara (Mb/s). Se salta con CLAQUETA_CAMARA_MBPS.
+let camaraMbpsMaximoPorDefecto: Double = 25
+
+func bitrateVideo(ancho: Int, alto: Int, fps: Double, bitsPorPixel: Double, variable: String,
+                  maximoMbps: Double = 120) -> Int {
     if let mbps = entorno(variable), mbps > 0 { return Int(mbps * 1_000_000) }
     let b = Double(ancho * alto) * fps * bitsPorPixel
-    return Int(min(max(b, 8_000_000), 120_000_000))
+    return Int(min(max(b, 8_000_000), maximoMbps * 1_000_000))
 }

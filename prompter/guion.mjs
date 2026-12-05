@@ -5,7 +5,7 @@ export const PLANOS = ['cámara', 'pantalla', 'demo'];
 
 const sinTildes = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-/** Devuelve el plano canónico («cámara», «pantalla», «demo») o null. */
+/** Devuelve el plano canónico («cámara», «pantalla», «demo») o null. Admite «camara» sin tilde y mayúsculas. */
 export function normalizarPlano(texto) {
   const t = sinTildes(String(texto ?? '').trim().toLowerCase());
   return PLANOS.find((p) => sinTildes(p) === t) ?? null;
@@ -52,9 +52,6 @@ export function analizarGuion(contenido) {
       let etiqueta;
       if (plano) {
         etiqueta = campos.slice(1, -1).join(' · ');
-        if (campos.at(-1) !== plano) {
-          aviso(nl, 'aviso', `plano «${campos.at(-1)}» escrito distinto de «${plano}» (se acepta)`);
-        }
         if (!etiqueta) aviso(nl, 'aviso', 'cabecera sin etiqueta');
       } else {
         etiqueta = campos.slice(1).join(' · ');

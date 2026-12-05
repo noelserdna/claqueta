@@ -1,5 +1,5 @@
 import {Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
-import {tema} from './tema';
+import {useTema} from './contexto';
 
 const suave = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -16,6 +16,7 @@ export const useFotogramas = () => {
 export const useEntradaSalida = (duracion: number, retraso = 0) => {
   const frame = useCurrentFrame();
   const f = useFotogramas();
+  const tema = useTema();
   const entrada = Math.min(f(tema.tiempo.entrada), Math.max(1, Math.floor(duracion / 3)));
   const salida = Math.min(f(tema.tiempo.salida), Math.max(1, Math.floor(duracion / 3)));
   const avance = interpolate(frame - retraso, [0, entrada], [0, 1], {
@@ -33,5 +34,6 @@ export const useEntradaSalida = (duracion: number, retraso = 0) => {
 /** Aparición escalonada del elemento n.º `k` de una lista. */
 export const useEscalonado = (k: number, duracion: number) => {
   const f = useFotogramas();
+  const tema = useTema();
   return useEntradaSalida(duracion, k * f(tema.tiempo.escalonado));
 };

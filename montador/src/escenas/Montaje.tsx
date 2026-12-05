@@ -1,13 +1,15 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {AbsoluteFill, Sequence} from 'remotion';
 import type {Carril, PiezaPlan, Plan, Segmento} from '../plan/tipos';
 import {Fondo, Voz} from './Fondo';
-import {cargarFuentes} from './fuentes';
+import {ProveedorTema, useTema} from './contexto';
+import {cargarFuentes, FUENTES_POR_DEFECTO} from './fuentes';
+import type {Fuente} from './fuentes';
 import {ESCENAS} from './Piezas';
 import {Subtitulos} from './Subtitulos';
-import {tema} from './tema';
+import {resolverTema} from './tema';
+import type {TemaProyecto} from './tema';
 
-cargarFuentes();
 
 const Pieza: React.FC<{pieza: PiezaPlan; lleno?: boolean}> = ({pieza, lleno}) => {
   const Escena = ESCENAS[pieza.escena];
@@ -24,6 +26,7 @@ const Pieza: React.FC<{pieza: PiezaPlan; lleno?: boolean}> = ({pieza, lleno}) =>
 };
 
 const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, plan}) => {
+  const tema = useTema();
   const del = (carril: Carril) => segmento.piezas.filter((p) => p.carril === carril);
   const zona: React.CSSProperties = {position: 'absolute', display: 'flex', flexDirection: 'column', gap: 16};
   return (
@@ -68,13 +71,27 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
   );
 };
 
+export type PropsMontaje = {
+  plan: Plan;
+  /** Contenido de `<proyecto>/tema.json`, o null para el tema por defecto. */
+  tema?: TemaProyecto | null;
+  /** Ficheros de fuente del tema, ya en la carpeta pública. */
+  fuentes?: Fuente[];
+};
+
 /** El vídeo entero: un segmento por toma, uno detrás de otro. */
-export const Montaje: React.FC<{plan: Plan}> = ({plan}) => (
-  <AbsoluteFill style={{background: tema.color.fondo}}>
-    {plan.segmentos.map((s) => (
-      <Sequence key={s.toma} from={s.desde} durationInFrames={s.duracion} name={`Toma ${s.toma} · ${s.bloque}`}>
-        <SegmentoVista segmento={s} plan={plan} />
-      </Sequence>
-    ))}
-  </AbsoluteFill>
-);
+export const Montaje: React.FC<PropsMontaje> = ({plan, tema: temaProyecto, fuentes}) => {
+  const tema = useMemo(() => resolverTema(temaProyecto), [temaProyecto]);
+  cargarFuentes(fuentes?.length ? [...FUENTES_POR_DEFECTO, ...fuentes] : FUENTES_POR_DEFECTO);
+  return (
+    <ProveedorTema tema={tema} etiqueta={plan.codigo}>
+      <AbsoluteFill style={{background: tema.color.fondo}}>
+        {plan.segmentos.map((s) => (
+          <Sequence key={s.toma} from={s.desde} durationInFrames={s.duracion} name={`Toma ${s.toma} · ${s.bloque}`}>
+            <SegmentoVista segmento={s} plan={plan} />
+          </Sequence>
+        ))}
+      </AbsoluteFill>
+    </ProveedorTema>
+  );
+};

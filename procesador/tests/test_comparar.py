@@ -70,13 +70,15 @@ def test_palabras_pegadas_o_separadas():
     assert c.wer == 0, c.diff
     c = comparar(["Te espero en desarrollomcp.com."], dicho("Te espero en desarrollo mcp punto com"), VOC)
     assert c.wer == 0, c.diff
+    c = comparar(["Te espero en desarrollomcp.com."], dicho("Te espero en DesarrolloMCP .com"), VOC)  # así lo parte Whisper
+    assert c.wer == 0, c.diff
 
 
 def test_frase_que_no_se_dice():
     frases = ["Hola, soy Andrés.", "Esta frase no la digo nunca jamás.", "Te espero en el curso."]
     c = comparar(frases, dicho("Hola soy Andrés te espero en el curso"), VOC)
     assert c.omitidas == [1]
-    assert c.anclas[1] is None and c.anclas[0] == (0.0, 1.4)
+    assert c.anclas[1] is None and c.anclas[0] == (0.0, 1.4, 0.4)
     assert veredicto(c.wer, len(c.omitidas), c.falta) in ("revisar", "falsa")
     # con WER bajo pero una frase omitida nunca es «ok»
     assert veredicto(0.05, 1, 0.05) == "revisar"

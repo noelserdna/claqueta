@@ -40,6 +40,8 @@ function parar() {
   const pistas = {};
   if (g.pistas.includes('camara')) pistas.camara = { fichero: 'camara.mov', inicio_s: 0, fps, ancho: 1920, alto: 1080, fotogramas, perdidos: 0 };
   if (g.pistas.includes('pantalla')) pistas.pantalla = { fichero: 'pantalla.mov', inicio_s: 0.012, fps, ancho: 1920, alto: 1080, fotogramas, perdidos: 0, ventana: preparado?.ventana?.titulo ?? 'Ventana simulada' };
+  // Relleno para que los clips simulados tengan tamaño (no son vídeo de verdad).
+  for (const p of g.pistas) if (p !== 'voz') fs.writeFileSync(path.join(g.dir, `${p}.mov`), Buffer.alloc(150_000));
   if (g.pistas.includes('voz')) {
     wavSilencio(path.join(g.dir, 'voz.wav'), dur);
     pistas.voz = { fichero: 'voz.wav', inicio_s: 0.004, hz: 48000 };
@@ -47,8 +49,8 @@ function parar() {
   emitir({ ev: 'parado', duracion_s: dur, pistas });
 }
 
-const CAMARAS = [{ id: 'sim-cam-1', nombre: 'Cámara simulada' }];
-const MICROS = [{ id: 'sim-mic-1', nombre: 'Micrófono simulado' }];
+const CAMARAS = [{ id: 'sim-cam-1', nombre: 'Cámara simulada', defecto: true }];
+const MICROS = [{ id: 'sim-mic-1', nombre: 'Micrófono simulado', defecto: true }];
 const VENTANAS = [
   { id: 1001, app: 'Terminal', titulo: 'zsh — simulada', ancho: 1920, alto: 1080 },
   { id: 1002, app: 'Code', titulo: 'proyecto — simulada', ancho: 1920, alto: 1080 },
@@ -62,8 +64,8 @@ function orden(o) {
       if (FALLO) return emitir({ ev: 'error', codigo: FALLO, mensaje: `fallo simulado (${FALLO})` });
       fps = o.fps || 30;
       preparado = {
-        camara: CAMARAS.find((c) => c.id === o.camara) ?? CAMARAS[0],
-        micro: MICROS.find((m) => m.id === o.micro) ?? MICROS[0],
+        camara: CAMARAS.find((c) => c.id === o.camara) ?? null,
+        micro: MICROS.find((m) => m.id === o.micro) ?? null,
         ventana: VENTANAS.find((v) => v.id === o.ventana) ?? null,
       };
       setTimeout(() => emitir({ ev: 'preparado', ...preparado }), 80);

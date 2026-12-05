@@ -203,7 +203,10 @@ def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
     # avisos de coherencia: alineador frente a ASR
     for f in frases_t:
         ancla = comp.anclas[f["i"]] if f["i"] < len(comp.anclas) else None
-        if f["inicio"] is not None and ancla and abs(f["inicio"] - ancla[0]) > u["aviso_desfase_s"]:
+        # El ASR suele adelantar el inicio de palabra hasta el silencio anterior: se da por bueno
+        # cualquier inicio entre el principio y el final de la primera palabra que reconoció.
+        tol = u["aviso_desfase_s"]
+        if f["inicio"] is not None and ancla and not (ancla[0] - tol <= f["inicio"] <= ancla[2] + tol):
             avisos.append(f"frase {f['i']}: el alineador la sitúa en {f['inicio']:.2f} s y el ASR en {ancla[0]:.2f} s")
     for i in comp.omitidas:
         avisos.append(f"frase {i}: no se dijo (o no se reconoce)")
@@ -225,6 +228,7 @@ def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
         # --- campos añadidos (fuera del contrato; se pueden ignorar) ---
         "transcripcion": " ".join(p["w"] for p in dicho),
         "frases_omitidas": comp.omitidas,
+        "frases_asr": [None if a is None else {"inicio": round(a[0], 3), "fin": round(a[1], 3)} for a in comp.anclas],
         "avisos": avisos,
         "proceso": {"segundos": round(total, 2), "por_segundo_de_audio": round(total / duracion, 3) if duracion else None, **tiempos_etapa,
                     "frases_con_texto": con_palabras, "palabras_guion": len(comp.guion)},

@@ -13,11 +13,11 @@ proyecto/
 
 ### prompter/*.txt
 Texto plano UTF-8.
-- `=== TOMA 7 · Bloque 3 (2/4) · demo ===` abre una toma. Campos separados por ` · `: número, etiqueta libre (puede contener ` · `), y el último es el **plano**: `cámara`, `pantalla` o `demo`.
+- `=== TOMA 7 · Bloque 3 (2/4) · demo ===` abre una toma. Campos separados por ` · `: número, etiqueta libre (puede contener ` · `), y el último es el **plano**: `cámara` (también vale `camara`, sin tilde), `pantalla` o `demo`.
 - Cada línea es una frase que se lee. Línea en blanco = pausa.
 - `>> texto` = acción que hace el presentador (no se lee). Si es `>> teclear: …`, lo que sigue a `teclear:` se puede copiar.
 - `(( texto ))` = nota de lo que se dice según salga en directo.
-- `--- SI sale A ---` / `--- SI sale B ---` = variantes.
+- `--- TEXTO ---` = cabecera de variante; el texto es libre (`--- SI sale A ---`, `--- SI sale B (da error) ---`, `--- COMÚN ---`, `--- SIGUE ---`…). Lo que va debajo, hasta la cabecera siguiente, es esa variante.
 - MAYÚSCULAS = palabra acentuada.
 
 El **texto hablado** de una toma = sus líneas, sin las `>> `, sin las `(( ))` y sin las cabeceras de variante.

@@ -72,14 +72,13 @@ test('textoHablado quita las notas intercaladas', () => {
   assert.equal(textoHablado('(( solo nota ))'), '');
 });
 
-test('plano sin tilde o en mayúsculas se acepta con aviso', () => {
+test('plano sin tilde o en mayúsculas se acepta sin aviso', () => {
   assert.equal(normalizarPlano('camara'), 'cámara');
   assert.equal(normalizarPlano('DEMO'), 'demo');
   assert.equal(normalizarPlano('otro'), null);
   const { tomas, avisos } = analizarGuion('=== TOMA 1 · Gancho · camara ===\nHola.\n');
   assert.equal(tomas[0].plano, 'cámara');
-  assert.equal(avisos.length, 1);
-  assert.equal(avisos[0].nivel, 'aviso');
+  assert.deepEqual(avisos, []);
 });
 
 test('un guion correcto no da avisos', () => {

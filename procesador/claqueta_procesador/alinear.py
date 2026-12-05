@@ -78,8 +78,25 @@ class Alineador:
         log.info("Cargando alineador %s…", self.nombre)
         torch.set_num_threads(hilos)
         self.torch = torch
-        self.modelo = Wav2Vec2ForCTC.from_pretrained(cfg["modelo"]).eval()
-        with open(hf_hub_download(cfg["modelo"], "vocab.json"), encoding="utf-8") as f:
+        from transformers.utils import logging as tlog
+
+        tlog.set_verbosity_error()
+        tlog.disable_progress_bar()
+        # Si ya está descargado no se toca la red (use_safetensors=False evita además que
+        # transformers consulte el Hub cuando el modelo solo trae pytorch_model.bin).
+        intentos = ({"local_files_only": True, "use_safetensors": False}, {"local_files_only": True}, {})
+        for n, extra in enumerate(intentos):
+            try:
+                if not extra:
+                    log.info("Descargando el modelo del alineador (solo la primera vez)…")
+                self.modelo = Wav2Vec2ForCTC.from_pretrained(cfg["modelo"], **extra)
+                ruta_vocab = hf_hub_download(cfg["modelo"], "vocab.json", local_files_only=bool(extra))
+                break
+            except Exception:  # noqa: BLE001
+                if n == len(intentos) - 1:
+                    raise
+        self.modelo.eval()
+        with open(ruta_vocab, encoding="utf-8") as f:
             self.vocab: dict[str, int] = json.load(f)
         self.blanco = self.vocab.get("<pad>", self.vocab.get("<blank>", 0))
         self.separador = self.vocab.get("|")

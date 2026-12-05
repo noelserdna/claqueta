@@ -89,19 +89,71 @@ body.grabando .barra { border-bottom: 4px solid var(--rojo); }
 #siguiente p { margin: 0; }
 body.grabando #siguiente, body.cuenta #siguiente, body.grabando #p-leyenda, body.cuenta #p-leyenda { display: none; }
 
+/* Aviso discreto de un veredicto «revisar»/«falsa» de otra toma */
+#revisar {
+  flex: none; padding: .25em .8em; font-size: 16px; color: var(--ambar);
+  border-top: 1px solid #4a3a00; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#revisar.falsa { color: #ff8a8a; border-top-color: #5a0000; }
+#revisar kbd { border: 1px solid currentColor; border-radius: 3px; padding: 0 .35em; font: inherit; font-weight: 700; margin-left: .6em; }
+body.grabando #revisar, body.cuenta #revisar { display: none; }
+
+/* Sincronización con el PC y espacio en disco */
+.sincro { font-size: .85em; color: var(--tenue); }
+.sincro.al-dia { color: var(--verde); }
+.sincro.pendiente { color: var(--ambar); }
+.sincro.sin-conexion { color: var(--rojo); }
+.disco { font-size: .85em; color: var(--ambar); font-weight: 700; }
+.disco.critico { color: #000; background: var(--rojo); padding: 0 .4em; border-radius: 3px; }
+.chapa.v-ok { color: var(--verde); border-color: var(--verde); }
+.chapa.v-revisar { color: var(--ambar); border-color: var(--ambar); }
+.chapa.v-falsa { color: var(--rojo); border-color: var(--rojo); }
+
+/* Estado de grabación visible de reojo: borde en toda la pantalla */
+body.grabando::after, body.cuenta::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
+  border: 12px solid var(--rojo);
+}
+body.cuenta::after { border-color: var(--ambar); }
+
+/* Modo prompter (tecla F): cristal de 1024×600 con la cámara detrás, arriba en el centro */
+body.modo #p-video, body.modo #p-etiqueta, body.modo #p-leyenda, body.modo #siguiente,
+body.modo #p-simulado, body.modo #p-estado:empty { display: none; }
+body.modo #vista-prompter .barra { font-size: 22px; padding: .3em 1em; gap: 1em; }
+body.modo #rec { order: -1; font-size: 1.6em; min-width: 5.2em; }
+body.modo #rec b { width: 1.3em; height: 1.3em; }
+body.modo #p-toma { font-size: 1.15em; }
+body.modo #texto { padding: .4em 2vw 0; }
+body.modo #lineas { max-width: min(760px, 78vw); margin: 0 auto; text-align: center; }
+body.modo .l-accion { justify-content: center; }
+body.modo #cuenta { right: auto; left: 50%; bottom: 50%; transform: translate(-50%, 50%); width: 60vh; height: 60vh; font-size: 44vh; opacity: .93; }
+
 .leyenda { flex: none; color: #777; font-size: 13px; padding: .3em .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 
 #cuenta {
-  position: absolute; right: 3vw; bottom: 3vh; width: 22vh; height: 22vh; border-radius: 50%;
+  position: absolute; right: 3vw; bottom: 3vh; width: 34vh; height: 34vh; border-radius: 50%; z-index: 15;
   display: flex; align-items: center; justify-content: center;
-  font-size: 15vh; font-weight: 800; color: #000; background: var(--ambar);
+  font-size: 24vh; font-weight: 800; color: #000; background: var(--ambar);
 }
 
 /* Lista de vídeos */
 #videos { list-style: none; margin: 0; padding: .4em 0; overflow-y: auto; flex: 1; }
 #videos li { display: flex; align-items: center; gap: 1em; padding: .5em 1em; font-size: 24px; cursor: pointer; border-left: 6px solid transparent; }
 #videos li.sel { background: #1a1a1a; border-left-color: var(--accion); }
-#videos li .id { flex: 1; font-weight: 600; }
+#videos li .id { font-weight: 600; flex: none; }
+#videos li .titulo { flex: 1; color: var(--tenue); font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#v-lista { list-style: none; margin: 0; padding: 0; }
+#v-lista li { padding: .45em .8em; font-size: 22px; cursor: pointer; border-left: 6px solid transparent; display: flex; gap: .8em; align-items: baseline; }
+#v-lista li.sel { background: #23313a; border-left-color: var(--accion); }
+#v-lista li b { flex: none; }
+#v-lista li span { color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#v-lista li small { color: #777; margin-left: auto; flex: none; }
+.fila { display: flex; gap: .8em; align-items: center; color: var(--texto); }
+#a-form label.casilla { flex-direction: row; align-items: center; gap: .6em; color: var(--texto); }
+#a-form label.casilla input { width: 1.2em; height: 1.2em; }
+.c-subido, .c-liberado { color: var(--verde); }
+.c-pendiente { color: var(--ambar); }
+td .diff { color: var(--tenue); font-size: .85em; font-weight: 400; max-width: 30em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #videos li .prog { font-variant-numeric: tabular-nums; color: var(--tenue); }
 #videos li.completo .prog { color: var(--verde); }
 #videos li .medidor { width: 140px; height: 8px; background: #222; }

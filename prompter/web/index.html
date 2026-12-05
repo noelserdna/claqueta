@@ -24,6 +24,9 @@
     <span class="marca">Claqueta</span>
     <span id="lista-proyecto" class="tenue"></span>
     <span id="lista-simulado" class="chapa simulado" hidden>SIMULADO</span>
+    <span class="hueco"></span>
+    <span class="js-disco disco" hidden></span>
+    <span class="js-sincro sincro"></span>
   </header>
   <p id="lista-nota" class="nota-simulado" hidden></p>
   <ul id="videos"></ul>
@@ -42,13 +45,16 @@
     <span id="p-simulado" class="chapa simulado" hidden>SIMULADO</span>
     <span class="hueco"></span>
     <span id="p-pagina" class="tenue"></span>
+    <span class="js-disco disco" hidden></span>
+    <span class="js-sincro sincro"></span>
     <span id="vumetro" title="nivel del micro"><i id="vumetro-barra"></i></span>
     <span id="p-tiempo">0:00</span>
     <span id="rec"><b></b><span id="rec-texto">LISTO</span></span>
   </header>
   <section id="texto"><div id="lineas"></div></section>
   <section id="siguiente"></section>
-  <footer class="leyenda" id="p-leyenda">Espacio grabar/parar · B → buena · R ← repetir · ↑ ↓ toma · E espejo · + − letra · C copiar · T tablero · A ajustes · Esc lista</footer>
+  <div id="revisar" hidden></div>
+  <footer class="leyenda" id="p-leyenda">Espacio grabar/parar · → buena · ← repetir · ↑ ↓ toma · F modo prompter · E espejo · + − letra · C copiar · T tablero · W ventana · A ajustes · Esc lista</footer>
   <div id="cuenta" hidden></div>
 </main>
 
@@ -58,10 +64,15 @@
     <h2>Tablero · <span id="t-video"></span> <span id="t-progreso" class="tenue"></span> <a id="t-hoja" target="_blank" rel="noopener" hidden>hoja de grabación</a></h2>
     <div id="t-avisos" hidden></div>
     <table>
-      <thead><tr><th>Toma</th><th>Etiqueta</th><th>Plano</th><th>Estado</th><th>Intentos</th><th>Duración</th><th>Veredicto</th></tr></thead>
+      <thead><tr><th>Toma</th><th>Etiqueta</th><th>Plano</th><th>Estado</th><th>Intentos</th><th>Duración</th><th>Veredicto</th><th>Clips</th></tr></thead>
       <tbody id="t-filas"></tbody>
     </table>
-    <p class="leyenda">↑ ↓ elegir · Intro ir a la toma · T o Esc cerrar</p>
+    <div class="botones">
+      <button type="button" id="t-enviar">Enviar clips al PC (S)</button>
+      <button type="button" id="t-liberar">Liberar espacio (L)</button>
+      <span id="t-sincro" class="tenue"></span>
+    </div>
+    <p class="leyenda">↑ ↓ elegir · Intro ir a la toma · S enviar clips · L liberar espacio (borra del Mac los vídeos ya copiados al PC) · T o Esc cerrar</p>
   </div>
 </div>
 
@@ -72,11 +83,16 @@
     <p id="a-nota" class="tenue"></p>
     <label>Cámara <select id="a-camara"></select></label>
     <label>Micrófono <select id="a-micro"></select></label>
-    <label>Ventana a grabar <select id="a-ventana"></select></label>
+    <label>Ventana a grabar (tomas de pantalla y demo)
+      <span class="fila"><span id="a-ventana"></span> <button type="button" id="a-ventana-cambiar">Elegir ventana…</button></span>
+    </label>
     <label>Fotogramas por segundo
       <select id="a-fps"><option>24</option><option>25</option><option>30</option><option>50</option><option>60</option></select>
     </label>
     <label>Cuenta atrás (segundos, 0 para quitarla) <input id="a-cuenta" type="number" min="0" max="30" step="1"></label>
+    <label class="casilla"><input id="a-auto" type="checkbox"> Al parar, dar la toma por buena y pasar a la siguiente</label>
+    <label class="casilla"><input id="a-borrar" type="checkbox"> Al salir del vídeo, borrar los ficheros de los intentos descartados</label>
+    <label>Límite de subida de clips al PC (KB/s, 0 sin límite) <input id="a-bw" type="number" min="0" step="1000"></label>
     <div class="botones">
       <button type="button" id="a-recargar">Volver a buscar dispositivos</button>
       <button type="submit">Guardar (Intro)</button>
@@ -84,6 +100,16 @@
     </div>
     <p class="leyenda">Se guardan en la carpeta de tomas (claqueta.config.json).</p>
   </form>
+</div>
+
+<!-- Elegir ventana -->
+<div id="ventanas" class="capa" hidden>
+  <div class="panel">
+    <h2>¿Qué ventana se graba?</h2>
+    <p class="tenue" id="v-nota">Se pregunta una vez; después se recuerda por aplicación y título.</p>
+    <ul id="v-lista"></ul>
+    <p class="leyenda">↑ ↓ elegir · Intro grabar esta ventana · R volver a buscar · Esc cerrar</p>
+  </div>
 </div>
 
 <script src="app.js"></script>

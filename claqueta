@@ -1,0 +1,124 @@
+#!/bin/bash
+# Claqueta en un paso: lee la configuración, compila el grabador si hace falta,
+# arranca el prompter y abre el navegador. Si ya está arrancado, solo abre el navegador.
+#
+#   ./claqueta                 usa ./claqueta.config.json o ~/.claqueta.toml (lo crea si no existe)
+#   ./claqueta --simulado      cualquier opción de prompter/servidor.mjs se pasa tal cual
+#
+# Variables: CLAQUETA_CONFIG=<fichero>  CLAQUETA_NO_ABRIR=1 (no abre el navegador)
+set -u
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$RAIZ" || exit 1
+
+di() { printf '\033[1m▸ %s\033[0m\n' "$*"; }
+fallo() { printf '\033[31m✖ %s\033[0m\n' "$*" >&2; exit 1; }
+
+command -v node >/dev/null || fallo "Hace falta Node 22 o posterior (https://nodejs.org)."
+[ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 22')" = "true" ] || fallo "Hace falta Node 22 o posterior; hay $(node -v)."
+
+# ── configuración ──
+if [ -n "${CLAQUETA_CONFIG:-}" ]; then CONFIG="$CLAQUETA_CONFIG"
+elif [ -f "$RAIZ/claqueta.config.json" ]; then CONFIG="$RAIZ/claqueta.config.json"
+else CONFIG="$HOME/.claqueta.toml"; fi
+
+if [ ! -f "$CONFIG" ]; then
+  P_DEF="$RAIZ/ejemplo"; T_DEF="$HOME/claqueta-tomas"; proyecto=""; tomas=""; pc=""
+  if [ -t 0 ]; then
+    di "Primera vez: no existe $CONFIG. Tres preguntas (Intro deja el valor entre corchetes)."
+    read -r -e -p "  Carpeta del proyecto, la que tiene prompter/*.txt [$P_DEF]: " proyecto
+    read -r -e -p "  Carpeta donde guardar las tomas [$T_DEF]: " tomas
+    read -r -e -p "  PC que procesa, destino rsync tipo usuario@host:claqueta/cola [ninguno]: " pc
+  else
+    di "No existe $CONFIG y no hay terminal para preguntar: se crea con el proyecto de ejemplo."
+  fi
+  proyecto="${proyecto:-$P_DEF}"; tomas="${tomas:-$T_DEF}"
+  proyecto="${proyecto/#\~/$HOME}"; tomas="${tomas/#\~/$HOME}"
+  case "$CONFIG" in
+    *.json) node -e 'const [f,proyecto,tomas,pc]=process.argv.slice(1);require("fs").writeFileSync(f,JSON.stringify({proyecto,tomas,...(pc?{pc}:{})},null,2)+"\n")' "$CONFIG" "$proyecto" "$tomas" "$pc" ;;
+    *) { echo "# Configuración de Claqueta (./claqueta). Rutas absolutas o con ~."
+         echo "proyecto = \"$proyecto\""
+         echo "tomas = \"$tomas\""
+         if [ -n "$pc" ]; then echo "pc = \"$pc\""; else echo "# pc = \"usuario@host:claqueta/cola\"   # PC que procesa (rsync sobre SSH)"; fi
+         echo "# compartida = \"…\"   # carpeta local de la cola; por defecto <tomas>/_compartida"
+         echo "# puerto = 4700"; } > "$CONFIG" ;;
+  esac
+  di "Guardado en $CONFIG"
+fi
+
+# El fichero puede ser JSON o TOML sencillo (clave = "valor"). Salen líneas clave=valor.
+LEIDO="$(node -e '
+const fs = require("fs"), os = require("os");
+const f = process.argv[1], txt = fs.readFileSync(f, "utf8");
+let c = {};
+if (f.endsWith(".json")) c = JSON.parse(txt);
+else for (const l of txt.split(/\r?\n/)) {
+  const m = /^\s*([A-Za-z_]+)\s*=\s*(.*?)\s*$/.exec(l.replace(/\s+#.*$/, ""));
+  if (!m || l.trim().startsWith("#")) continue;
+  let v = m[2];
+  if (/^".*"$/.test(v) || /^\x27.*\x27$/.test(v)) v = v.slice(1, -1);
+  c[m[1]] = v;
+}
+for (const k of ["proyecto", "tomas", "compartida", "pc", "puerto", "grabador"]) {
+  if (c[k] === undefined || c[k] === null || c[k] === "") continue;
+  let v = String(c[k]);
+  if (k !== "pc" && k !== "puerto") v = v.replace(/^~(?=\/|$)/, os.homedir());
+  console.log(k + "=" + v);
+}' "$CONFIG")" || fallo "No se pudo leer $CONFIG"
+
+proyecto=""; tomas=""; compartida=""; pc=""; puerto="4700"; grabador=""
+while IFS='=' read -r clave valor; do
+  case "$clave" in proyecto|tomas|compartida|pc|puerto|grabador) printf -v "$clave" '%s' "$valor" ;; esac
+done <<< "$LEIDO"
+[ -n "$proyecto" ] && [ -n "$tomas" ] || fallo "En $CONFIG faltan «proyecto» y «tomas»."
+
+ARGS=(--proyecto "$proyecto" --tomas "$tomas" --puerto "$puerto")
+[ -n "$compartida" ] && ARGS+=(--compartida "$compartida")
+[ -n "$pc" ] && ARGS+=(--pc "$pc")
+[ -n "$grabador" ] && ARGS+=(--grabador "$grabador")
+# Un --puerto en la línea de órdenes manda sobre el del fichero.
+prev=""; for a in "$@"; do [ "$prev" = "--puerto" ] && puerto="$a"; case "$a" in --puerto=*) puerto="${a#--puerto=}";; esac; prev="$a"; done
+URL="http://localhost:$puerto"
+
+abrir() {
+  [ -n "${CLAQUETA_NO_ABRIR:-}" ] && { di "Prompter en $URL"; return; }
+  if command -v open >/dev/null; then open "$URL"; elif command -v xdg-open >/dev/null; then xdg-open "$URL" >/dev/null 2>&1; else di "Abre $URL"; fi
+}
+responde() { curl -fs -m 1 "http://127.0.0.1:$puerto/api/estado" >/dev/null 2>&1; }
+
+if responde; then
+  di "Claqueta ya está en marcha: abro el navegador."
+  abrir
+  exit 0
+fi
+
+# ── grabador: se compila si falta o si las fuentes son más nuevas ──
+BIN="$RAIZ/grabador/.build/release/claqueta-grabador"
+SIMULADO=""; for a in "$@"; do [ "$a" = "--simulado" ] && SIMULADO=1; done
+if [ -z "$SIMULADO" ] && [ -z "$grabador" ] && [ -f "$RAIZ/grabador/Package.swift" ]; then
+  if [ ! -x "$BIN" ] || [ -n "$(find "$RAIZ/grabador/Sources" "$RAIZ/grabador/Package.swift" "$RAIZ/grabador/Info.plist" -newer "$BIN" -print -quit 2>/dev/null)" ]; then
+    if command -v swift >/dev/null; then
+      di "Compilando el grabador (solo la primera vez o cuando cambia)…"
+      (cd "$RAIZ/grabador" && swift build -c release 2>&1 | tail -3) || true
+      [ -x "$BIN" ] || di "No se pudo compilar el grabador: se arranca en modo simulado."
+    else
+      di "No hay Swift (xcode-select --install): se arranca en modo simulado."
+    fi
+  fi
+fi
+
+# ── servidor ──
+di "Arrancando el prompter (Ctrl-C para cerrar)…"
+node "$RAIZ/prompter/servidor.mjs" "${ARGS[@]}" "$@" &
+PID=$!
+# Ctrl-C llega también a node, que cierra con orden (para la toma y envía los clips); aquí solo se espera.
+trap ':' INT
+trap 'kill -TERM "$PID" 2>/dev/null' TERM HUP
+
+for _ in $(seq 1 75); do
+  responde && break
+  kill -0 "$PID" 2>/dev/null || fallo "El prompter no ha arrancado (mira el mensaje de arriba)."
+  sleep 0.2
+done
+responde && abrir || di "El prompter tarda en responder; abre $URL a mano."
+
+while kill -0 "$PID" 2>/dev/null; do wait "$PID"; done

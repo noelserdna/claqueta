@@ -2,9 +2,10 @@
 # Las rutas relativas se resuelven respecto a la carpeta de este fichero.
 
 [general]
-hilos = 6                      # hilos de CPU como máximo (ASR y alineador)
+hilos = 4                      # hilos de CPU (ASR y alineador). Lo mejor: el n.º de núcleos físicos
 idioma = "es"
 vocabulario = "vocabulario.txt"
+modelos = "~/claqueta/modelos"   # dónde se guardan los modelos (vacío = caché de Hugging Face, ~/.cache/huggingface)
 
 [asr]
 modelo = "large-v3-turbo"      # modelo de faster-whisper (o ruta local)

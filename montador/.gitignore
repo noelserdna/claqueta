@@ -2,3 +2,4 @@ node_modules/
 out/
 .claqueta/
 *.mp4
+.cache/

@@ -34,7 +34,12 @@ class Asr:
         self.pista = pista
         self.nombre = f"faster-whisper {cfg['modelo']} ({cfg['compute_type']})"
         log.info("Cargando ASR %s…", self.nombre)
-        self.modelo = WhisperModel(cfg["modelo"], device="cpu", compute_type=cfg["compute_type"], cpu_threads=hilos, num_workers=1)
+        args = dict(device="cpu", compute_type=cfg["compute_type"], cpu_threads=hilos, num_workers=1)
+        try:  # si ya está descargado, no se toca la red
+            self.modelo = WhisperModel(cfg["modelo"], local_files_only=True, **args)
+        except Exception:  # noqa: BLE001
+            log.info("Descargando el modelo de ASR (solo la primera vez)…")
+            self.modelo = WhisperModel(cfg["modelo"], **args)
 
     def transcribir(self, audio: np.ndarray) -> list[dict]:
         """→ [{"w", "inicio", "fin", "p"}] palabra a palabra."""

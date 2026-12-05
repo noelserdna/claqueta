@@ -2,6 +2,7 @@ import React from 'react';
 import {Composition} from 'remotion';
 import ejemplo from '../ejemplo/montaje/01-demo.json';
 import {Montaje} from './escenas/Montaje';
+import type {PropsMontaje} from './escenas/Montaje';
 import {construirPlan} from './plan';
 import type {Montaje as HojaMontaje, Plan} from './plan';
 
@@ -12,7 +13,7 @@ export const Root: React.FC = () => (
   <Composition
     id="Montaje"
     component={Montaje}
-    defaultProps={{plan: planDeEjemplo}}
+    defaultProps={{plan: planDeEjemplo, tema: null, fuentes: []}}
     durationInFrames={planDeEjemplo.duracion}
     fps={planDeEjemplo.fps}
     width={planDeEjemplo.ancho}

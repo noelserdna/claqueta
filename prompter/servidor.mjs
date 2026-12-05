@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Claqueta · prompter. Servidor local sin dependencias (docs/CONTRATO.md).
 //   node prompter/servidor.mjs --proyecto <carpeta> --tomas <carpeta>
-//        [--compartida <carpeta>] [--grabador <ejecutable>] [--puerto 4700] [--simulado] [--red]
+//        [--compartida <carpeta>] [--pc <destino rsync>] [--grabador <ejecutable>] [--puerto 4700] [--simulado] [--red]
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -12,18 +12,20 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { analizarGuion } from './guion.mjs';
+import { crearSincro } from './sincro.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(AQUI, 'web');
 
 // ───────────────────────── argumentos ─────────────────────────
 const USO = `Uso: node prompter/servidor.mjs --proyecto <carpeta> --tomas <carpeta>
-         [--compartida <carpeta>] [--grabador <ejecutable>] [--puerto 4700] [--simulado] [--red]`;
+         [--compartida <carpeta>] [--pc <destino rsync, p. ej. usuario@host:claqueta/cola>]
+         [--grabador <ejecutable>] [--puerto 4700] [--simulado] [--red]`;
 let args;
 try {
   args = parseArgs({
     options: {
-      proyecto: { type: 'string' }, tomas: { type: 'string' }, compartida: { type: 'string' },
+      proyecto: { type: 'string' }, tomas: { type: 'string' }, compartida: { type: 'string' }, pc: { type: 'string' },
       grabador: { type: 'string' }, puerto: { type: 'string', default: '4700' },
       simulado: { type: 'boolean', default: false }, red: { type: 'boolean', default: false },
       ayuda: { type: 'boolean', short: 'h', default: false },
@@ -38,7 +40,9 @@ if (!args.proyecto || !args.tomas) { console.error(`Faltan --proyecto y --tomas.
 
 const PROYECTO = path.resolve(args.proyecto);
 const TOMAS = path.resolve(args.tomas);
-const COMPARTIDA = args.compartida ? path.resolve(args.compartida) : null;
+const PC = args.pc || null;
+// Con --pc hace falta una carpeta compartida local: si no se da, vive junto a las tomas.
+const COMPARTIDA = args.compartida ? path.resolve(args.compartida) : (PC ? path.join(TOMAS, '_compartida') : null);
 const PUERTO = Number(args.puerto);
 const DIR_GUIONES = path.join(PROYECTO, 'prompter');
 if (!fs.existsSync(DIR_GUIONES)) { console.error(`No existe ${DIR_GUIONES}: el proyecto debe tener una carpeta prompter/ con los .txt.`); process.exit(2); }
@@ -79,29 +83,30 @@ class ErrorHTTP extends Error {
 
 // ───────────────────────── configuración ─────────────────────────
 const FICHERO_CONFIG = path.join(TOMAS, 'claqueta.config.json');
-const CONFIG_BASE = { camara: null, micro: null, ventana: null, fps: 30, cuenta_atras_s: 3 };
+const CONFIG_BASE = {
+  camara: null, micro: null,            // null = el dispositivo marcado «defecto»
+  ventana_app: null, ventana_titulo: null, // la ventana se recuerda por app y título (el id cambia)
+  fps: 30, cuenta_atras_s: 3,
+  auto_avance: false,                   // al parar, marcar buena y pasar a la siguiente
+  borrar_descartadas: true,             // al salir del vídeo, borrar los ficheros de los intentos descartados
+  bwlimit_kbps: 20000,                  // límite de subida de clips (KB/s; 0 = sin límite)
+};
 let config = { ...CONFIG_BASE, ...(leerJSON(FICHERO_CONFIG) ?? {}) };
 
 function guardarConfig(nueva) {
   const c = { ...config };
-  if ('camara' in nueva) c.camara = nueva.camara ? String(nueva.camara) : null;
-  if ('micro' in nueva) c.micro = nueva.micro ? String(nueva.micro) : null;
-  if ('ventana' in nueva) {
-    const v = nueva.ventana === null || nueva.ventana === '' ? null : Number(nueva.ventana);
-    if (v !== null && !Number.isFinite(v)) throw new ErrorHTTP(400, 'ventana debe ser un id numérico o null');
-    c.ventana = v;
-    c.ventana_nombre = v === null ? null : (nueva.ventana_nombre ? String(nueva.ventana_nombre) : null);
-  }
-  if ('fps' in nueva) {
-    const f = Number(nueva.fps);
-    if (!Number.isFinite(f) || f < 1 || f > 240) throw new ErrorHTTP(400, 'fps no válido');
-    c.fps = f;
-  }
-  if ('cuenta_atras_s' in nueva) {
-    const s = Number(nueva.cuenta_atras_s);
-    if (!Number.isFinite(s) || s < 0 || s > 30) throw new ErrorHTTP(400, 'cuenta_atras_s debe estar entre 0 y 30');
-    c.cuenta_atras_s = Math.round(s);
-  }
+  const numero = (clave, min, max, entero) => {
+    if (!(clave in nueva)) return;
+    const n = Number(nueva[clave]);
+    if (!Number.isFinite(n) || n < min || n > max) throw new ErrorHTTP(400, `${clave} debe estar entre ${min} y ${max}`);
+    c[clave] = entero ? Math.round(n) : n;
+  };
+  for (const k of ['camara', 'micro', 'ventana_app', 'ventana_titulo']) if (k in nueva) c[k] = nueva[k] ? String(nueva[k]) : null;
+  for (const k of ['auto_avance', 'borrar_descartadas']) if (k in nueva) c[k] = nueva[k] === true;
+  numero('fps', 1, 240, false);
+  numero('cuenta_atras_s', 0, 30, true);
+  numero('bwlimit_kbps', 0, 1_000_000, true);
+  delete c.ventana; delete c.ventana_nombre; // de versiones anteriores
   config = c;
   escribirJSON(FICHERO_CONFIG, config);
 }
@@ -153,6 +158,21 @@ function veredictoDe(video, n, k) {
   return { veredicto: t.veredicto ?? null, diff: t.diff ?? null };
 }
 
+/** Frase corta con lo que encontró el procesador: «falta “y nadie le miraba” · dijiste “modelos” por “modelo”». */
+function resumenDiff(diff) {
+  if (!diff) return null;
+  if (typeof diff === 'string') return diff;
+  if (!Array.isArray(diff) || !diff.length) return null;
+  const grupos = [];
+  for (const d of diff) {
+    const ult = grupos.at(-1);
+    if (ult && ult.op === d.op && d.op !== 'sub') { ult.guion.push(d.guion); ult.dicho.push(d.dicho); } else grupos.push({ op: d.op, guion: [d.guion], dicho: [d.dicho] });
+  }
+  const une = (l) => l.filter(Boolean).join(' ');
+  const frases = grupos.map((g) => (g.op === 'omi' ? `falta “${une(g.guion)}”` : g.op === 'ins' ? `sobra “${une(g.dicho)}”` : `dijiste “${une(g.dicho)}” por “${une(g.guion)}”`));
+  return frases.slice(0, 2).join(' · ') + (frases.length > 2 ? ` · y ${frases.length - 2} más` : '');
+}
+
 /** Estado de una toma para el tablero. */
 function resumenToma(video, n) {
   const intentos = intentosDe(video, n);
@@ -168,8 +188,52 @@ function resumenToma(video, n) {
     incompleta: ref?.ficha.incompleta === true,
     veredicto: v?.veredicto ?? ref?.ficha.veredicto ?? null,
     diff: v?.diff ?? null,
+    diff_resumen: resumenDiff(v?.diff),
+    clips: !buena ? null : buena.ficha.clips?.liberado ? 'liberado' : buena.ficha.clips?.verificado ? 'subido' : 'pendiente',
     siguiente_intento: (intentos.at(-1)?.k ?? 0) + 1,
   };
+}
+
+function tituloDe(id) {
+  const t = leerJSON(path.join(PROYECTO, 'montaje', `${id}.json`))?.titulo;
+  return typeof t === 'string' && t.trim() ? t.trim() : null;
+}
+/** Todos los intentos buenos que hay en disco (para subir clips y liberar espacio). */
+function buenasEnDisco() {
+  const lista = [];
+  for (const video of idsVideos()) {
+    if (!fs.existsSync(path.join(TOMAS, video))) continue;
+    let tomas = [];
+    try { tomas = guionDe(video).tomas; } catch { continue; }
+    for (const t of tomas) for (const i of intentosDe(video, t.n)) if (i.ficha?.estado === 'buena') lista.push({ video, toma: t.n, intento: i.k, dir: i.dir, ficha: i.ficha });
+  }
+  return lista;
+}
+/** Borra los ficheros de los intentos descartados de un vídeo (queda toma.json). */
+function limpiarDescartadas(video) {
+  const r = { intentos: 0, bytes: 0 };
+  if (!config.borrar_descartadas || sesion?.grabando) return r;
+  for (const t of guionDe(video).tomas) {
+    for (const i of intentosDe(video, t.n)) {
+      if (i.ficha?.estado !== 'descartada' || i.ficha.borrada) continue;
+      for (const f of fs.readdirSync(i.dir, { withFileTypes: true })) {
+        if (!f.isFile() || f.name === 'toma.json') continue;
+        const fichero = path.join(i.dir, f.name);
+        r.bytes += fs.statSync(fichero).size;
+        fs.unlinkSync(fichero);
+      }
+      escribirJSON(path.join(i.dir, 'toma.json'), { ...i.ficha, borrada: new Date().toISOString() });
+      r.intentos += 1;
+    }
+  }
+  if (r.intentos) { log(`limpieza ${video}: ${r.intentos} intentos descartados, ${(r.bytes / 1e6).toFixed(1)} MB`); medirDisco(); }
+  return r;
+}
+let discoLibreGB = null;
+function medirDisco() {
+  let gb = null;
+  try { const d = fs.statfsSync(TOMAS); gb = Math.round((d.bavail * d.bsize) / 1e8) / 10; } catch { /* sin dato */ }
+  if (gb !== discoLibreGB) { discoLibreGB = gb; emitirEstado(); }
 }
 
 function listaVideos() {
@@ -177,7 +241,7 @@ function listaVideos() {
     try {
       const g = guionDe(id);
       const buenas = g.tomas.filter((t) => resumenToma(id, t.n).estado === 'buena').length;
-      return { id, tomas: g.tomas.length, buenas, avisos: g.avisos.length };
+      return { id, titulo: tituloDe(id), tomas: g.tomas.length, buenas, avisos: g.avisos.length };
     } catch (e) {
       return { id, tomas: 0, buenas: 0, avisos: 1, error: e.message };
     }
@@ -187,6 +251,7 @@ function detalleVideo(id) {
   const g = guionDe(id);
   return {
     id,
+    titulo: tituloDe(id),
     avisos: g.avisos,
     hoja: fs.existsSync(path.join(PROYECTO, 'hojas-grabacion', `${id}.md`)),
     tomas: g.tomas.map((t) => ({ ...t, ...resumenToma(id, t.n) })),
@@ -205,8 +270,13 @@ const avisar = (mensaje, nivel = 'aviso') => { log(`[${nivel}] ${mensaje}`); emi
 let sesion = null;   // { video, toma, intento, grabando, inicio_ms }
 let enCurso = null;  // { dir, ficha, t0 } mientras se graba
 let fallo = null;    // { codigo, mensaje, ayuda } visible en pantalla hasta que se reintenta
+let D = null;              // dispositivos que dice el grabador: { camaras, micros }
+let ventanaSesion = null;  // ventana elegida: { id, app, titulo, … }
+let ultimasVentanas = [];
+let pideVentana = false;   // la toma necesita ventana y no hay ninguna elegida que siga abierta
+let sincro = null;
 
-const G = { proc: null, vivo: false, listo: false, version: null, preparado: null, muertes: [], stderr: [], cerrando: false };
+const G = { proc: null, vivo: false, listo: false, version: null, preparado: null, preparando: false, muertes: [], stderr: [], cerrando: false };
 
 function estadoPublico() {
   return {
@@ -214,6 +284,8 @@ function estadoPublico() {
     simulado: SIMULADO, motivo_simulado: motivoSimulado, ffmpeg: HAY_FFMPEG,
     grabador: { vivo: G.vivo, listo: G.listo, version: G.version, preparado: G.preparado },
     sesion, error: fallo, config,
+    pide_ventana: pideVentana, ventana: ventanaSesion,
+    sincro: sincro?.estado ?? null, disco_libre_gb: discoLibreGB,
   };
 }
 const emitirEstado = () => emitir('estado', estadoPublico());
@@ -295,7 +367,7 @@ function arrancarGrabador() {
   const alCerrar = (porque, noArranca) => {
     if (cerrado || proc !== G.proc) return;
     cerrado = true;
-    G.vivo = false; G.listo = false; G.preparado = null;
+    G.vivo = false; G.listo = false; G.preparado = null; G.preparando = false;
     rechazarEsperas(new ErrorHTTP(503, 'el grabador se ha cerrado'));
     if (G.cerrando) return;
     const grababa = Boolean(enCurso);
@@ -313,11 +385,49 @@ function arrancarGrabador() {
   proc.on('exit', (code, signal) => alCerrar(`El grabador se ha cerrado (${signal ? `señal ${signal}` : `código ${code}`}).`, false));
 }
 
+/** El dispositivo configurado si sigue conectado; si no, el marcado «defecto». */
+const elegido = (lista, id) => (lista.find((x) => x.id === id) ?? lista.find((x) => x.defecto) ?? lista[0])?.id ?? null;
+const necesitaVentana = () => Boolean(sesion && sesion.plano !== 'cámara');
+
 function preparar() {
-  if (!G.listo) return;
+  if (!G.listo || !D) return;
   try {
-    ordenar({ cmd: 'preparar', camara: config.camara, micro: config.micro, ventana: config.ventana, fps: config.fps });
+    ordenar({
+      cmd: 'preparar',
+      camara: elegido(D.camaras, config.camara),
+      micro: elegido(D.micros, config.micro),
+      ventana: necesitaVentana() ? (ventanaSesion?.id ?? null) : null, // en plano «cámara» no se captura pantalla
+      fps: config.fps,
+    });
+    G.preparando = true;
   } catch { /* se preparará al volver a arrancar */ }
+}
+
+/** Busca entre las ventanas abiertas la recordada (misma app y título; o la única de esa app). */
+async function resolverVentana() {
+  const r = await pedir({ cmd: 'ventanas' }, 'ventanas', 8000);
+  ultimasVentanas = r?.ventanas ?? [];
+  if (!config.ventana_app) return null;
+  const deApp = ultimasVentanas.filter((v) => v.app === config.ventana_app);
+  return deApp.find((v) => v.titulo === config.ventana_titulo) ?? (deApp.length === 1 ? deApp[0] : null);
+}
+async function listarVentanas() {
+  if (!G.listo) throw new ErrorHTTP(503, 'el grabador no está listo');
+  const r = await pedir({ cmd: 'ventanas' }, 'ventanas', 8000);
+  ultimasVentanas = r?.ventanas ?? [];
+  return { ventanas: ultimasVentanas, elegida: ventanaSesion, recordada: { app: config.ventana_app, titulo: config.ventana_titulo } };
+}
+function elegirVentana(id) {
+  if (sesion?.grabando) throw new ErrorHTTP(409, 'no se puede cambiar de ventana mientras se graba');
+  const v = ultimasVentanas.find((x) => x.id === Number(id));
+  if (!v) throw new ErrorHTTP(404, 'esa ventana ya no está en la lista');
+  guardarConfig({ ventana_app: v.app, ventana_titulo: v.titulo });
+  ventanaSesion = v;
+  pideVentana = false;
+  log(`ventana: ${v.app} — ${v.titulo}`);
+  preparar();
+  emitirEstado();
+  return v;
 }
 
 function suceso(s) {
@@ -329,11 +439,16 @@ function suceso(s) {
         avisar(`El grabador se cerró y se ha vuelto a arrancar. ${fallo.mensaje}`);
         fallo = null;
       }
-      if (sesion) preparar();
+      pedir({ cmd: 'dispositivos' }, 'dispositivos', 8000)
+        .then((d) => { D = { camaras: d?.camaras ?? [], micros: d?.micros ?? [] }; })
+        .catch(() => { D ??= { camaras: [], micros: [] }; })
+        .finally(() => { if (sesion) preparar(); emitirEstado(); });
       emitirEstado();
       break;
     case 'preparado':
+      G.preparando = false;
       G.preparado = { camara: s.camara ?? null, micro: s.micro ?? null, ventana: s.ventana ?? null };
+      if (necesitaVentana() && !G.preparado.ventana) { ventanaSesion = null; pideVentana = true; }
       emitirEstado();
       break;
     case 'nivel':
@@ -345,6 +460,14 @@ function suceso(s) {
     case 'error': {
       rechazarEsperas(new ErrorHTTP(502, `grabador: ${s.codigo}: ${s.mensaje}`));
       if (/^permiso_|^sin_dispositivo$|^ventana_cerrada$/.test(s.codigo)) G.preparado = null;
+      if (s.codigo === 'ventana_cerrada' && !enCurso) {
+        // No es un fallo: basta con elegir otra ventana.
+        ventanaSesion = null;
+        pideVentana = necesitaVentana();
+        avisar(s.mensaje ?? 'La ventana que se iba a grabar ya no existe.');
+        emitirEstado();
+        break;
+      }
       ponerFallo(s.codigo ?? 'interno', s.mensaje ?? '');
       if (enCurso) {
         // Se intenta cerrar bien la toma; si el grabador no contesta, queda como incompleta.
@@ -361,13 +484,23 @@ function suceso(s) {
 }
 
 // ───────────────────────── grabación ─────────────────────────
-const PISTAS = { 'cámara': ['camara', 'voz'], pantalla: ['pantalla', 'voz'], demo: ['camara', 'pantalla', 'voz'] };
 const sha256 = (frases) => crypto.createHash('sha256').update(frases.join('\n'), 'utf8').digest('hex');
 
-function entrar(video, n) {
+let turnoEntrar = 0;
+async function entrar(video, n) {
   const toma = tomaDe(video, n);
   if (sesion?.grabando) throw new ErrorHTTP(409, 'se está grabando: para antes de cambiar de toma');
-  sesion = { video, toma: toma.n, intento: siguienteIntento(video, toma.n), grabando: false, inicio_ms: null };
+  const turno = ++turnoEntrar;
+  sesion = { video, toma: toma.n, plano: toma.plano, intento: siguienteIntento(video, toma.n), grabando: false, inicio_ms: null };
+  if (toma.plano === 'cámara') pideVentana = false;
+  else if (G.listo) {
+    // La ventana se busca cada vez por app y título: el id cambia y la ventana puede haberse cerrado.
+    let v = null;
+    try { v = await resolverVentana(); } catch { /* el error ya está en pantalla */ }
+    if (turno !== turnoEntrar) return sesion; // ya se ha entrado en otra toma
+    ventanaSesion = v;
+    pideVentana = !v;
+  }
   preparar();
   emitirEstado();
   return sesion;
@@ -381,15 +514,26 @@ async function grabar() {
   const toma = tomaDe(video, sesion.toma);
   const k = siguienteIntento(video, toma.n);
   const dir = dirIntento(video, toma.n, k);
-  fs.mkdirSync(dir, { recursive: true });
   sesion.intento = k;
   sesion.grabando = true; // reserva: evita dos «grabar» a la vez
+  sincro?.pausar();
   let ev;
   try {
-    ev = await pedir({ cmd: 'grabar', dir, pistas: PISTAS[toma.plano] }, 'grabando', 5000);
+    if (G.preparando) await esperar('preparado', 25000).catch(() => {});
+    // Se graba lo que pide el plano; la cámara, siempre que haya (el montador decide si la usa).
+    const p = G.preparado ?? {};
+    const falta = [];
+    if (!p.micro) falta.push('el micrófono');
+    if (toma.plano !== 'pantalla' && !p.camara) falta.push('la cámara');
+    if (toma.plano !== 'cámara' && !p.ventana) { falta.push('la ventana'); pideVentana = true; }
+    if (falta.length) throw new ErrorHTTP(409, `no se puede grabar: falta ${falta.join(' y ')}`);
+    const pistas = [p.camara && 'camara', toma.plano !== 'cámara' && 'pantalla', 'voz'].filter(Boolean);
+    fs.mkdirSync(dir, { recursive: true });
+    ev = await pedir({ cmd: 'grabar', dir, pistas }, 'grabando', 5000);
   } catch (e) {
     if (sesion) sesion.grabando = false;
-    try { fs.rmdirSync(dir); } catch { /* tiene algo dentro: se queda */ }
+    try { fs.rmdirSync(dir); } catch { /* no existe o tiene algo dentro */ }
+    sincro?.reanudar();
     emitirEstado();
     throw e;
   }
@@ -426,7 +570,7 @@ function finalizar(parado, nota) {
   } else {
     ficha.duracion_s = Math.round((Date.now() - t0) / 100) / 10;
     ficha.nota = nota ?? 'la grabación no se cerró bien';
-    for (const p of PISTAS[ficha.plano]) {
+    for (const p of ['camara', 'pantalla', 'voz']) {
       const fichero = p === 'voz' ? 'voz.wav' : `${p}.mov`;
       if (fs.existsSync(path.join(dir, fichero))) ficha.pistas[p] = { fichero };
     }
@@ -436,6 +580,8 @@ function finalizar(parado, nota) {
   if (sesion) { sesion.grabando = false; sesion.inicio_ms = null; }
   emitirEstado();
   emitir('video', { video: ficha.video });
+  medirDisco();
+  sincro?.reanudar();
   return ficha;
 }
 
@@ -471,12 +617,13 @@ async function buena() {
   for (const otro of intentosDe(video, toma)) if (otro.k !== i.k && otro.ficha?.estado === 'buena') cambiarEstado(otro, 'descartada');
   const ficha = cambiarEstado(i, 'buena');
   log(`buena ${video} toma ${toma} intento ${i.k}`);
+  sincro?.recontar();
   if (COMPARTIDA) {
     encolar(i.dir, ficha).catch((e) => avisar(`No se pudo dejar la toma ${toma} en la carpeta compartida: ${e.message}`, 'error'));
   }
   const tomas = guionDe(video).tomas;
   const sig = tomas[tomas.findIndex((t) => t.n === toma) + 1] ?? null;
-  if (sig) entrar(video, sig.n);
+  if (sig) await entrar(video, sig.n);
   else { sesion.intento = siguienteIntento(video, toma); emitirEstado(); }
   emitir('video', { video });
   return { video, toma, intento: i.k, estado: 'buena', siguiente: sig?.n ?? null, cola: COMPARTIDA ? 'en curso' : 'sin carpeta compartida' };
@@ -531,6 +678,7 @@ async function encolar(dir, ficha) {
   escribirJSON(path.join(destino, 'toma.json'), conVoz);
   log(`cola: ${ficha.video}/${nombreCola(ficha.toma, ficha.intento)} (${voz16k.origen})`);
   emitir('cola', { video: ficha.video, toma: ficha.toma, intento: ficha.intento, voz_16k: voz16k });
+  sincro?.avisar();
   if (voz16k.origen === 'copia') avisar(`Toma ${ficha.toma}: ${voz16k.nota}`);
 }
 
@@ -564,7 +712,8 @@ function sondearVeredictos(silencio = false) {
       }
       if (!silencio) {
         log(`veredicto ${video} toma ${toma} intento ${intento}: ${t.veredicto}`);
-        emitir('veredicto', { video, toma, intento, veredicto: t.veredicto ?? null, diff: t.diff ?? null });
+        emitir('veredicto', { video, toma, intento, veredicto: t.veredicto ?? null, resumen: resumenDiff(t.diff) });
+        sincro?.recontar();
         emitir('video', { video });
       }
     }
@@ -606,8 +755,27 @@ function leerCuerpo(req) {
 async function dispositivos() {
   if (!G.listo) throw new ErrorHTTP(503, 'el grabador no está listo');
   const d = await pedir({ cmd: 'dispositivos' }, 'dispositivos', 8000);
-  const v = await pedir({ cmd: 'ventanas' }, 'ventanas', 8000);
-  return { camaras: d?.camaras ?? [], micros: d?.micros ?? [], ventanas: v?.ventanas ?? [] };
+  D = { camaras: d?.camaras ?? [], micros: d?.micros ?? [] };
+  return { ...D, en_uso: { camara: elegido(D.camaras, config.camara), micro: elegido(D.micros, config.micro) } };
+}
+
+/** Al salir de un vídeo: limpia los intentos descartados y manda los clips buenos al PC. */
+function salirVideo(video) {
+  guionDe(video);
+  if (sesion?.grabando) throw new ErrorHTTP(409, 'se está grabando');
+  const limpieza = limpiarDescartadas(video);
+  if (limpieza.intentos) emitir('video', { video });
+  sincro?.enviarClips();
+  return { limpieza, clips: sincro ? 'enviando' : 'sin PC' };
+}
+async function liberarEspacio(video) {
+  if (!sincro) throw new ErrorHTTP(409, 'sin --pc no hay copia de los clips: no se borra nada');
+  if (video) guionDe(video);
+  let r;
+  try { r = await sincro.liberar(video ?? null); } catch (e) { throw new ErrorHTTP(502, `no se pudo comprobar en el PC: ${e.message}`); }
+  medirDisco();
+  if (video) emitir('video', { video });
+  return { ...r, disco_libre_gb: discoLibreGB };
 }
 
 function reintentar() {
@@ -641,6 +809,7 @@ async function atender(req, res) {
     if (ruta === '/api/estado') return json(res, 200, estadoPublico());
     if (ruta === '/api/videos') return json(res, 200, listaVideos());
     if (ruta === '/api/dispositivos') return json(res, 200, await dispositivos());
+    if (ruta === '/api/ventanas') return json(res, 200, await listarVentanas());
     if (ruta === '/api/sucesos') {
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
       res.write(`retry: 1000\nevent: estado\ndata: ${JSON.stringify(estadoPublico())}\n\n`);
@@ -663,7 +832,7 @@ async function atender(req, res) {
   if (req.method === 'POST') {
     const cuerpo = await leerCuerpo(req);
     switch (ruta) {
-      case '/api/entrar': return json(res, 200, entrar(cuerpo.video, cuerpo.toma));
+      case '/api/entrar': return json(res, 200, await entrar(cuerpo.video, cuerpo.toma));
       case '/api/grabar': return json(res, 200, await grabar());
       case '/api/parar': return json(res, 200, await parar());
       case '/api/buena': return json(res, 200, await buena());
@@ -675,6 +844,13 @@ async function atender(req, res) {
         emitirEstado();
         return json(res, 200, config);
       case '/api/reintentar': return json(res, 200, reintentar());
+      case '/api/ventana': return json(res, 200, elegirVentana(cuerpo.id));
+      case '/api/salir-video': return json(res, 200, salirVideo(cuerpo.video));
+      case '/api/enviar-clips':
+        if (!sincro) throw new ErrorHTTP(409, 'no se ha arrancado con --pc');
+        sincro.enviarClips();
+        return json(res, 200, sincro.estado);
+      case '/api/liberar': return json(res, 200, await liberarEspacio(cuerpo.video));
       default: throw new ErrorHTTP(404, 'no existe');
     }
   }
@@ -700,8 +876,26 @@ servidor.listen(PUERTO, args.red ? '0.0.0.0' : '127.0.0.1', () => {
   log(`proyecto:   ${PROYECTO} (${idsVideos().length} vídeos)`);
   log(`tomas:      ${TOMAS}`);
   log(`compartida: ${COMPARTIDA ?? '— (sin cola hacia el procesador)'}`);
+  log(`PC:         ${PC ?? '— (sin transporte por rsync)'}`);
   if (SIMULADO) log(`MODO SIMULADO: no se graba nada de verdad (${motivoSimulado}).`);
   if (COMPARTIDA && !HAY_FFMPEG) log('ffmpeg no está en el PATH: voz-16k.wav será una copia de voz.wav.');
+  medirDisco();
+  setInterval(medirDisco, 30_000).unref();
+  if (PC) {
+    sincro = crearSincro({
+      pc: PC, compartida: COMPARTIDA, log,
+      grabando: () => Boolean(sesion?.grabando),
+      bwlimit: () => config.bwlimit_kbps,
+      buenas: buenasEnDisco,
+      marcarClips: (dir, clips) => {
+        const ficha = leerJSON(path.join(dir, 'toma.json'));
+        if (!ficha) return;
+        escribirJSON(path.join(dir, 'toma.json'), { ...ficha, clips });
+        emitir('video', { video: ficha.video });
+      },
+      alCambiar: () => emitirEstado(),
+    });
+  }
   arrancarGrabador();
   sondearVeredictos(true);
   if (COMPARTIDA) setInterval(() => { try { sondearVeredictos(); } catch (e) { log(`sondeo: ${e.message}`); } }, 2000).unref();
@@ -717,6 +911,16 @@ async function salir() {
     G.cerrando = true;
     if (G.vivo) { ordenar({ cmd: 'salir' }); G.proc.stdin.end(); }
   } catch { /* ya no está */ }
+  try { if (sesion) limpiarDescartadas(sesion.video); } catch (e) { log(`limpieza: ${e.message}`); }
+  if (sincro) {
+    try {
+      if (sincro.estado.conexion !== false && sincro.clipsPendientes() > 0) {
+        log(`enviando al PC los clips de ${sincro.clipsPendientes()} tomas buenas… (Ctrl-C otra vez para salir ya; se reanuda la próxima vez)`);
+        await sincro.enviarClips();
+      }
+    } catch (e) { log(`clips: ${e.message}`); }
+    sincro.cerrar();
+  }
   for (const c of clientes) c.end();
   servidor.close();
   setTimeout(() => process.exit(0), 300);
