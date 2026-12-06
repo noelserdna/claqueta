@@ -2,7 +2,8 @@
 // y lo compara con la hoja de montaje. Deja un informe y una propuesta de hoja «según lo dicho»:
 //  - piezas cuya frase ancla no se dijo: si lo que enseñan se dice en otro sitio, `entra_en_dicho` con lo que dijo;
 //    si no, se marcan para quitar o mover (no se tocan);
-//  - rótulos y slides que repiten una frase que él dijo con otras palabras: su frase real, para revisar el texto;
+//  - rótulos y slides que repiten una frase que él dijo con otras palabras: su frase real, para revisar el texto (los
+//    glosarios no: su texto es la definición fija de GLOSARIO.md);
 //  - frases no dichas, dichas con otras palabras y añadidos largos (¿piden apoyo visual?);
 //  - posibles tropiezos (candidatos a `quitar` si los repite justo después) y pausas largas (las recorta el montador).
 // Sin --aplicar no toca el proyecto: escribe <salida>/<vídeo>.ajuste.md y <vídeo>.ajustado.json.
@@ -97,9 +98,12 @@ export const ajustar = (montaje: Montaje, entradas: EntradaToma[], pausaMax = 0.
         continue;
       }
       const visible = (p.texto ?? '').trim();
-      if (visible && ['rotulo_inferior', 'aviso', 'slide', 'glosario'].includes(String(p.tipo)) && repiteFrase(visible, f.texto)) {
-        const r = alinearLocal(clavesDe(visible.replace(/\n/g, ' ')), clavesDe(dijo(f)));
-        if (!r || r.cobertura < 0.8) {
+      if (visible && ['rotulo_inferior', 'aviso', 'slide'].includes(String(p.tipo)) && repiteFrase(visible, f.texto)) {
+        // Solo si el texto casa mejor con el guion que con lo que dijo (lo que no está en ninguno, p. ej. «Reto ·», no cuenta).
+        const v = clavesDe(visible.replace(/\n/g, ' '));
+        const conGuion = alinearLocal(v, clavesDe(f.texto))?.cobertura ?? 0;
+        const conDicho = alinearLocal(v, clavesDe(dijo(f)))?.cobertura ?? 0;
+        if (conDicho < conGuion - 0.1) {
           hallazgos.push({toma: toma.n, t: f.inicio, tipo: 'texto', que: `pieza ${p.id} (${p.tipo}) repite el guion: ${comillas(visible.replace(/\n/g, ' / '))}`, dijo: dijo(f), propuesta: 'ajustar el texto visible a lo que dijo (nombres técnicos y órdenes, exactos)'});
         }
       }
@@ -107,7 +111,8 @@ export const ajustar = (montaje: Montaje, entradas: EntradaToma[], pausaMax = 0.
     // 3. Tropiezos (notas del procesador) y pausas.
     for (const n of t.notas ?? []) {
       const m = /posible tropiezo en ([\d:.]+): «(.+)»/.exec(n);
-      if (m) hallazgos.push({toma: toma.n, t: null, tipo: 'tropiezo', que: `${n.split(':')[0]} (${m[1]})`, dijo: m[2], propuesta: 'si lo repite justo después, quitar la primera vez (`quitar: [{dicho}]`); si no, se deja'});
+      const yaQuitado = m && (toma.quitar ?? []).some((q) => clavesDe(m[2]).join(' ').includes(clavesDe(q.dicho).join(' ')));
+      if (m && !yaQuitado) hallazgos.push({toma: toma.n, t: null, tipo: 'tropiezo', que: `${n.split(':')[0]} (${m[1]})`, dijo: m[2], propuesta: 'si lo repite justo después, quitar la primera vez (`quitar: [{dicho}]`); si no, se deja'});
     }
     const largas = (t.silencios ?? []).filter((s) => s.fin - s.inicio > pausaMax + 0.1);
     if (largas.length) {
