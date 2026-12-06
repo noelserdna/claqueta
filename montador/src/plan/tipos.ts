@@ -328,6 +328,8 @@ export interface PiezaPlan {
   antes_de_la_voz: boolean;
   /** Plano de composición que pide (null = va encima sin cambiar el plano). */
   composicion?: Composicion | null;
+  /** Ficha de glosario (composicion null): arriba a la derecha sobre la captura, o abajo junto a una slide. */
+  lugar?: 'arriba' | 'abajo' | null;
   /** Escena `pantalla`: qué medio, con qué encuadre y qué marcas. */
   pantalla?: PantallaPlan | null;
   /** Escena `codigo`. */

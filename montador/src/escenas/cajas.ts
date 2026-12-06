@@ -292,8 +292,8 @@ export const disponer = (s: Segmento, tema: Tema, etiqueta: string, opciones: {s
   const arriba = tema.margen.y + (tema.logo ? 72 : 0);
   const fin = (p: PiezaPlan) => p.desde + p.duracion;
 
-  // 1. Fichas de glosario: arriba a la derecha; si la tarjeta está en esa esquina, a su izquierda.
-  for (const p of s.piezas.filter(esFicha)) {
+  // 1. Fichas de glosario sobre la captura: arriba a la derecha; si la tarjeta está en esa esquina, a su izquierda.
+  for (const p of s.piezas.filter((x) => esFicha(x) && x.lugar !== 'abajo')) {
     const m = medirFicha(p, tema);
     const [, derecha] = libreEnFranja(arriba, arriba + m.h, 0, ANCHO - tema.margen.x, obstaculosDurante(s, p.desde, fin(p), tema));
     cajas.set(p, {x: derecha - m.w, y: arriba, w: m.w, h: m.h});
@@ -316,13 +316,21 @@ export const disponer = (s: Segmento, tema: Tema, etiqueta: string, opciones: {s
     const m = medirRotulo(p.texto, ancho, tema);
     cajas.set(p, {x: a, y: y1 - m.h, w: m.w, h: m.h});
   }
+  // 3b. Fichas de glosario junto a una slide: abajo a la izquierda, encima del rótulo si sale a la vez.
+  for (const p of s.piezas.filter((x) => esFicha(x) && x.lugar === 'abajo')) {
+    const m = medirFicha(p, tema);
+    let y1 = ALTO - bajo;
+    for (const [q, r] of cajas) if (q.carril === 'rotulo' && solapaEnTiempo(p, q)) y1 = Math.min(y1, r.y - AIRE / 2);
+    const [a] = libreEnFranja(y1 - m.h, y1, tema.margen.x, ANCHO - tema.margen.x, obstaculosDurante(s, p.desde, fin(p), tema));
+    cajas.set(p, {x: a, y: y1 - m.h, w: m.w, h: m.h});
+  }
   // 4. Hueco del contenido: el del plano, sin las franjas de los rótulos y avisos que salen a la vez.
   for (const p of s.piezas.filter(vaEnHueco)) {
     const base = areaDe(p.composicion as Composicion, tema);
     let y0 = base.y;
     let y1 = base.y + base.h;
     for (const [q, r] of cajas) {
-      if ((q.carril !== 'rotulo' && q.carril !== 'aviso') || !solapaEnTiempo(p, q) || !interseccion(r, {...base, y: 0, h: ALTO})) continue;
+      if ((q.carril !== 'rotulo' && q.carril !== 'aviso' && !(esFicha(q) && q.lugar === 'abajo')) || !solapaEnTiempo(p, q) || !interseccion(r, {...base, y: 0, h: ALTO})) continue;
       if (r.y + r.h / 2 > ALTO / 2) y1 = Math.min(y1, r.y - AIRE);
       else y0 = Math.max(y0, r.y + r.h + AIRE);
     }

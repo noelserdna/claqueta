@@ -163,7 +163,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
         } else if (p.carril === 'rotulo' || p.carril === 'aviso' || esFicha(p)) {
           cajas.push({r, nombre: nombre(p), encima: true, texto: true});
         }
-        if (esFicha(p) && estado.actual.composicion !== 'pantalla' && !enTransicion) {
+        if (esFicha(p) && p.lugar !== 'abajo' && estado.actual.composicion !== 'pantalla' && !enTransicion) {
           anotar('error', 'solape', s, f, `${nombre(p)}: ficha de glosario fuera del plano pantalla (${estado.actual.composicion})`);
         }
       }

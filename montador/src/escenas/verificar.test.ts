@@ -57,14 +57,16 @@ const SLIDE = pieza({id: 2, tipo: 'slide', texto: 'Petición = tarea concreta + 
 const GLOSARIO = pieza({id: 3, tipo: 'glosario', texto: 'PETICIÓN\nTarea concreta + «sabré que está bien si…»', glosario_n: 20, entra_en_frase: 'tres cuatro cinco seis', duracion_s: 5});
 
 describe('el montador reparte el cuadro', () => {
-  it('un glosario que entra durante una slide la interrumpe y la slide vuelve después: no se pintan a la vez', () => {
+  it('un glosario que entra durante una slide va de ficha abajo, junto a ella: la slide no se parte y no se pisan', () => {
     const {plan, hoja} = montar(toma({piezas: [SLIDE, GLOSARIO]}));
     const s = plan.segmentos[0];
     const g = s.piezas.find((p) => p.id === 3)!;
-    const trozos = s.piezas.filter((p) => String(p.id).startsWith('2'));
-    expect(g.composicion).toBe('dividido');
-    expect(trozos.map((p) => p.id)).toEqual([2, '2~2']);
-    for (const t of trozos) expect(t.desde + t.duracion <= g.desde || t.desde >= g.desde + g.duracion).toBe(true);
+    const slide = s.piezas.find((p) => p.id === 2)!;
+    expect(g).toMatchObject({composicion: null, lugar: 'abajo', duracion: 150});
+    expect(s.piezas.filter((p) => String(p.id).startsWith('2'))).toHaveLength(1);
+    const d = disponer(s, tema, '');
+    const [rg, rs] = [d.cajas.get(g)!, d.cajas.get(slide)!];
+    expect(rs.y + rs.h).toBeLessThanOrEqual(rg.y);
     expect(errores(plan, hoja)).toEqual([]);
   });
 
@@ -125,10 +127,10 @@ describe('verificarPlan', () => {
   it('solape: dos piezas en el hueco a la vez (como el glosario sobre la slide de la prueba)', () => {
     const {plan} = montar(toma({piezas: [SLIDE, GLOSARIO]}));
     const s = plan.segmentos[0];
-    // Se deshace el reparto: la slide entera y el glosario encima.
-    const slide = s.piezas.find((p) => p.id === 2)!;
-    slide.duracion = s.piezas.find((p) => p.id === '2~2')!.desde + s.piezas.find((p) => p.id === '2~2')!.duracion - slide.desde;
-    s.piezas = s.piezas.filter((p) => p.id !== '2~2');
+    // Se deshace el reparto: el glosario grande en el hueco, encima de la slide (como en la prueba).
+    const g = s.piezas.find((p) => p.id === 3)!;
+    g.composicion = 'dividido';
+    g.lugar = null;
     const e = errores(plan);
     expect(e.some((i) => i.regla === 'solape' && i.mensaje.includes('slide 2') && i.mensaje.includes('glosario 3'))).toBe(true);
   });

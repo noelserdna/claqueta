@@ -156,7 +156,7 @@ Se elige solo, por pieza, mientras la pieza está en pantalla:
 - `captura_señalada`, `inserto` y cualquier recurso → `pantalla`;
 - `slide`, `tabla`, `analogia`, código → `dividido`; una `slide` con alguna línea (después del título) de la forma `49 % · etiqueta` → `dato`;
 - `glosario` → si cuando entra se ve la captura (plano `pantalla`), **ficha** arriba a la derecha sobre ella, solo mientras se vea la captura; si no, **grande** en el hueco del plano dividido, solo hasta que vuelva la captura. Si de eso queda menos de 1,5 s pasa al tramo siguiente, y si no hay ninguno no se monta (nota en el plan). Nunca queda a caballo entre los dos;
-- el **hueco del contenido es de una sola pieza**: un glosario que entra mientras se ve una slide, tabla, analogía o dato la **interrumpe** y la slide vuelve después (la segunda parte lleva el id `<id>~2`); los trozos de menos de 1,5 s se quitan. El código no se parte: el glosario espera a que acabe;
+- el **hueco del contenido es de una sola pieza**: un glosario que coincide con una slide, tabla, analogía, dato o código va de **ficha abajo**, en la columna del contenido y solo mientras se ve la slide; la slide pierde esa franja de su hueco (no se parte nada). Un glosario grande que ya estaba acaba cuando entra la slide (si le queda poco, pasa a ficha abajo);
 - rótulo, aviso y marcador no cambian el plano.
 
 `plano` en la pieza (en la hoja o en `regiones/`) lo fuerza. Entre planos **no hay cortes**: la tarjeta crece o encoge desde donde estaba (`planos.transicion` fotogramas, curva suave) y el contenido aparece debajo.

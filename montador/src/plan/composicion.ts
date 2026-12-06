@@ -147,12 +147,10 @@ type PiezaReparto = PiezaPlan;
  * 1. Glosario. Si cuando entra se ve la captura (plano pantalla), va de ficha sobre ella y solo mientras se ve; si no,
  *    va grande al hueco del plano dividido y solo hasta que vuelve la captura. Si de eso queda menos de `minimo`, pasa
  *    al tramo siguiente; si no hay ninguno, no se monta.
- * 2. El hueco del contenido es de una sola pieza a la vez: un glosario que entra mientras se ve una slide (tabla,
- *    analogía, dato) la interrumpe y la slide vuelve después; los trozos que quedan por debajo de `minimo` se quitan.
- *    El código no se parte: el glosario espera a que acabe.
+ * 2. El hueco del contenido es de una sola pieza: un glosario que coincide con una slide (tabla, analogía, dato,
+ *    código) va de ficha abajo, en la columna del contenido, y la slide pierde esa franja de su hueco.
  *
- * `fondoPantalla[f]` dice si el plano base del fotograma `f` es pantalla. Devuelve las piezas (alguna, partida en dos con
- * el id `<id>~2`) y notas de lo que ha movido.
+ * `fondoPantalla(f)` dice si el plano base del fotograma `f` es pantalla. Devuelve las piezas y notas de lo que ha movido.
  */
 export const repartirCuadro = (piezas: PiezaReparto[], fondoPantalla: (f: number) => boolean, minimo: number): {piezas: PiezaReparto[]; notas: string[]} => {
   const notas: string[] = [];
@@ -171,10 +169,11 @@ export const repartirCuadro = (piezas: PiezaReparto[], fondoPantalla: (f: number
       abierto = null;
     }
   }
-  const mayor = (xs: Intervalo[]): Intervalo | null => xs.reduce<Intervalo | null>((m, x) => (!m || x[1] - x[0] > m[1] - m[0] ? x : m), null);
 
-  // 1. Glosarios: ficha sobre la captura o grande en el hueco, nunca a caballo. Manda lo que se ve cuando entra; si de
-  //    eso queda muy poco, el tramo siguiente.
+  const deHuecoSlide = piezas.filter((p) => p.carril === 'slide' && enHueco(p));
+  // 1. Glosarios. Si cuando entra se ve la captura: ficha arriba sobre ella, mientras se vea. Si coincide con una
+  //    slide del hueco: ficha abajo, junto a ella (la slide encoge su hueco; no se parte nada). Si no: grande en el
+  //    hueco, hasta que vuelva la captura. Si de su tramo queda muy poco, el tramo siguiente.
   for (const g of piezas.filter((p) => p.carril === 'glosario' && p.escena === 'glosario')) {
     const propio: Intervalo = [g.desde, fin(g)];
     const sobre = conPantalla.map(([a, b]): Intervalo => [Math.max(a, propio[0]), Math.min(b, propio[1])]).filter(([a, b]) => b > a);
@@ -185,6 +184,28 @@ export const repartirCuadro = (piezas: PiezaReparto[], fondoPantalla: (f: number
       notas.push(`glosario ${g.id}: entre la captura y el hueco no le queda el tiempo mínimo; no se monta`);
       continue;
     }
+    // Tramo seguido de slides del hueco que empieza en la primera que coincide con `x`, recortado a `x`.
+    const juntoASlide = (x: Intervalo): Intervalo => {
+      const ss = deHuecoSlide.filter((q) => q.desde < x[1] && x[0] < fin(q)).sort((p, q) => p.desde - q.desde);
+      const a = Math.max(x[0], ss[0].desde);
+      let b = Math.min(x[1], fin(ss[0]));
+      for (const q of ss.slice(1)) if (q.desde <= b) b = Math.min(x[1], Math.max(b, fin(q)));
+      return [a, b];
+    };
+    const conSlide = (x: Intervalo) => deHuecoSlide.some((s) => s.desde < x[1] && x[0] < fin(s));
+    if (!elegido.ficha && conSlide(elegido.x)) {
+      // Junto a la slide, solo mientras se ve la slide (sin ella, la ficha abajo pisaría la cara o la captura).
+      const junto = juntoASlide(elegido.x);
+      if (junto[1] - junto[0] >= minimo) {
+        if (junto[0] !== g.desde || junto[1] !== fin(g)) notas.push(`glosario ${g.id}: se ajusta a la slide (${g.duracion} → ${junto[1] - junto[0]} fotogramas)`);
+        g.desde = junto[0];
+        g.duracion = junto[1] - junto[0];
+        g.composicion = null;
+        g.lugar = 'abajo';
+        notas.push(`glosario ${g.id}: de ficha abajo, junto a la slide`);
+        continue;
+      }
+    }
     const {x: tramo, ficha} = elegido;
     if (tramo[0] !== g.desde || tramo[1] !== fin(g)) {
       notas.push(`glosario ${g.id}: ${ficha ? 'de ficha mientras se ve la captura' : 'en el hueco mientras no hay captura'} (${g.duracion} → ${tramo[1] - tramo[0]} fotogramas)`);
@@ -192,42 +213,30 @@ export const repartirCuadro = (piezas: PiezaReparto[], fondoPantalla: (f: number
     g.desde = tramo[0];
     g.duracion = tramo[1] - tramo[0];
     g.composicion = ficha ? null : g.composicion && g.composicion !== 'pantalla' ? g.composicion : 'dividido';
+    g.lugar = ficha ? 'arriba' : null;
   }
 
-  // 2. Hueco: un glosario grande interrumpe la slide; el código no se parte.
+  // 2. Un glosario grande en el hueco que coincide con una slide que entra después: pasa a ficha abajo.
   const vivas = () => piezas.filter((p) => !quitadas.has(p));
-  const nuevas: PiezaReparto[] = [];
   for (const g of vivas().filter((p) => p.carril === 'glosario' && enHueco(p))) {
-    for (const s of [...vivas(), ...nuevas].filter((p) => p.carril === 'slide' && enHueco(p) && !quitadas.has(p) && p.desde < fin(g) && g.desde < fin(p))) {
-      if (s.escena === 'codigo') {
-        const tramo = mayor(restar([g.desde, fin(g)], [[s.desde, fin(s)]]));
-        if (!tramo || tramo[1] - tramo[0] < minimo) {
-          quitadas.add(g);
-          notas.push(`glosario ${g.id}: coincide con el código ${s.id}; no se monta`);
-        } else {
-          g.desde = tramo[0];
-          g.duracion = tramo[1] - tramo[0];
-          notas.push(`glosario ${g.id}: espera a que acabe el código ${s.id}`);
-        }
-        continue;
-      }
-      const trozos = restar([s.desde, fin(s)], [[g.desde, fin(g)]]).filter(([a, b]) => b - a >= minimo);
-      if (trozos.length === 0) {
-        quitadas.add(s);
-        notas.push(`pieza ${s.id}: la tapa entera el glosario ${g.id}; no se monta`);
-        continue;
-      }
-      const [primero, ...resto] = trozos;
-      notas.push(`pieza ${s.id}: el glosario ${g.id} la interrumpe${resto.length ? ' y vuelve después' : ''}`);
-      const original = {desde: s.desde, duracion: s.duracion};
-      s.desde = primero[0];
-      s.duracion = primero[1] - primero[0];
-      for (const [k, [a, b]] of resto.entries()) {
-        const copia: PiezaReparto = {...s, id: `${s.id}~${k + 2}`, desde: a, duracion: b - a};
-        if (copia.codigo?.cambia != null) copia.codigo = {...copia.codigo, cambia: Math.max(0, copia.codigo.cambia - (a - original.desde))};
-        nuevas.push(copia);
+    const s = deHuecoSlide.filter((q) => q.desde < fin(g) && g.desde < fin(q)).sort((p, q) => p.desde - q.desde)[0];
+    if (!s) continue;
+    // Grande hasta que entra la slide; si de eso queda poco, ficha abajo junto a ella.
+    if (s.desde - g.desde >= minimo) {
+      notas.push(`glosario ${g.id}: acaba al entrar ${s.id} (${g.duracion} → ${s.desde - g.desde} fotogramas)`);
+      g.duracion = s.desde - g.desde;
+    } else {
+      const b = Math.min(fin(g), fin(s));
+      g.desde = Math.max(g.desde, s.desde);
+      g.duracion = b - g.desde;
+      g.composicion = null;
+      g.lugar = 'abajo';
+      notas.push(`glosario ${g.id}: de ficha abajo, junto a la slide`);
+      if (g.duracion < minimo) {
+        quitadas.add(g);
+        notas.push(`glosario ${g.id}: no le queda el tiempo mínimo; no se monta`);
       }
     }
   }
-  return {piezas: [...vivas(), ...nuevas.filter((p) => !quitadas.has(p))].sort((a, b) => a.desde - b.desde), notas};
+  return {piezas: vivas().sort((a, b) => a.desde - b.desde), notas};
 };

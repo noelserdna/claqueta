@@ -105,7 +105,12 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
       ) : null}
 
       {/* 6. Arriba a la derecha: la ficha de glosario sobre la captura (a la izquierda de la tarjeta si está en esa esquina) */}
-      {segmento.piezas.filter(esFicha).map((p) => encima(p))}
+      {segmento.piezas.filter((p) => esFicha(p) && p.lugar !== 'abajo').map((p) => encima(p))}
+      {/* 6b. Abajo, junto a una slide: la ficha de glosario que coincide con ella */}
+      {segmento.piezas.filter((p) => esFicha(p) && p.lugar === 'abajo').map((p) => {
+        const r = disp.cajas.get(p);
+        return r ? encima(p, 1080 - (r.y + r.h)) : null;
+      })}
 
       {/* 7. Abajo: el rótulo inferior, fuera de la tarjeta (sube solo si debajo hay subtítulos) */}
       {del('rotulo').map((p) => encima(p, bajoRotulo(haySubtitulos(plan, segmento, frame))))}
