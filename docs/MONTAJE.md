@@ -57,6 +57,7 @@ Con eso calcula un **plan** (la línea de tiempo, en fotogramas) y lo renderiza 
 | `tomas` | sí | Las tomas, en el orden en que salen. |
 | `codigo` | no | Código corto. Sale en la pastilla de las slides. |
 | `titulo` | no | Título, para los listados. |
+| `variante` | no | Variante que se monta por defecto (la que se grabó): las piezas con otro `solo_variante` se omiten. `--variante` manda. |
 
 Cualquier otro campo se conserva y se ignora.
 

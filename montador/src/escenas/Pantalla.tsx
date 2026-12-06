@@ -431,8 +431,10 @@ export const IndicadorRitmo: React.FC<{segmento: Segmento}> = ({segmento}) => {
     interpolate(t.desde + t.duracion - frame, [0, 6], [0, 1], {extrapolateRight: 'clamp'}),
   );
   const factor = Number.isInteger(t.factor) ? String(t.factor) : t.factor.toFixed(1).replace('.', ',');
+  // Con un aviso arriba (banda ancha arriba a la izquierda), la pastilla baja para no pisarlo.
+  const hayAviso = segmento.piezas.some((p) => p.carril === 'aviso' && p.desde <= frame && frame < p.desde + p.duracion);
   return (
-    <div style={{position: 'absolute', top: tema.margen.y, left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: op}}>
+    <div style={{position: 'absolute', top: tema.margen.y + (hayAviso ? 190 : 0), left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: op}}>
       <div
         style={{
           ...css(tema, 'h3', Math.round(tema.estilo.h3.tam * 0.8)),

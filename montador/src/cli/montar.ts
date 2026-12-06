@@ -172,7 +172,7 @@ const main = async () => {
       margen_despues_s: margen,
       subtitulos: o.subtitulos,
       marcadores: o['sin-marcadores'] ? false : o.marcadores,
-      variante: o.variante ?? null,
+      variante: o.variante ?? (typeof montaje.variante === 'string' ? montaje.variante : null),
       esquinas: temaResuelto.planos.pantalla.esquinas,
     });
   } catch (e) {
