@@ -42,6 +42,37 @@ describe('leerGlosario', () => {
   it('la marca «Glosario · n.º» se quita y lo de detrás es la definición', () => {
     expect(leerGlosario('EVAL\nGlosario · n.º 109 — un examen con plantilla')).toMatchObject({termino: 'EVAL', definicion: 'un examen con plantilla'});
   });
+  it('«Glosario · n.º N — Término» con la definición en la línea siguiente', () => {
+    expect(leerGlosario('Glosario · 31 — Ventana de contexto\nLa mesa: todo lo que el modelo tiene delante.')).toEqual({
+      termino: 'Ventana de contexto',
+      definicion: 'La mesa: todo lo que el modelo tiene delante.',
+      entradilla: [],
+    });
+    expect(leerGlosario('Glosario · n.º 2 · Puertas de Claude Code\nLas cuatro formas de entrar.')).toMatchObject({termino: 'Puertas de Claude Code', definicion: 'Las cuatro formas de entrar.'});
+    // Lo de delante de la marca queda de entradilla.
+    expect(leerGlosario('SCOPES = para qué puertas vale esta llave\nGlosario · 47 — Scopes\nLas casillas del token.')).toEqual({
+      termino: 'Scopes',
+      definicion: 'Las casillas del token.',
+      entradilla: ['SCOPES = para qué puertas vale esta llave'],
+    });
+  });
+  it('término en minúsculas en la primera línea aunque la definición traiga dos puntos', () => {
+    expect(leerGlosario('claude --version\nResponde un número de versión: Claude Code está instalado')).toMatchObject({
+      termino: 'claude --version',
+      definicion: 'Responde un número de versión: Claude Code está instalado',
+    });
+  });
+  it('«TÉRMINO = definición» en una sola línea', () => {
+    expect(leerGlosario('AGENTE DE PROGRAMACIÓN = modelo + herramientas, trabajando en tu carpeta\nGlosario · n.º 1')).toEqual({
+      termino: 'AGENTE DE PROGRAMACIÓN',
+      definicion: 'modelo + herramientas, trabajando en tu carpeta',
+      entradilla: [],
+    });
+    expect(leerGlosario('ESC = FRENO\nPara al agente a mitad').termino).toBe('ESC = FRENO');
+  });
+  it('solo la marca y el término: sin definición', () => {
+    expect(leerGlosario('Glosario · n.º 3 · token del modelo')).toMatchObject({termino: 'token del modelo', definicion: ''});
+  });
   it('sin dos puntos, todo es el término', () => {
     expect(leerGlosario('Contexto').termino).toBe('Contexto');
   });

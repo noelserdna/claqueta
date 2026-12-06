@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {construirPlan} from '../plan/construir';
 import type {EntradaToma, Montaje, PiezaMontaje, Plan, Tiempos, TomaMontaje} from '../plan/tipos';
-import {disponer, rectCara, tarjetasDurante} from './cajas';
+import {disponer, opacidadPantalla, rectCara, tarjetasDurante} from './cajas';
 import {tarjetaDe} from './encuadre';
 import {resolverTema} from './tema';
 import {verificarPlan} from './verificar';
@@ -181,5 +181,70 @@ describe('verificarPlan', () => {
     }
     const {plan, hoja} = montar(toma({piezas: [SLIDE, GLOSARIO, pieza({id: 4, texto: 'Corto, sí · pero con criterio', entra_en_frase: 'tres cuatro cinco seis', duracion_s: 4})]}));
     expect(errores(plan, hoja)).toEqual([]);
+  });
+});
+
+describe('transiciones: nada entra debajo de la tarjeta en movimiento', () => {
+  const T = tema.planos.transicion;
+  const SLIDE_TARDE = pieza({id: 6, tipo: 'slide', texto: 'Tres cosas\nuna\ndos', entra_en_frase: 'tres cuatro cinco seis', duracion_s: 5});
+
+  it('la tarjeta empieza a moverse antes y el contenido entra con su palabra, con la tarjeta ya quieta', () => {
+    const {plan, hoja} = montar(toma({plano: 'camara', piezas: [SLIDE_TARDE]}));
+    const s = plan.segmentos[0];
+    const slide = s.piezas.find((p) => p.id === 6)!;
+    const tramo = s.composicion!.find((t) => t.pieza === 6)!;
+    expect(tramo.desde).toBe(slide.desde - T);
+    // La slide entra con «tres cuatro cinco seis» (2,5 s de la toma, recortada desde 0,75 s).
+    expect(slide.desde).toBe(Math.round((2.5 - 0.75) * FPS));
+    expect(errores(plan, hoja)).toEqual([]);
+    // Sin el adelanto (como antes), la verificación lo detecta.
+    tramo.desde += T;
+    tramo.duracion -= T;
+    s.composicion![0].duracion += T;
+    expect(errores(plan, hoja).some((i) => i.regla === 'transicion' && i.mensaje.includes('slide 6 entra'))).toBe(true);
+  });
+
+  it('la captura no se ve mientras la tarjeta encoge: aparece con un fundido en cuanto está quieta', () => {
+    const {plan, hoja} = montar(toma({plano: 'camara', piezas: [pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 8}, entra_en_frase: 'tres cuatro cinco seis', duracion_s: 6})]}));
+    const s = plan.segmentos[0];
+    const c = s.piezas.find((p) => p.id === 1)!;
+    expect(s.composicion!.find((t) => t.pieza === 1)!.desde).toBe(c.desde - T);
+    expect(opacidadPantalla(s, c.desde - 1, tema)).toBe(0);
+    expect(opacidadPantalla(s, c.desde, tema)).toBeGreaterThan(0);
+    expect(opacidadPantalla(s, c.desde + tema.tiempo.entrada, tema)).toBe(1);
+    expect(errores(plan, hoja)).toEqual([]);
+  });
+
+  it('si el plano de antes es muy corto para adelantar entera la transición, la pieza del hueco espera lo que falte', () => {
+    const {plan, hoja} = montar(toma({plano: 'camara', piezas: [pieza({...SLIDE_TARDE, entra_en_frase: 'uno dos'})]}));
+    const s = plan.segmentos[0];
+    const slide = s.piezas.find((p) => p.id === 6)!;
+    const tramo = s.composicion!.find((t) => t.pieza === 6)!;
+    expect(tramo.desde).toBe(1);
+    expect(slide.desde).toBe(tramo.desde + T);
+    expect(s.notas.some((n) => n.includes('pieza 6: entra'))).toBe(true);
+    expect(errores(plan, hoja)).toEqual([]);
+  });
+
+  it('al volver a la cámara no se adelanta nada: la tarjeta crece sobre lo que sale', () => {
+    const {plan} = montar(toma({plano: 'camara', piezas: [SLIDE_TARDE]}));
+    const s = plan.segmentos[0];
+    const slide = s.piezas.find((p) => p.id === 6)!;
+    const vuelta = s.composicion!.find((t) => t.desde > slide.desde)!;
+    expect(vuelta).toMatchObject({composicion: 'camara', desde: slide.desde + slide.duracion});
+  });
+});
+
+describe('glosario sin definición', () => {
+  it('avisa si el glosario solo trae el término', () => {
+    const g = pieza({id: 7, tipo: 'glosario', texto: 'Glosario · n.º 2 · Puertas de Claude Code', glosario_n: 2, entra_en_frase: 'tres cuatro cinco seis', duracion_s: 4});
+    const {plan, hoja} = montar(toma({plano: 'camara', piezas: [g]}));
+    const avisos = verificarPlan(plan, tema, {hoja}).filter((i) => i.regla === 'glosario');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toMatchObject({nivel: 'aviso'});
+    expect(avisos[0].mensaje).toContain('n.º 2');
+    const con = pieza({...g, texto: 'Glosario · n.º 2 · Puertas de Claude Code\nLas cuatro formas de entrar al mismo Claude Code.'});
+    const otra = montar(toma({plano: 'camara', piezas: [con]}));
+    expect(verificarPlan(otra.plan, tema, {hoja: otra.hoja}).filter((i) => i.regla === 'glosario')).toEqual([]);
   });
 });

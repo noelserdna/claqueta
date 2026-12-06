@@ -4,8 +4,8 @@ import type {Carril, PiezaPlan, Plan, Segmento} from '../plan/tipos';
 import {bajoRotulo, haySubtitulos, tramosSinSubtitulos} from './capas';
 import {Voz} from './Fondo';
 import {ProveedorCaja, ProveedorTema, useTema} from './contexto';
-import {areaDe, estadoEn, tarjetaEn, visibilidad} from './encuadre';
-import {disponer, esFicha, tramosDe, vaEnHueco} from './cajas';
+import {areaDe, estadoEn, tarjetaEn} from './encuadre';
+import {disponer, esFicha, opacidadPantalla, tramosDe, vaEnHueco} from './cajas';
 import type {Rect} from './encuadre';
 import {CapaPantalla, IndicadorRitmo} from './Pantalla';
 import {FondoTema, Logo, TarjetaPresentador} from './Planos';
@@ -54,7 +54,8 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
   const tramos = tramosDe(segmento);
   const estado = estadoEn(frame, tramos, tema.planos.transicion);
   const tarjeta = tarjetaEn(estado, tema);
-  const verPantalla = visibilidad(estado, (t) => t.composicion === 'pantalla');
+  // La captura se desvanece al salir; al entrar, aparece cuando la tarjeta ya está quieta (no entra debajo de ella).
+  const verPantalla = opacidadPantalla(segmento, frame, tema);
   // Dónde va cada pieza para no pisar a otra ni al presentador (lo mismo que comprueba la verificación del plan).
   const disp = useMemo(() => disponer(segmento, tema, plan.codigo, {subtitulos: plan.subtitulos}), [segmento, tema, plan.codigo, plan.subtitulos]);
   // Piezas que se pintan en el hueco de su plano (la de pantalla la pinta su capa).

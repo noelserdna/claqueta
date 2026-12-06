@@ -73,16 +73,31 @@ const esMayusculas = (s: string) => s === s.toUpperCase() && /\p{L}/u.test(s);
 /**
  * Término y definición de un glosario. Formatos de las hojas:
  * - «TÉRMINO: definición», con líneas sueltas delante;
- * - «TÉRMINO» en la primera línea (en mayúsculas o sin dos puntos) y la definición en la segunda;
- * - la marca «Glosario · n.º 7 — …» se quita (la pastilla ya lleva el número) y lo que traiga detrás es definición.
+ * - «TÉRMINO» en la primera línea (sin dos puntos) y la definición en la segunda;
+ * - «Glosario · n.º 31 — Término» con la definición en la línea siguiente (lo de delante queda de entradilla);
+ * - «TÉRMINO = definición» en una sola línea;
+ * - si la marca «Glosario · n.º 7 — …» es la última línea, lo que traiga detrás es definición.
  */
 export const leerGlosario = (texto: string): GlosarioLeido => {
-  const utiles = lineas(texto).map(sinMarcaGlosario).filter(Boolean);
+  const todas = lineas(texto).map((l) => ({texto: sinMarcaGlosario(l), marca: /^glosario\b/i.test(l)})).filter((l) => l.texto);
+  const utiles = todas.map((l) => l.texto);
+  // «Glosario · n.º 31 — Ventana de contexto» seguida de la definición: el título de la marca es el término.
+  const conTitulo = todas.findIndex((l, i) => l.marca && i < todas.length - 1 && l.texto.length <= 60 && !l.texto.includes(':'));
+  if (conTitulo >= 0) {
+    return {
+      termino: utiles[conTitulo],
+      definicion: utiles[conTitulo + 1],
+      entradilla: [...utiles.slice(0, conTitulo), ...utiles.slice(conTitulo + 2)],
+    };
+  }
+  // «AGENTE DE PROGRAMACIÓN = modelo + herramientas…» sola.
+  const igual = utiles.length === 1 && !utiles[0].includes(':') ? /^(.{1,48}?)\s+=\s+(\S.*)$/.exec(utiles[0]) : null;
+  if (igual) return {termino: igual[1].trim(), definicion: igual[2].trim(), entradilla: []};
   // Si hay varias líneas con dos puntos, manda la que trae el término en mayúsculas.
   const candidatas = utiles.map((l) => /^([^:]{1,48}):\s+\S/.exec(l)?.[1] ?? null);
   const enMayusculas = candidatas.findIndex((c) => c !== null && esMayusculas(c));
-  const primeraSola = utiles.length > 0 && candidatas[0] === null && (esMayusculas(utiles[0]) || candidatas.every((c) => c === null));
-  if (enMayusculas < 0 && primeraSola) {
+  const primeraSola = utiles.length > 1 && candidatas[0] === null;
+  if (enMayusculas < 0 && (primeraSola || (utiles.length > 0 && candidatas.every((c) => c === null)))) {
     return {termino: utiles[0], definicion: utiles[1] ?? '', entradilla: utiles.slice(2)};
   }
   const k = enMayusculas >= 0 ? enMayusculas : candidatas.findIndex((c) => c !== null);

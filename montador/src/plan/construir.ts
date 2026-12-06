@@ -1,6 +1,6 @@
 import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
 import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
-import {composicionBase, composicionDePieza, ESQUINAS, repartirCuadro, tramosDeComposicion} from './composicion';
+import {anticiparTransiciones, composicionBase, composicionDePieza, ESQUINAS, repartirCuadro, tramosDeComposicion} from './composicion';
 import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
 import {enRecorte, intervaloTapar, planDeClip, tramoDeClip} from './clip';
 import {construirRitmo, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
@@ -46,6 +46,8 @@ export const OPCIONES_POR_DEFECTO = {
   subtitulos: false,
 } as const;
 
+/** Fotogramas que dura el cambio de plano si no lo dice el tema (TEMA_POR_DEFECTO.planos.transicion). */
+const TRANSICION_PLANOS = 18;
 /** Una pieza que queda con menos de esto no se pinta. */
 /** Hueco máximo entre dos piezas a pantalla completa que se rellena alargando la primera. */
 const HUECO_PANTALLA_S = 1;
@@ -106,6 +108,7 @@ const construirSegmento = (
   o: Required<Pick<OpcionesPlan, 'fps' | 'margen_antes_s' | 'margen_despues_s' | 'duracion_portada_s' | 'palabras_por_segundo'>> & {
     variante: string | null;
     esquinas?: OpcionesPlan['esquinas'];
+    transicion?: number;
   },
   avisarPlan: (m: string) => void,
 ): Omit<Segmento, 'desde'> => {
@@ -479,6 +482,8 @@ const construirSegmento = (
   piezas.splice(0, piezas.length, ...reparto.piezas);
   notas.push(...reparto.notas);
   const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
+  // La tarjeta del presentador cambia de sitio antes de que entre el contenido, no encima de él.
+  notas.push(...anticiparTransiciones(composicion, piezas, o.transicion ?? TRANSICION_PLANOS));
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);
   for (const p of toma.pendientes ?? []) notas.push(`pendiente: ${p}`);
 
@@ -606,7 +611,7 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
   let cursor = 0;
   let maqueta = false;
   const segmentos: Segmento[] = elegidas.map((toma) => {
-    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null, esquinas: opciones.esquinas}, avisar);
+    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null, esquinas: opciones.esquinas, transicion: opciones.transicion}, avisar);
     if (!completo(s)) {
       maqueta = true;
       if (!o.maqueta) avisar(`toma ${toma.n}: falta algún clip o la voz; se pinta la animática`);

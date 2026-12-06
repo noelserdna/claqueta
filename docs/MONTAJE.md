@@ -105,7 +105,7 @@ Cualquier otro campo se conserva y se ignora.
 | `tabla` | slide | Pantalla completa. Tabla Markdown: `a \| b \| c` por fila, con o sin barras en los extremos y con o sin la fila `---`. La primera fila es la cabecera. Las líneas sin barra de antes son título; las de después, pie. |
 | `analogia` | slide | Tarjeta centrada con el texto sobre el fondo oscurecido (título + líneas). |
 | `rotulo_inferior` | rótulo | Placa abajo a la izquierda. La primera línea, fuerte; las demás, más pequeñas. |
-| `glosario` | glosario | Término grande en el hueco del plano dividido, o ficha arriba a la derecha sobre la captura (§3), con «Glosario · n.º N». El texto es `TÉRMINO: definición` o el TÉRMINO en la primera línea y la definición en la segunda; la marca `Glosario · n.º N` se quita y lo que traiga detrás es definición. |
+| `glosario` | glosario | Término grande en el hueco del plano dividido, o ficha arriba a la derecha sobre la captura (§3), con «Glosario · n.º N». El texto es `TÉRMINO: definición`, `TÉRMINO = definición` (una línea), el término en la primera línea y la definición en la segunda, o `Glosario · n.º N — Término` y la definición en la línea siguiente (lo de delante queda de entradilla). La marca `Glosario · n.º N` se quita; si es la última línea, lo que traiga detrás es definición. Sin definición, la verificación avisa. |
 | `aviso` | aviso | Banda con un signo de admiración, arriba a la izquierda. |
 | `captura_señalada` | slide | Escena de pantalla (§6): la grabación de la toma o el recurso, con zoom, marcas y tapar, en el plano `pantalla`. Sin fuente: marcador solo en maqueta. |
 | `inserto` | slide | Igual, pero si `recurso` cita un fichero de código se prefiere la escena de código (§6.3). |
@@ -159,7 +159,9 @@ Se elige solo, por pieza, mientras la pieza está en pantalla:
 - el **hueco del contenido es de una sola pieza**: un glosario que coincide con una slide, tabla, analogía, dato o código va de **ficha abajo**, en la columna del contenido y solo mientras se ve la slide; la slide pierde esa franja de su hueco (no se parte nada). Un glosario grande que ya estaba acaba cuando entra la slide (si le queda poco, pasa a ficha abajo);
 - rótulo, aviso y marcador no cambian el plano.
 
-`plano` en la pieza (en la hoja o en `regiones/`) lo fuerza. Entre planos **no hay cortes**: la tarjeta crece o encoge desde donde estaba (`planos.transicion` fotogramas, curva suave) y el contenido aparece debajo.
+`plano` en la pieza (en la hoja o en `regiones/`) lo fuerza. Entre planos **no hay cortes**: la tarjeta crece o encoge desde donde estaba (`planos.transicion` fotogramas, curva suave).
+
+**La tarjeta se mueve primero; el contenido entra después, con su palabra.** Cuando un plano trae contenido (dividido, dato o pantalla) y la tarjeta cambia de sitio, la transición empieza `planos.transicion` fotogramas *antes* de la entrada de la pieza: lo que salía (slide, glosario, ficha) se va antes de que la tarjeta se mueva, la tarjeta se coloca y, ya quieta, el contenido entra con la frase que lo ancla (las slides, con su fundido y desplazamiento; la captura, con un fundido y una escala suave de `tiempo.entrada` fotogramas). Así la sincronía con la voz no se mueve. Si el plano de antes es demasiado corto para adelantar la transición entera, la pieza del hueco espera lo que falte (nota en el plan) y la captura no se ve hasta que la tarjeta para. Al volver a la cámara no se adelanta nada: la tarjeta crece sobre lo que sale, que se desvanece.
 
 En una slide, lo que vaya entre asteriscos (`Validar *mensajes*`) sale en el color de énfasis.
 
@@ -462,5 +464,7 @@ systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.time
 | `fuera` | algo se sale de la pantalla, o el contenido de su hueco |
 | `tapar` | un fotograma enseña un segundo del clip que su `tapar` (hoja + regiones) manda tapar y no está tapado; incluye la captura quieta mientras se desvanece. Las tapas se pintan sin fundido: opacas en todos los fotogramas de su intervalo |
 | `vacio` | el plano pantalla no tiene nada que enseñar (sale el hueco vacío). Aviso: un plano dividido sin contenido |
+| `transicion` | una pieza del hueco o la captura entra mientras la tarjeta del presentador se mueve de un plano a otro, o la tarjeta en movimiento pasa por encima de una pieza que sigue en el hueco |
+| `glosario` | (solo aviso) un glosario sin definición: saldría solo el término |
 
 Los fotogramas seguidos con el mismo problema salen en una línea (`m:ss.s (+duración) toma N [regla] …`). El resultado queda en el plan (`verificacion`). Las tomas en maqueta sin cámara dan un aviso por toma, no error. Lo que no puede comprobar: que el clip corresponda a lo que se dice y la calidad de lo grabado; eso, mirando el vídeo.

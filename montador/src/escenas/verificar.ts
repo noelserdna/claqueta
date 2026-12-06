@@ -4,19 +4,23 @@
 //  2. las cajas de texto no se pisan entre ellas;
 //  3. nada se sale de la pantalla (ni el contenido de su hueco);
 //  4. lo que hay que tapar está tapado todo el rato que se ve (también mientras la captura se desvanece);
-//  5. no queda la captura vacía ni un plano dividido sin contenido.
+//  5. no queda la captura vacía ni un plano dividido sin contenido;
+//  6. nada entra (ni queda) debajo de la tarjeta del presentador mientras esta se mueve de un plano a otro;
+//  7. (aviso) todo glosario trae definición, no solo el término.
 // Función pura: no lee ficheros. Ver docs/MONTAJE.md §9.
 import {aRegion} from '../plan/regiones';
 import {enRecorte} from '../plan/clip';
 import type {ClipMontaje, Montaje, PiezaPlan, Plan, Region, Segmento} from '../plan/tipos';
 import {activaEn, ALTO, ANCHO, BAJA_RITMO, rectCara, disponer, esFicha, interseccion, opacidadPantalla, pantallaEn, tapasEn, tramosDe, vaEnHueco} from './cajas';
 import type {Disposicion} from './cajas';
+import {mueveTarjeta} from '../plan/composicion';
 import {estadoEn, tarjetaEn} from './encuadre';
 import type {Rect} from './encuadre';
 import {anchoTexto} from './medida';
+import {leerGlosario} from './texto';
 import type {Tema} from './tema';
 
-export type Regla = 'camara' | 'solape' | 'fuera' | 'tapar' | 'vacio';
+export type Regla = 'camara' | 'solape' | 'fuera' | 'tapar' | 'vacio' | 'transicion' | 'glosario';
 
 export interface Incidencia {
   nivel: 'error' | 'aviso';
@@ -133,12 +137,17 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
       anotar(plan.maqueta ? 'aviso' : 'error', 'camara', s, 0, 'la toma no tiene clip de cámara: el presentador no sale');
     }
     if (sinCamaraAPropósito) anotar('aviso', 'camara', s, 0, 'toma grabada sin cámara: el presentador no sale en ella');
+    for (const p of s.piezas.filter((x) => x.escena === 'glosario')) {
+      const g = leerGlosario(p.texto);
+      if (!g.definicion.trim()) anotar('aviso', 'glosario', s, Math.max(0, p.desde), `glosario ${p.id}${p.glosario_n !== null ? ` (n.º ${p.glosario_n})` : ''} «${g.termino}» sin definición: sale solo el término`);
+    }
 
     for (let f = 0; f < s.duracion; f++) {
       const estado = estadoEn(f, tramos, tema.planos.transicion);
       const tarjeta = tarjetaEn(estado, tema);
       const lleno = tarjeta.marco < 0.02;
       const enTransicion = estado.anterior !== null;
+      const seMueve = estado.anterior !== null && mueveTarjeta(estado.anterior, estado.actual);
 
       // 1. Presentador.
       if (camara && !sinCamaraAPropósito && !(camara.desde <= f && f < camara.desde + camara.duracion)) {
@@ -165,6 +174,18 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
         }
         if (esFicha(p) && p.lugar !== 'abajo' && estado.actual.composicion !== 'pantalla' && !enTransicion) {
           anotar('error', 'solape', s, f, `${nombre(p)}: ficha de glosario fuera del plano pantalla (${estado.actual.composicion})`);
+        }
+      }
+      // 6. Con la tarjeta en movimiento no entra contenido debajo, y lo que sale no queda bajo ella.
+      if (seMueve) {
+        for (const p of s.piezas) {
+          if (!activaEn(p, f) || !vaEnHueco(p) || p.composicion === 'camara') continue;
+          const r = disp.cajas.get(p);
+          if (p.desde >= estado.actual.desde) anotar('error', 'transicion', s, f, `${nombre(p)} entra mientras la tarjeta del presentador se mueve`);
+          else if (r && interseccion(encoge(r, tol), tarjeta)) anotar('error', 'transicion', s, f, `la tarjeta del presentador pasa por encima de ${nombre(p)}`);
+        }
+        if (estado.actual.composicion === 'pantalla' && estado.anterior!.composicion !== 'pantalla' && opacidadPantalla(s, f, tema) > 0.001) {
+          anotar('error', 'transicion', s, f, 'la captura entra mientras la tarjeta del presentador se mueve');
         }
       }
       const ritmo = pastillaRitmo(s, f, tema);

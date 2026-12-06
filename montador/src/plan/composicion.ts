@@ -120,6 +120,62 @@ export const tramosDeComposicion = (
   return tramos;
 };
 
+// --- transiciones entre planos -----------------------------------------------------------------------
+
+/** Dónde va la tarjeta del presentador en un tramo: si dos tramos dan la misma, al pasar de uno a otro no se mueve. */
+const sitioTarjeta = (t: Pick<TramoComposicion, 'composicion' | 'esquina'>): string =>
+  t.composicion === 'pantalla' ? `pantalla ${t.esquina}` : t.composicion === 'dato' ? 'dividido' : t.composicion;
+
+/** ¿Se mueve la tarjeta del presentador al pasar del tramo `a` al `b`? */
+export const mueveTarjeta = (a: Pick<TramoComposicion, 'composicion' | 'esquina'>, b: Pick<TramoComposicion, 'composicion' | 'esquina'>): boolean =>
+  sitioTarjeta(a) !== sitioTarjeta(b);
+
+/**
+ * El contenido nuevo no entra debajo de la tarjeta en movimiento (docs/MONTAJE.md §3): cuando un tramo trae contenido
+ * (todo plano salvo la cámara a pantalla completa) y la tarjeta cambia de sitio, la transición empieza `transicion`
+ * fotogramas antes, de modo que la tarjeta ya está quieta cuando el contenido aparece con su palabra. El tramo de antes
+ * conserva al menos su propia transición y lo que salía con el cambio (slide, glosario) sale antes de que la tarjeta se
+ * mueva. Si no da para adelantar entera, las piezas del hueco que entraban ahí se
+ * retrasan lo que falte (la captura ya no se ve hasta que la tarjeta para: ver `opacidadPantalla`).
+ * Al volver a la cámara no se adelanta nada: la tarjeta crece sobre lo que sale, que se desvanece.
+ * Cambia `tramos` y `piezas` en su sitio. Devuelve notas de lo que haya tenido que retrasar.
+ */
+export const anticiparTransiciones = (
+  tramos: TramoComposicion[],
+  piezas: Array<Pick<PiezaPlan, 'id' | 'carril' | 'desde' | 'duracion' | 'composicion'>>,
+  transicion: number,
+): string[] => {
+  const notas: string[] = [];
+  if (transicion <= 0) return notas;
+  for (let k = 1; k < tramos.length; k++) {
+    const a = tramos[k - 1];
+    const b = tramos[k];
+    if (b.composicion === 'camara' || !mueveTarjeta(a, b)) continue;
+    const minimoA = k - 1 > 0 ? transicion : 1;
+    const adelanto = Math.max(0, Math.min(transicion, a.duracion - minimoA));
+    const entrada = b.desde;
+    a.duracion -= adelanto;
+    b.desde -= adelanto;
+    b.duracion += adelanto;
+    // Lo que salía con el cambio de plano (slide, glosario, ficha) sale antes de que la tarjeta empiece a moverse.
+    for (const p of piezas) {
+      const fin = p.desde + p.duracion;
+      if (p.composicion === 'pantalla' || (p.carril !== 'slide' && p.carril !== 'glosario')) continue;
+      if (fin > b.desde && fin <= entrada && p.desde < b.desde) p.duracion = b.desde - p.desde;
+    }
+    const falta = transicion - adelanto;
+    if (falta <= 0) continue;
+    for (const p of piezas) {
+      if (p.desde !== entrada || !enHueco(p) || p.composicion !== b.composicion) continue;
+      if (p.duracion - falta < transicion) continue;
+      p.desde += falta;
+      p.duracion -= falta;
+      notas.push(`pieza ${p.id}: entra ${falta} fotograma(s) más tarde, cuando la tarjeta del presentador ya está quieta`);
+    }
+  }
+  return notas;
+};
+
 // --- reparto del cuadro entre piezas que se pisarían ------------------------------------------------
 
 type Intervalo = [number, number];

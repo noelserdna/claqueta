@@ -2,6 +2,7 @@
 // y la caja que ocupa el texto de cada pieza. Lo usan las escenas para colocarse sin pisarse y la verificación del
 // plan para comprobarlo antes de renderizar. Funciones puras (1920×1080).
 import type {Composicion, PiezaPlan, Segmento, TaparPlan, TramoComposicion} from '../plan/tipos';
+import {mueveTarjeta} from '../plan/composicion';
 import {areaDe, contener, estadoEn, tarjetaDe, tarjetaEn} from './encuadre';
 import type {Rect} from './encuadre';
 import {anchoTexto, bloque} from './medida';
@@ -372,13 +373,25 @@ export const tapasEn = (s: Segmento, f: number, tema: Tema): TaparPlan[] => {
   return (s.tapar ?? []).filter((t) => t.desde <= g && g < t.desde + t.duracion);
 };
 
-/** ¿Pinta el plano «pantalla» algo en `f`? (cuánto se ve, de 0 a 1) */
+/**
+ * ¿Pinta el plano «pantalla» algo en `f`? (cuánto se ve, de 0 a 1)
+ * - Al salir de la captura, se desvanece mientras la tarjeta crece o se mueve.
+ * - Al entrar en ella desde otro plano, no se ve mientras la tarjeta se mueve: aparece con un fundido (y una escala
+ *   suave) en cuanto la tarjeta está quieta, para que la tarjeta nunca pase por encima de lo que entra.
+ */
 export const opacidadPantalla = (s: Segmento, f: number, tema: Tema): number => {
-  const estado = estadoEn(f, tramosDe(s), tema.planos.transicion);
-  const ahora = estado.actual.composicion === 'pantalla' ? 1 : 0;
-  if (!estado.anterior) return ahora;
-  const antes = estado.anterior.composicion === 'pantalla' ? 1 : 0;
-  return antes + (ahora - antes) * estado.avance;
+  const tramos = tramosDe(s);
+  const T = tema.planos.transicion;
+  const estado = estadoEn(f, tramos, T);
+  const k = tramos.indexOf(estado.actual);
+  const previo = k > 0 ? tramos[k - 1] : null;
+  if (estado.actual.composicion === 'pantalla') {
+    if (!previo || previo.composicion === 'pantalla') return 1;
+    const tras = f - (estado.actual.desde + (mueveTarjeta(previo, estado.actual) ? T : 0));
+    return Math.min(1, Math.max(0, (tras + 1) / Math.max(1, tema.tiempo.entrada)));
+  }
+  if (!estado.anterior || estado.anterior.composicion !== 'pantalla') return 0;
+  return 1 - estado.avance;
 };
 
 /** La tarjeta del presentador en `f`. */

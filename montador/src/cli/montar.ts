@@ -178,6 +178,7 @@ const main = async () => {
       marcadores: o['sin-marcadores'] ? false : o.marcadores,
       variante: o.variante ?? (typeof montaje.variante === 'string' ? montaje.variante : null),
       esquinas: temaResuelto.planos.pantalla.esquinas,
+      transicion: temaResuelto.planos.transicion,
     });
   } catch (e) {
     return fallo((e as Error).message);

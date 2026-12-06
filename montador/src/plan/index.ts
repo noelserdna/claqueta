@@ -5,7 +5,7 @@ export {abreFrase, casarPalabras, clave, presentar, SIGLAS} from './palabras';
 export {buscarFrase, contarPalabras, normalizar} from './texto';
 export type * from './tipos';
 export {aIntervalos, citaDeCodigo, codigoCercado, EXT_CODIGO, lenguajeDe, lineasDeNota, MAXIMO_LINEAS, versionDeCodigo} from './codigo';
-export {COMPOSICIONES, composicionDePieza, elegirEsquina, esDato, ESQUINAS, LINEA_DATO, tramosDeComposicion} from './composicion';
+export {anticiparTransiciones, mueveTarjeta, COMPOSICIONES, composicionDePieza, elegirEsquina, esDato, ESQUINAS, LINEA_DATO, tramosDeComposicion} from './composicion';
 export {aRegion, combinarRegiones, marcasDe, taparSinRegion, TIPOS_MARCA} from './regiones';
 export {construirRitmo, factorDe, fotogramaEnRitmo, resolverAcelerar, segundoEnRitmo} from './ritmo';
 export {ACELERAR_CLIP, desdeRecorte, enRecorte, intervaloTapar, planDeClip, tramoDeClip, VELOCIDAD_MAXIMA} from './clip';

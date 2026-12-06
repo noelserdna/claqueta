@@ -291,6 +291,8 @@ export interface OpcionesPlan {
   variante?: string | null;
   /** Orden de preferencia de las esquinas para la tarjeta del presentador en el plano pantalla. */
   esquinas?: Esquina[];
+  /** Fotogramas que dura el cambio de plano (el `planos.transicion` del tema): la tarjeta se mueve antes de que entre el contenido. */
+  transicion?: number;
 }
 
 // --- salida -------------------------------------------------------------------
