@@ -1,4 +1,4 @@
-"""ASR de control con faster-whisper (CPU)."""
+"""ASR de control con faster-whisper (CPU, o GPU si `dispositivo = "cuda"`)."""
 
 from __future__ import annotations
 
@@ -25,6 +25,28 @@ def cargar_audio(ruta: str) -> np.ndarray:
     return np.concatenate(trozos).astype(np.float32) / 32768.0
 
 
+def precargar_cuda() -> None:
+    """faster-whisper (ctranslate2) está compilado para CUDA 12 y busca libcublas.so.12 y cuDNN 9.
+    Si están instaladas como paquetes de pip (nvidia-cublas-cu12, nvidia-cudnn-cu12), se cargan de ahí:
+    así no hace falta tocar LD_LIBRARY_PATH ni instalar CUDA en el sistema."""
+    import ctypes
+    import os
+
+    try:
+        import nvidia  # paquete «espacio de nombres» de las ruedas nvidia-*
+    except ImportError:
+        return
+    for lib in ("cublas/lib/libcublasLt.so.12", "cublas/lib/libcublas.so.12", "cudnn/lib/libcudnn.so.9"):
+        for base in nvidia.__path__:
+            ruta = os.path.join(base, lib)
+            if os.path.exists(ruta):
+                try:
+                    ctypes.CDLL(ruta, mode=ctypes.RTLD_GLOBAL)
+                except OSError as e:
+                    log.debug("No se pudo cargar %s: %s", ruta, e)
+                break
+
+
 class Asr:
     def __init__(self, cfg: dict, hilos: int = 6, idioma: str = "es", pista: str = ""):
         from faster_whisper import WhisperModel
@@ -32,9 +54,13 @@ class Asr:
         self.cfg = cfg
         self.idioma = idioma
         self.pista = pista
-        self.nombre = f"faster-whisper {cfg['modelo']} ({cfg['compute_type']})"
+        dispositivo = cfg.get("dispositivo", "cpu")
+        donde = "" if dispositivo == "cpu" else f", {dispositivo}"
+        self.nombre = f"faster-whisper {cfg['modelo']} ({cfg['compute_type']}{donde})"
         log.info("Cargando ASR %s…", self.nombre)
-        args = dict(device="cpu", compute_type=cfg["compute_type"], cpu_threads=hilos, num_workers=1)
+        if dispositivo != "cpu":
+            precargar_cuda()
+        args = dict(device=dispositivo, compute_type=cfg["compute_type"], cpu_threads=hilos, num_workers=1)
         try:  # si ya está descargado, no se toca la red
             self.modelo = WhisperModel(cfg["modelo"], local_files_only=True, **args)
         except Exception:  # noqa: BLE001

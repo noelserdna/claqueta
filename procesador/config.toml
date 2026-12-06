@@ -6,6 +6,7 @@ hilos = 4                      # hilos de CPU (ASR y alineador). Lo mejor: el n.
 idioma = "es"
 vocabulario = "vocabulario.txt"
 modelos = "~/claqueta/modelos"   # dónde se guardan los modelos (vacío = caché de Hugging Face, ~/.cache/huggingface)
+trabajadores = "~/claqueta/trabajadores.json"   # otros PC que pueden transcribir (y renderizar); ver trabajadores.ejemplo.json
 
 [asr]
 modelo = "large-v3-turbo"      # modelo de faster-whisper (o ruta local)
@@ -38,3 +39,20 @@ aviso_desfase_s = 1.0          # aviso si alineador y ASR discrepan más de esto
 sondeo_s = 1.0                 # cada cuánto se mira entrada/
 estabilidad_s = 2.0            # una carpeta está lista si lleva este tiempo sin cambiar
 conservar_entrada = true       # guarda audio y ficha en archivo/ (evita reprocesar si vuelven a subirla)
+
+[colab]
+# Dónde se transcribe (ver docs/COLAB.md). «local» = todo en este PC. «colab» = además, en VM de Colab con
+# GPU (ASR float16) que se piden al llegar tomas y se sueltan solas; «ssh» = además, en los PC con «asr» del
+# fichero de trabajadores ([general] trabajadores); «todo» = las dos cosas. Las tomas van en paralelo; si un
+# trabajador falla, su toma se hace aquí. El fichero <cola>/.transcribir (lo escribe `./claqueta transcribir …`
+# desde el Mac) manda sobre este valor.
+transcribir = "local"          # local · colab · ssh (los PC del fichero de trabajadores) · todo
+maquinas = 1                   # VM de Colab a la vez como mucho (la cuenta admite 1 T4 a la vez y 3 sesiones en total)
+gpu = "T4"
+compute_type = "float16"
+ocioso_s = 300                 # se suelta la VM tras este tiempo sin tomas
+espera_tras_fallo_s = 600      # tras un fallo, no se vuelve a pedir VM hasta pasado esto
+sesion = "claqueta-asr"
+cli = "~/claqueta/herramientas/bin/colab"
+credenciales = "~/claqueta/.colab/credenciales.json"   # OAuth del usuario (authorized_user); vacío = la sesión propia del CLI
+sesiones = "~/claqueta/.colab/sesiones.json"

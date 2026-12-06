@@ -7,6 +7,7 @@
       archivo/<vídeo>/toma-NN-intento-K/                           ← entrada ya procesada
       fallidas/<vídeo>/toma-NN-intento-K/                          ← entrada que dio error
       .huellas/                                                    ← sha256 de lo ya procesado (para no repetir)
+      .transcribir                                                 ← local · colab · ssh · todo: manda sobre config.toml
 """
 
 from __future__ import annotations
@@ -103,10 +104,16 @@ class Cola:
         return True
 
     def pendientes(self) -> list[Path]:
-        return sorted(
-            (c for c in self.dir("entrada").glob("*/*") if c.is_dir() and self.lista(c)),
-            key=lambda c: c.stat().st_mtime,
-        )
+        """Carpetas listas, por orden de llegada. (Con trabajadores en paralelo, una carpeta puede
+        desaparecer mientras se mira: se reclama en otro hilo.)"""
+        listas = []
+        for c in self.dir("entrada").glob("*/*"):
+            try:
+                if c.is_dir() and self.lista(c):
+                    listas.append((c.stat().st_mtime, c))
+            except OSError:
+                continue
+        return [c for _, c in sorted(listas)]
 
     # --- proceso -------------------------------------------------------------------
     def reclamar(self, carpeta: Path) -> Path | None:
@@ -150,7 +157,19 @@ class Cola:
         except OSError:
             return False
 
-    def procesar(self, carpeta: Path, motores: Motores) -> str:
+    def modo(self, por_defecto: str) -> str:
+        """Dónde se transcribe: «local», «colab», «ssh» (los PC del fichero de trabajadores) o «todo».
+        El fichero `.transcribir` de la cola (lo escribe `./claqueta transcribir …` desde el Mac) manda
+        sobre `[colab] transcribir` de config.toml."""
+        try:
+            v = (self.raiz / ".transcribir").read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            v = ""
+        from .trabajadores import MODOS
+
+        return v if v in MODOS else por_defecto
+
+    def procesar(self, carpeta: Path, motores: Motores, remoto=None) -> str:
         """Procesa una carpeta de entrada/. → veredicto, «repetida» o «error»."""
         rel = carpeta.relative_to(self.dir("entrada"))
         if self.ya_hecha(carpeta):
@@ -167,7 +186,7 @@ class Cola:
         salida = self.dir("hecho") / rel
         marca = huella(trabajo)
         try:
-            tiempos = procesar_carpeta(trabajo, motores)
+            tiempos = procesar_carpeta(trabajo, motores, remoto)
             escribir_json(salida / "tiempos.json", tiempos)
             (salida / "error.json").unlink(missing_ok=True)
             if marca:
@@ -175,8 +194,8 @@ class Cola:
                 self._marca(rel).write_text(marca)
             self._retirar(trabajo, "archivo")
             p = tiempos["proceso"]
-            log.info("%s: %s · WER %.3f · %.1f s de audio en %.1f s (×%.2f)", rel, tiempos["veredicto"], tiempos["wer"],
-                     tiempos["duracion_s"], p["segundos"], p["por_segundo_de_audio"] or 0)
+            log.info("%s: %s · WER %.3f · %.1f s de audio en %.1f s (×%.2f, %s)", rel, tiempos["veredicto"], tiempos["wer"],
+                     tiempos["duracion_s"], p["segundos"], p["por_segundo_de_audio"] or 0, p.get("donde", "local"))
             return tiempos["veredicto"]
         except Exception as e:  # noqa: BLE001
             log.exception("%s: error al procesar", rel)
@@ -187,26 +206,64 @@ class Cola:
             self._retirar(trabajo, "fallidas")
             return "error"
 
-    def vigilar(self, motores: Motores, una_pasada: bool = False) -> None:
+    def vigilar(self, motores: Motores, una_pasada: bool = False, remoto=None) -> None:
+        """Procesa lo que llega a entrada/. Con `remoto` (trabajadores.Reparto) y un modo distinto de
+        «local», las tomas se reparten entre los trabajadores listos y este PC, en paralelo."""
+        from concurrent.futures import ThreadPoolExecutor
+
         self.bloquear()
         self.recuperar()
         parar = {"ya": False}
 
         def _senal(num, _marco):
-            log.info("Señal %s: termino la toma en curso y salgo", signal.Signals(num).name)
+            log.info("Señal %s: termino las tomas en curso y salgo", signal.Signals(num).name)
             parar["ya"] = True
 
         signal.signal(signal.SIGTERM, _senal)
         signal.signal(signal.SIGINT, _senal)
-        log.info("Vigilando %s", self.dir("entrada"))
-        while not parar["ya"]:
-            pendientes = self.pendientes()
-            for carpeta in pendientes:
-                if parar["ya"]:
+        por_defecto = str(motores.cfg.get("colab", {}).get("transcribir", "local")).lower()
+        if remoto is not None:
+            remoto.limpiar()
+        log.info("Vigilando %s · transcribir: %s", self.dir("entrada"), self.modo(por_defecto))
+        LOCAL = "local"
+        en_curso: dict = {}  # carpeta relativa → (futuro, trabajador o LOCAL)
+        hilos = ThreadPoolExecutor(max_workers=1 + (len(remoto.todos) if remoto is not None else 0), thread_name_prefix="toma")
+        try:
+            while not parar["ya"]:
+                for rel, (fut, quien) in list(en_curso.items()):
+                    if fut.done():
+                        del en_curso[rel]
+                        if quien is not LOCAL:
+                            quien.ocupado = False
+                pendientes = [c for c in self.pendientes() if c.relative_to(self.dir("entrada")) not in en_curso]
+                modo = self.modo(por_defecto)
+                if remoto is not None:
+                    remoto.atender(len(pendientes) + len(en_curso), modo)
+                lanzadas = 0
+                for n, carpeta in enumerate(pendientes):
+                    if parar["ya"]:
+                        break
+                    quien = remoto.libre(modo) if remoto is not None else None
+                    if quien is None:
+                        if any(q is LOCAL for _, q in en_curso.values()):
+                            break  # todos ocupados: la siguiente vuelta
+                        # Este PC (CPU) es el más lento: con trabajadores listos, solo coge tomas si hay cola de sobra;
+                        # si no, acabaría el último y retrasaría el lote.
+                        listos = remoto.listos(modo) if remoto is not None else 0
+                        if listos and len(pendientes) - n <= 2 * listos:
+                            break
+                        quien = LOCAL
+                    else:
+                        quien.ocupado = True
+                    rel = carpeta.relative_to(self.dir("entrada"))
+                    en_curso[rel] = (hilos.submit(self.procesar, carpeta, motores, None if quien is LOCAL else quien), quien)
+                    lanzadas += 1
+                if una_pasada and not pendientes and not en_curso:
                     break
-                self.procesar(carpeta, motores)
-            if una_pasada:
-                break
-            if not pendientes:
-                time.sleep(float(self.cfg["sondeo_s"]))
+                if not lanzadas:
+                    time.sleep(float(self.cfg["sondeo_s"]) if not en_curso else 0.2)
+        finally:
+            hilos.shutdown(wait=True)
+            if remoto is not None:
+                remoto.cerrar()
         log.info("Procesador parado")

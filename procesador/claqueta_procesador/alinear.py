@@ -95,7 +95,10 @@ class Alineador:
             except Exception:  # noqa: BLE001
                 if n == len(intentos) - 1:
                     raise
-        self.modelo.eval()
+        self.dispositivo = cfg.get("dispositivo", "cpu")
+        self.modelo.eval().to(self.dispositivo)
+        if self.dispositivo != "cpu":
+            self.nombre += f" ({self.dispositivo})"
         with open(ruta_vocab, encoding="utf-8") as f:
             self.vocab: dict[str, int] = json.load(f)
         self.blanco = self.vocab.get("<pad>", self.vocab.get("<blank>", 0))
@@ -122,8 +125,8 @@ class Alineador:
                 x = np.pad(x, (0, 400 - len(x)))
             x = (x - x.mean()) / np.sqrt(x.var() + 1e-7)
             with torch.inference_mode():
-                logits = self.modelo(torch.from_numpy(x)[None]).logits[0]
-                lp = torch.log_softmax(logits, dim=-1).numpy()
+                logits = self.modelo(torch.from_numpy(x)[None].to(self.dispositivo)).logits[0]
+                lp = torch.log_softmax(logits.float(), dim=-1).cpu().numpy()
             lp = lp[f0 - a :][: f1 - f0]
             partes.append(lp)
         logp = np.concatenate(partes, axis=0).astype(np.float32)

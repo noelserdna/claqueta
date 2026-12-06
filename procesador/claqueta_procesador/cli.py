@@ -49,6 +49,66 @@ def _resumen(t: dict) -> str:
     return "\n".join(lineas)
 
 
+def _colab(args, cfg: dict, motores) -> int:
+    """claqueta-procesador colab estado|parar|probar <carpeta>."""
+    from .colab import AsrColab, limpiar_huerfanas
+    from .procesar import leer_toma
+
+    remoto = AsrColab(cfg, nombre=f"{cfg['colab'].get('sesion', 'claqueta-asr')}-prueba")
+    cli = remoto.cliente
+    if args.accion == "estado":
+        print(f"modo en config.toml: {cfg['colab']['transcribir']} · CLI: {cli.cli} ({'está' if os.path.exists(cli.cli) else 'NO está'})")
+        print(cli.activas().strip())
+        print(cli.uso())
+        return 0
+    if args.accion == "parar":
+        limpiar_huerfanas(cli, "claqueta-")  # las de transcribir y las del render repartido
+        print(cli.activas().strip())
+        return 0
+    if not args.carpeta:
+        print("Falta la carpeta", file=sys.stderr)
+        return 2
+    audio, ficha = leer_toma(os.path.expanduser(args.carpeta))
+    dur = len(audio) / 16000
+    medidas: dict = {"audio_s": round(dur, 1)}
+    try:
+        t0 = time.perf_counter()
+        cli.nueva(remoto.nombre, gpu=remoto.gpu)
+        medidas["vm_s"] = round(time.perf_counter() - t0, 1)
+        t0 = time.perf_counter()
+        info = remoto.preparar()
+        medidas["preparar_s"] = round(time.perf_counter() - t0, 1)
+        medidas["gpu"] = info.get("gpu")
+        medidas["cu_h"] = cli.uso().get("ritmo")
+        for vez in (1, 2):
+            r = remoto.procesar_audio(audio, ficha)
+            medidas[f"toma_{vez}_s"] = r["proceso"]["segundos"]
+            medidas[f"toma_{vez}_remoto_s"] = r["proceso"].get("remoto_s")
+            medidas[f"toma_{vez}_asr_s"] = r["proceso"]["asr_s"]
+            medidas[f"toma_{vez}_alinear_s"] = r["proceso"]["alinear_s"]
+        medidas["veredicto_colab"] = r["veredicto"]
+        medidas["wer_colab"] = r["wer"]
+    finally:
+        cli.parar(remoto.nombre)
+    if args.local:
+        from .procesar import procesar_audio
+
+        motores.cargar()
+        t0 = time.perf_counter()
+        l = procesar_audio(audio, ficha, motores)
+        medidas["local_s"] = round(time.perf_counter() - t0, 2)
+        medidas["local_asr_s"] = l["proceso"]["asr_s"]
+        medidas["local_alinear_s"] = l["proceso"]["alinear_s"]
+        medidas["veredicto_local"] = l["veredicto"]
+        medidas["wer_local"] = l["wer"]
+        ini = [(a["inicio"], b["inicio"]) for a, b in zip(l["frases"], r["frases"]) if a["inicio"] is not None and b["inicio"] is not None]
+        if ini:
+            medidas["dif_max_inicio_frase_s"] = round(max(abs(a - b) for a, b in ini), 3)
+    json.dump(medidas, sys.stdout, ensure_ascii=False, indent=1)
+    print()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="claqueta-procesador", description="Procesador de Claqueta: de voz + guion a tiempos.json")
     ap.add_argument("--config", help="ruta de config.toml (por defecto: $CLAQUETA_CONFIG, ./config.toml o el del proyecto)")
@@ -69,11 +129,31 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("descargar-modelos", help="descarga y carga los modelos (para dejarlo listo sin red)")
 
+    sv = sub.add_parser("servir", help="trabajador remoto: modelos cargados y una toma por línea JSON en la entrada (lo lanza otro PC por SSH)")
+    sv.add_argument("--dispositivo", help="cpu o cuda (ASR)")
+    sv.add_argument("--tipo", help="compute_type del ASR: int8, float16, int8_float16…")
+    sv.add_argument("--alineador", help="cpu o cuda (alineador)")
+    sv.add_argument("--hilos", type=int)
+
+    c = sub.add_parser("colab", help="transcripción en Google Colab: estado, parar o probar con una carpeta")
+    c.add_argument("accion", choices=["estado", "parar", "probar"])
+    c.add_argument("carpeta", nargs="?", help="con «probar»: carpeta con voz-16k.wav y toma.json")
+    c.add_argument("--local", action="store_true", help="con «probar»: procesa también en local para comparar")
+
     args = ap.parse_args(argv)
 
     from . import config as config_mod
 
     cfg = config_mod.cargar(args.config)
+    if args.orden == "servir":
+        if args.dispositivo:
+            cfg["asr"]["dispositivo"] = args.dispositivo
+        if args.tipo:
+            cfg["asr"]["compute_type"] = args.tipo
+        if args.alineador:
+            cfg["alineador"]["dispositivo"] = args.alineador
+        if args.hilos:
+            cfg["general"]["hilos"] = args.hilos
     _preparar_hilos(int(cfg["general"]["hilos"]))
     if cfg["general"].get("modelos"):
         # Antes de importar nada de Hugging Face: ahí se descargan y se buscan los modelos.
@@ -89,12 +169,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.orden == "vigilar":
         from .cola import Cola
 
+        from .trabajadores import Reparto
+
         cola = Cola(args.cola, cfg)
         t0 = time.perf_counter()
         motores.cargar()
         log.info("Modelos cargados en %.1f s · vocabulario: %d términos", time.perf_counter() - t0, len(motores.voc.terminos))
-        cola.vigilar(motores, una_pasada=args.una_pasada)
+        reparto = Reparto(cfg)
+        log.info("Trabajadores remotos posibles: %s", reparto.describir())
+        cola.vigilar(motores, una_pasada=args.una_pasada, remoto=reparto)
         return 0
+
+    if args.orden == "servir":
+        from .trabajadores import servir
+
+        return servir(motores)
+
+    if args.orden == "colab":
+        return _colab(args, cfg, motores)
 
     if args.orden == "procesar-una":
         carpeta = Path(os.path.expanduser(args.carpeta))

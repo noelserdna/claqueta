@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -27,6 +28,7 @@ class Motores:
         self.voc = Vocabulario.de_fichero(cfg["general"]["vocabulario"])
         self._asr = None
         self._alineador = None
+        self.cerrojo = threading.Lock()  # los modelos locales, de una toma en una
 
     @property
     def asr(self) -> Asr:
@@ -242,14 +244,27 @@ def buscar_audio(carpeta: Path) -> Path:
     raise FileNotFoundError(f"No hay {' ni '.join(NOMBRES_AUDIO)} en {carpeta}")
 
 
-def procesar_carpeta(carpeta: str | Path, motores: Motores) -> dict:
+def leer_toma(carpeta: str | Path):
+    """→ (audio float32 16 kHz, ficha) de una carpeta con voz-16k.wav (o voz.wav) y toma.json."""
     carpeta = Path(carpeta)
     with open(carpeta / "toma.json", encoding="utf-8") as f:
         ficha = json.load(f)
     if not isinstance(ficha.get("texto"), list):
         raise ValueError("toma.json no tiene «texto» (lista de frases)")
-    audio = cargar_audio(buscar_audio(carpeta))
-    return procesar_audio(audio, ficha, motores)
+    return cargar_audio(buscar_audio(carpeta)), ficha
+
+
+def procesar_carpeta(carpeta: str | Path, motores: Motores, remoto=None) -> dict:
+    """La toma entera. Con `remoto` (AsrColab) lista, se intenta allí; si falla, aquí."""
+    audio, ficha = leer_toma(carpeta)
+    if remoto is not None:
+        tiempos = remoto.intentar(audio, ficha)
+        if tiempos is not None:
+            return tiempos
+    with motores.cerrojo:
+        tiempos = procesar_audio(audio, ficha, motores)
+    tiempos["proceso"]["donde"] = "local"
+    return tiempos
 
 
 def escribir_json(destino: str | Path, datos: dict) -> None:

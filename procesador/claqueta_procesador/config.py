@@ -14,7 +14,7 @@ except ModuleNotFoundError:  # Python 3.10
 RAIZ = Path(__file__).resolve().parent.parent
 
 POR_DEFECTO: dict = {
-    "general": {"hilos": 6, "idioma": "es", "vocabulario": "vocabulario.txt", "modelos": ""},
+    "general": {"hilos": 6, "idioma": "es", "vocabulario": "vocabulario.txt", "modelos": "", "trabajadores": "~/claqueta/trabajadores.json"},
     "asr": {
         "modelo": "large-v3-turbo",
         "compute_type": "int8",
@@ -38,6 +38,19 @@ POR_DEFECTO: dict = {
         "aviso_desfase_s": 1.0,
     },
     "cola": {"sondeo_s": 1.0, "estabilidad_s": 2.0, "conservar_entrada": True},
+    "colab": {
+        "transcribir": "local",
+        "maquinas": 1,
+        "gpu": "T4",
+        "compute_type": "float16",
+        "ocioso_s": 300,
+        "espera_tras_fallo_s": 600,
+        "preparar_max_s": 900,
+        "sesion": "claqueta-asr",
+        "cli": "~/claqueta/herramientas/bin/colab",
+        "credenciales": "~/claqueta/.colab/credenciales.json",
+        "sesiones": "~/claqueta/.colab/sesiones.json",
+    },
 }
 
 

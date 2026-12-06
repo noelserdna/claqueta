@@ -62,6 +62,21 @@ El servicio va con prioridad baja (`Nice=10`) y un tope de 6 núcleos (`CPUQuota
 ./parar.sh
 ```
 
+## Transcribir en otras máquinas (Colab, otro PC con GPU)
+
+Con `[colab] transcribir = "colab" | "ssh" | "todo"` en `config.toml` (o el fichero `cola/.transcribir`, que
+escribe `./claqueta transcribir …` desde el Mac) las tomas se reparten, **en paralelo**, entre este PC y
+trabajadores remotos que hacen la misma cadena con el mismo código: VM de Google Colab con GPU T4 (ASR en
+float16) y los PC con `asr` del fichero `~/claqueta/trabajadores.json` (por SSH, `claqueta-procesador servir`).
+Se piden solos al llegar tomas, se sueltan solos tras `ocioso_s` sin trabajo y, si fallan, la toma se hace aquí.
+Todo en [`docs/COLAB.md`](../docs/COLAB.md).
+
+```bash
+uv run claqueta-procesador colab estado          # sesiones vivas y saldo
+uv run claqueta-procesador colab parar           # suelta todas las VM de Claqueta
+uv run claqueta-procesador colab probar carpeta/ [--local]   # mide una toma en una T4 (y en local)
+```
+
 ## Probar una toma a mano
 
 ```bash
@@ -78,7 +93,7 @@ uv run claqueta-procesador transcribir audio.wav      # solo ASR: palabras con s
 - Al acabar, la entrada pasa a `archivo/` (o se borra con `conservar_entrada = false`). Si hay un error, a `fallidas/`, y en `hecho/…/` queda un `error.json` con el motivo en vez de `tiempos.json`.
 - Si el prompter vuelve a subir **la misma entrega** (mismo audio y misma ficha) se ignora: su sha256 está en `.huellas/`. Para **reprocesar** una toma, borra su `hecho/<vídeo>/<toma>/tiempos.json` y vuelve a dejarla en `entrada/`.
 - Solo puede haber un procesador por cola (`.procesador.lock`). Lo que quedase en `procesando/` tras un corte vuelve a `entrada/` al arrancar.
-- Las tomas se procesan de una en una, por orden de llegada.
+- Las tomas se procesan por orden de llegada: de una en una en local; en paralelo si hay trabajadores remotos (ver arriba).
 
 ## Comparación y veredicto
 
@@ -147,7 +162,7 @@ PC de pruebas: Intel i7-7700T (4 núcleos / 8 hilos, 35 W), WSL2 con 15 GB, sin 
 
 ```
 claqueta_procesador/
-  cli.py          órdenes: vigilar, procesar-una, transcribir, descargar-modelos
+  cli.py          órdenes: vigilar, procesar-una, transcribir, descargar-modelos, servir, colab
   cola.py         entrada/ → procesando/ → hecho/ (renombrado atómico, duplicados, errores)
   procesar.py     la cadena completa de una toma → tiempos.json
   asr.py          faster-whisper
@@ -156,6 +171,8 @@ claqueta_procesador/
   vocabulario.py  vocabulario.txt: pistas, equivalencias y pronunciaciones
   alinear.py      wav2vec2 + Viterbi CTC
   vad.py          Silero VAD (el modelo ONNX que trae faster-whisper)
+  trabajadores.py trabajadores remotos (SSH y base común), «servir» y el reparto de tomas en paralelo
+  colab.py        VM de Google Colab con GPU: el CLI `colab`, preparar la VM y una toma por `colab exec`
 tests/            pytest: normalización, diff, veredicto, Viterbi
 servicio/         unidad de systemd de usuario
 ```
