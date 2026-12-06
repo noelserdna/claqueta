@@ -4,9 +4,33 @@
 #
 #   ./claqueta                 usa ./claqueta.config.json o ~/.claqueta.toml (lo crea si no existe)
 #   ./claqueta --simulado      cualquier opción de prompter/servidor.mjs se pasa tal cual
+#   ./claqueta --ayuda         esta ayuda, con las órdenes de transcripción remota y Colab
 #
 # Variables: CLAQUETA_CONFIG=<fichero>  CLAQUETA_NO_ABRIR=1 (no abre el navegador)
 set -u
+
+AYUDA='Claqueta: prompter + grabador en este Mac; el PC de la cola transcribe y monta.
+
+  ./claqueta                        arranca el prompter (o abre el navegador si ya está en marcha)
+  ./claqueta --simulado             sin cámara ni micrófono (proyecto de ejemplo)
+  ./claqueta --ayuda                esta ayuda
+
+Transcripción en otras máquinas (docs/COLAB.md):
+  ./claqueta transcribir            dice dónde transcribe ahora el PC
+  ./claqueta transcribir local      solo la CPU del PC
+  ./claqueta transcribir colab      además, una VM de Google Colab con GPU T4 (gasta unidades de cómputo)
+  ./claqueta transcribir ssh        además, los PC del fichero de trabajadores (p. ej. uno con GPU)
+  ./claqueta transcribir todo       todo lo anterior a la vez
+  ./claqueta colab                  sesiones de Colab vivas y saldo de unidades
+  ./claqueta colab parar            suelta TODAS las VM de Claqueta en Colab (transcripción y render)
+
+  En ~/.claqueta.toml, «transcribir = "colab"» (o ssh, todo, local) se aplica al PC cada vez que arranca
+  Claqueta. Las VM se piden solas al llegar tomas y se sueltan solas tras 5 min sin trabajo; si Colab falla,
+  el PC lo hace solo. Lo que sube a Colab: el audio de cada toma (FLAC) y su guion; nada más.
+
+Render repartido (en el PC): node montador/bin/claqueta-render-repartido.mjs --ayuda'
+
+case "${1:-}" in -h|--ayuda|--help|ayuda) printf '%s\n' "$AYUDA"; exit 0 ;; esac
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$RAIZ" || exit 1
 
@@ -131,17 +155,43 @@ else for (const l of txt.split(/\r?\n/)) {
   if (/^".*"$/.test(v) || /^\x27.*\x27$/.test(v)) v = v.slice(1, -1);
   c[m[1]] = v;
 }
-for (const k of ["proyecto", "tomas", "compartida", "pc", "puerto", "grabador"]) {
+for (const k of ["proyecto", "tomas", "compartida", "pc", "puerto", "grabador", "transcribir"]) {
   if (c[k] === undefined || c[k] === null || c[k] === "") continue;
   let v = String(c[k]);
   if (k !== "pc" && k !== "puerto") v = v.replace(/^~(?=\/|$)/, os.homedir());
   console.log(k + "=" + v);
 }' "$CONFIG")" || fallo "No se pudo leer $CONFIG"
 
-proyecto=""; tomas=""; compartida=""; pc=""; puerto="4700"; grabador=""
+proyecto=""; tomas=""; compartida=""; pc=""; puerto="4700"; grabador=""; transcribir=""
 while IFS='=' read -r clave valor; do
-  case "$clave" in proyecto|tomas|compartida|pc|puerto|grabador) printf -v "$clave" '%s' "$valor" ;; esac
+  case "$clave" in proyecto|tomas|compartida|pc|puerto|grabador|transcribir) printf -v "$clave" '%s' "$valor" ;; esac
 done <<< "$LEIDO"
+
+# ── transcripción remota y Colab: órdenes que van al PC de la cola ──
+PC_HOST="${pc%%:*}"; PC_COLA="${pc#*:}"
+en_pc() {  # un guion de bash en el PC (por la entrada: sin líos de comillas en el camino)
+  [ -n "$pc" ] && [ "$PC_HOST" != "$pc" ] || fallo "No hay PC configurado (pc = \"host:~/claqueta/cola\" en $CONFIG)."
+  ssh -o BatchMode=yes -o ConnectTimeout=8 -o LogLevel=ERROR "$PC_HOST" 'bash -s' <<< "$1"
+}
+poner_transcribir() {  # $1 = local|colab|ssh|todo
+  en_pc "printf '%s\n' '$1' > $PC_COLA/.transcribir.tmp && mv $PC_COLA/.transcribir.tmp $PC_COLA/.transcribir"
+}
+case "${1:-}" in
+  transcribir)
+    case "${2:-}" in
+      local|colab|ssh|todo) poner_transcribir "$2" && di "El PC transcribe ahora en: $2"; exit $? ;;
+      "") en_pc "cat $PC_COLA/.transcribir 2>/dev/null || echo 'lo de config.toml del procesador ([colab] transcribir)'"; exit $? ;;
+      *) fallo "transcribir: local, colab, ssh o todo." ;;
+    esac ;;
+  colab)
+    case "${2:-estado}" in
+      estado) en_pc "cd ~/claqueta/procesador && .venv/bin/claqueta-procesador colab estado 2>/dev/null"; exit $? ;;
+      parar) en_pc "cd ~/claqueta/procesador && .venv/bin/claqueta-procesador colab parar 2>/dev/null"; exit $? ;;
+      *) fallo "colab: estado o parar." ;;
+    esac ;;
+esac
+# «transcribir = …» en la configuración: se aplica al PC al arrancar (en segundo plano; si no hay red, da igual).
+case "$transcribir" in local|colab|ssh|todo) ( poner_transcribir "$transcribir" >/dev/null 2>&1 & ) ;; esac
 [ -n "$proyecto" ] && [ -n "$tomas" ] || fallo "En $CONFIG faltan «proyecto» y «tomas»."
 proyecto="$(ruta "$proyecto")"; tomas="$(ruta "$tomas")"
 # Configuración guardada pero que no sirve (p. ej. una ruta mal tecleada la primera vez):

@@ -1,0 +1,17 @@
+{
+  "_comentario": "Copia en ~/claqueta/trabajadores.json del PC que orquesta (el de la cola y el render) y ajústalo. Lo leen el procesador (máquinas con «asr») y el render repartido (máquinas con «render» y el bloque «colab»). Ver docs/COLAB.md.",
+  "maquinas": [
+    {
+      "nombre": "pc2",
+      "ssh": ["-i", "~/claqueta/.trabajadores/id_ed25519", "usuario@192.168.1.50"],
+      "prefijo": ["wsl", "-d", "Ubuntu-24.04", "--"],
+      "dir": "/home/usuario/claqueta",
+      "asr": {"dispositivo": "cuda", "compute_type": "int8", "alineador": "cpu", "hilos": 4},
+      "render": {"concurrencia": 6}
+    }
+  ],
+  "colab": {
+    "render_maquinas": 3,
+    "render_high_mem": true
+  }
+}
