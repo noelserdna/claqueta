@@ -242,12 +242,11 @@ export const Marca: React.FC<{marca: MarcaPlan; rect: Rect; area: Rect; f: numbe
 };
 
 /** Región tapada: desenfoque de lo que hay debajo, o bloque del color de código del tema. */
-const Tapa: React.FC<{tapa: TaparPlan; rect: Rect; f: number}> = ({tapa, rect, f}) => {
+// Sin fundidos: lo tapado se tapa entero en todos los fotogramas. Un fundido de entrada o salida dejaba ver el dato
+// unos fotogramas al empezar la pieza, al pasar de una pieza a la siguiente (dos tapas seguidas en la misma región)
+// y en la cola quieta al cambiar de plano. Lo que aparece y desaparece es la captura, y la tapa con ella.
+const Tapa: React.FC<{tapa: TaparPlan; rect: Rect}> = ({tapa, rect}) => {
   const tema = useTema();
-  const op = Math.min(
-    interpolate(f, [0, 4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
-    interpolate(f, [tapa.duracion - 4, tapa.duracion], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
-  );
   const pad = 4;
   const base: React.CSSProperties = {
     position: 'absolute',
@@ -256,7 +255,6 @@ const Tapa: React.FC<{tapa: TaparPlan; rect: Rect; f: number}> = ({tapa, rect, f
     width: rect.w + 2 * pad,
     height: rect.h + 2 * pad,
     borderRadius: 8,
-    opacity: op,
   };
   return tapa.modo === 'bloque' ? (
     <div style={{...base, background: tema.color.codigo, border: `1px solid ${tema.color.linea}`}} />
@@ -409,7 +407,7 @@ export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: n
           })}
       </div>
       {tapas.map((t, k) => (
-        <Tapa key={k} tapa={t} rect={regionEnArea(t.region, caja, e)} f={frame - t.desde} />
+        <Tapa key={k} tapa={t} rect={regionEnArea(t.region, caja, e)} />
       ))}
       {activa && vista && !vista.quieta
         ? activa.pantalla!.marcas

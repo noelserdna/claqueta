@@ -460,7 +460,7 @@ systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.time
 | `camara` | algún fotograma no tiene clip de cámara (salvo tomas grabadas a propósito sin ella: aviso); la tarjeta queda pequeña; un rótulo, aviso, ficha, pastilla o elemento gráfico tapa la tarjeta, o la cara con la cámara a pantalla completa |
 | `solape` | dos cajas de texto se pisan; una pieza del hueco se pinta mientras el plano es otro (p. ej. un glosario grande encima de la captura); una ficha de glosario fuera del plano pantalla |
 | `fuera` | algo se sale de la pantalla, o el contenido de su hueco |
-| `tapar` | un fotograma enseña un segundo del clip que su `tapar` (hoja + regiones) manda tapar y no está tapado; incluye la captura quieta mientras se desvanece |
+| `tapar` | un fotograma enseña un segundo del clip que su `tapar` (hoja + regiones) manda tapar y no está tapado; incluye la captura quieta mientras se desvanece. Las tapas se pintan sin fundido: opacas en todos los fotogramas de su intervalo |
 | `vacio` | el plano pantalla no tiene nada que enseñar (sale el hueco vacío). Aviso: un plano dividido sin contenido |
 
 Los fotogramas seguidos con el mismo problema salen en una línea (`m:ss.s (+duración) toma N [regla] …`). El resultado queda en el plan (`verificacion`). Las tomas en maqueta sin cámara dan un aviso por toma, no error. Lo que no puede comprobar: que el clip corresponda a lo que se dice y la calidad de lo grabado; eso, mirando el vídeo.
