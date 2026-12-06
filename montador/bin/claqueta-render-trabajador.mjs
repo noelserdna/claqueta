@@ -9,7 +9,7 @@
 // Por la salida estándar sale, por cada tramo, una cabecera «@@CLAQUETA@@{json}\n» y, si fue bien, los bytes
 // del tramo: MKV con H.264 (empieza en fotograma clave) y el audio en PCM (sin pérdida: al unir, el audio se pega
 // muestra a muestra y se codifica en AAC una sola vez). Sale al cerrarse la entrada. Solo depende de @remotion/renderer.
-import {readFileSync, rmSync, mkdirSync, statSync, createReadStream} from 'node:fs';
+import {readFileSync, readdirSync, renameSync, rmSync, mkdirSync, statSync, createReadStream} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {parseArgs} from 'node:util';
@@ -35,7 +35,8 @@ const enviar = (fichero) =>
     r.pipe(salida, {end: false});
   });
 
-const {ensureBrowser, openBrowser, renderMedia, selectComposition} = await import('@remotion/renderer');
+const {ensureBrowser, openBrowser, renderFrames, renderMedia, selectComposition} = await import('@remotion/renderer');
+const {spawnSync} = await import('node:child_process');
 const t0 = Date.now();
 const opciones = JSON.parse(readFileSync(o.opciones ? resolve(o.opciones) : join(DIR, 'opciones.json'), 'utf8'));
 const inputProps = JSON.parse(readFileSync(join(DIR, 'props.json'), 'utf8'));
@@ -55,8 +56,36 @@ rl.on('line', (linea) => {
     let p = {};
     try {
       p = JSON.parse(linea);
-      const fichero = join(tramos, `${p.id}.mkv`);
       const t = Date.now();
+      if (p.fotogramas) {
+        // Muestras (borrador rápido): un JPEG por fotograma pedido, de vuelta en un tar («NNNNNN.jpg»).
+        const dir = join(tramos, `muestras-${p.id}`);
+        mkdirSync(dir, {recursive: true});
+        // renderFrames con everyNthFrame: las mismas pestañas para todas las fotos (renderStill abre una por foto).
+        const paso = p.fotogramas.length > 1 ? p.fotogramas[1] - p.fotogramas[0] : 1;
+        await renderFrames({composition, serveUrl, inputProps, puppeteerInstance: navegador, outputDir: dir, frameRange: [p.fotogramas[0], p.fotogramas.at(-1)], everyNthFrame: paso, imageFormat: 'jpeg', jpegQuality: 80, scale: opciones.scale, concurrency: opciones.concurrencia, onStart: () => undefined, onFrameUpdate: () => undefined, logLevel: 'error'});
+        const hechas = readdirSync(dir).filter((f) => /\.jpe?g$/.test(f)).sort();
+        if (hechas.length !== p.fotogramas.length) throw new Error(`renderFrames dio ${hechas.length} fotos de ${p.fotogramas.length}`);
+        hechas.forEach((f, i) => renameSync(join(dir, f), join(dir, `${String(p.fotogramas[i]).padStart(6, '0')}.jpg`)));
+        const tar = join(tramos, `${p.id}.tar`);
+        const r = spawnSync('tar', ['-C', dir, '-cf', tar, '.']);
+        if (r.status !== 0) throw new Error(`tar: ${r.stderr}`);
+        rmSync(dir, {recursive: true, force: true});
+        await decir({id: p.id, bytes: statSync(tar).size, s: (Date.now() - t) / 1000});
+        await enviar(tar);
+        rmSync(tar, {force: true});
+        return;
+      }
+      if (p.audio) {
+        // Solo el audio de ese tramo (borrador de muestras), en WAV.
+        const wav = join(tramos, `${p.id}.wav`);
+        await renderMedia({composition, serveUrl, inputProps, puppeteerInstance: navegador, codec: 'wav', outputLocation: wav, frameRange: [p.desde, p.hasta], concurrency: opciones.concurrencia, logLevel: 'error', overwrite: true});
+        await decir({id: p.id, bytes: statSync(wav).size, s: (Date.now() - t) / 1000});
+        await enviar(wav);
+        rmSync(wav, {force: true});
+        return;
+      }
+      const fichero = join(tramos, `${p.id}.mkv`);
       await renderMedia({
         composition,
         serveUrl,

@@ -95,11 +95,48 @@ Cómo va:
 5. Cada tramo sale en **MKV**: H.264 con las mismas opciones en todas las máquinas (empieza en fotograma clave)
    y audio **PCM**. Se unen con `ffmpeg -f concat`: el vídeo **sin recodificar**; el audio, pegado muestra a
    muestra, se codifica a AAC una sola vez. Luego −16 LUFS como siempre y se comprueba el fichero con ffmpeg.
-6. Al acabar (o con error o Ctrl-C) se sueltan **todas** las VM y se borra el trabajo en los otros PC.
+6. Al acabar (o con error o Ctrl-C), las VM de Colab **se quedan calientes** (ver abajo) y la carpeta de este
+   vídeo en los otros PC se queda para el siguiente render (rsync manda solo lo cambiado; a los 3 días se borra).
+   Con `--vm-fria`, como antes: VM nuevas y soltadas al acabar.
 
 Si un trabajador falla, su tramo vuelve a la cola y él se retira; si no queda ninguno de fuera, el PC acaba
 solo. Lo que no se toca: los componentes de `montador/src` (el render repartido solo usa sus funciones de
 CLI: plan, carpeta pública, fuentes, normalizar).
+
+### VM calientes (desde el 7-12-2026)
+
+- **Se reutilizan**: si `claqueta-render-N` ya existe y responde (`colab ssh --force -- echo`), no se crea ni se
+  instala nada (el guion de instalación solo comprueba). Si Colab la ha reciclado (el CLI la olvida) o no responde,
+  se suelta y se crea otra; si una VM caliente falla después, se crea otra una vez; y si una VM se cae **a mitad de
+  render** y quedan tramos, se monta otra y vuelve a la cola (una vez por render).
+- **Caché de medios en la VM** (`/content/claqueta/cache`, con `indice.json`): cada fichero del envío lleva una
+  clave (tamaño + sha1; de los grandes, del primer y último MB). Solo se sube lo que la VM no tiene. Si la caché pasa
+  de 40 GB, se borra lo que el render actual no usa.
+- **Quién la usa**: `~/claqueta/.colab/<vm>.ocupada` (pid). Dos renders a la vez no comparten VM: el segundo sigue
+  sin ella.
+- **Apagado**: `~/claqueta/.colab/calientes.json` guarda el último uso de cada una. El temporizador
+  `claqueta-colab-apagar` (cada 5 min) apaga las que llevan **45 min sin trabajo** y nadie usa. Una VM de render
+  que el CLI tiene y nadie anotó (un render cortado a lo bruto) empieza a contar al verla.
+- **Precarga mientras se graba**: `claqueta-montar-listos --repartido`, si un vídeo tiene tomas buenas de hace menos
+  de 30 min y le faltan otras, lanza `claqueta-colab-calientes encender --precargar` (cada 5 min como mucho): VM
+  encendidas y con los proxies y la voz ya subidos. Cuando llega el último trozo, el render no espera subidas.
+- A mano: `node bin/claqueta-colab-calientes.mjs estado | encender [--precargar <clips del vídeo>] | apagar [--todas]`.
+- Coste: 3 VM high-mem calientes ≈ **0,78 CU/h** (medido). La cuenta admite **3 sesiones a la vez**: si la T4 de
+  transcribir está encendida, una VM de render no arranca (el render sigue con las demás).
+
+### Borrador de muestras (`--muestras <s>`)
+
+Para revisar un montaje no hace falta el vídeo entero: hojas de contacto (una imagen cada 2 s), transcripción y
+silencios. `--muestras 2` reparte entre todos los trabajadores **una foto cada 2 s** (`renderFrames` con
+`everyNthFrame`) y **el audio entero** en tramos largos (códec WAV: recorre los fotogramas sin capturarlos), y sale
+un MP4 con una imagen cada 2 s y el audio final (−16 LUFS). Medido con 1.1.50 (12:29): ver abajo. A 540p
+(`--escala 0.5`) no se gana nada: lo que cuesta es leer los clips, no el tamaño de salida.
+
+`claqueta-montar-listos` hace siempre **borrador → revisión → final**: el borrador en `salida/borradores/`, su
+revisión con `claqueta-revisar.sh` (hojas, silencios y transcripción; la transcripción en la GPU de pc2) y el final
+a 1080p cuando el borrador está bien: con `salida/<vídeo>.revisando`, al aparecer `salida/<vídeo>.aprobado`; sin
+él, si la revisión automática sale limpia (sin avisos de verificación ni silencios de más de 1 s). Los tiempos
+(último trozo bueno → borrador → revisión → final) quedan en `salida/<vídeo>.tiempos.json`.
 
 ## Costes (medidos el 6-12-2026)
 
@@ -167,10 +204,11 @@ de casa acaban antes, la VM no sube nada y se suelta.
   autorizado. Van por el túnel cifrado de `colab ssh` a `/content/claqueta` de la VM.
 - Todo va a **la cuenta de Colab de Andrés** (la de `~/claqueta/.colab/credenciales.json`); nada a Drive ni
   a otros servicios. Los modelos los baja la VM de Hugging Face.
-- **Al soltar la VM (`colab stop`) Google la destruye con su disco**: no queda nada. Por si acaso, una VM que
+- **Al soltar la VM (`colab stop`) Google la destruye con su disco**: no queda nada. Con las VM calientes, los medios
+  se quedan en su caché hasta que se apaga (45 min sin trabajo como mucho). Por si acaso, una VM que
   quedase viva por un corte se suelta al volver a arrancar el procesador, con `./claqueta colab parar` o sola
   por inactividad de Colab.
-- Los otros PC de casa reciben lo mismo por SSH; el render borra su carpeta al acabar. El procesador remoto
+- Los otros PC de casa reciben lo mismo por SSH; la carpeta de cada vídeo se queda 3 días (para el siguiente render). El procesador remoto
   no guarda nada (el audio va a un temporal que se borra).
 - Credenciales: el token OAuth de la cuenta está en el PC de la cola en `~/claqueta/.colab/credenciales.json`
   (modo 600). Para revocarlo: borrar ese fichero y quitar el acceso en <https://myaccount.google.com/permissions>.

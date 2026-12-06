@@ -1,9 +1,9 @@
 [Unit]
-Description=Claqueta · mira cada 10 minutos si hay vídeos listos para montar
+Description=Claqueta · mira cada minuto si hay vídeos listos para montar (y precalienta Colab mientras se graba)
 
 [Timer]
 OnBootSec=5min
-OnUnitInactiveSec=10min
+OnUnitInactiveSec=1min
 Persistent=true
 
 [Install]

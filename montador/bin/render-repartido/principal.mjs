@@ -5,6 +5,7 @@ import {homedir} from 'node:os';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Colab, Local, Ssh, VmColab, anotar as log, ejecutar} from './trabajadores.mjs';
+import {manifiesto} from './cache.mjs';
 
 const BIN = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RAIZ = resolve(BIN, '..');
@@ -21,8 +22,13 @@ Reparto:
   --usar <lista>           qué trabajadores: local, ssh, colab o nombres (por defecto: todos)
   --colab <n>              cuántas VM de Colab a la vez (por defecto el tope del fichero, o 3: lo que admite la cuenta)
   --sin-colab              = --colab 0
+  --vm-fria                VM de Colab nuevas y soltadas al acabar (por defecto se reutilizan las calientes y se quedan
+                           encendidas; claqueta-colab-calientes las apaga tras 45 min sin trabajo)
   --tramo <fotogramas>     tamaño de cada tramo de la cola (por defecto, según la duración y los trabajadores)
   --frames <a-b>           solo esos fotogramas (para medir); la salida es solo ese trozo
+  --muestras <s>           borrador rápido para revisar: un fotograma cada <s> segundos (JPEG, repartido igual) y el
+                           audio entero (aquí, sin fotogramas); sale un MP4 de 1 imagen cada <s> s con el audio final.
+                           Vale para hojas de contacto, transcripción y silencios; no para ver movimientos
   --salida <f.mp4>         por defecto out/<vídeo>.mp4
   --sin-normalizar         no pasa el audio a −16 LUFS
 `;
@@ -32,8 +38,10 @@ const MIAS = {
   usar: 'v',
   colab: 'v',
   'sin-colab': 'b',
+  'vm-fria': 'b',
   tramo: 'v',
   frames: 'v',
+  muestras: 'v',
   ayuda: 'b',
   help: 'b',
 };
@@ -220,20 +228,43 @@ export const main = async (argv) => {
   }
   for (const m of conf.maquinas ?? []) {
     if (!m.render || !quiere('ssh', m.nombre)) continue;
-    trabajadores.push(new Ssh(m, {envio, runner: RUNNER, trabajo: id, opciones: {...base, concurrencia: Number(m.render.concurrencia ?? 4)}}));
+    trabajadores.push(new Ssh(m, {envio, runner: RUNNER, trabajo: id, video, opciones: {...base, concurrencia: Number(m.render.concurrencia ?? 4)}}));
   }
   if (quiere('colab') && nColab > 0) {
     if (!colab.disponible) log(`Colab: no está el CLI (${colab.cli}); sin Colab`);
-    else
+    else {
+      const t1 = Date.now();
+      const man = manifiesto(envio);
+      log(`Manifiesto del envío: ${man.size} ficheros en ${((Date.now() - t1) / 1000).toFixed(1)} s`);
+      const caliente = !mias['vm-fria'] && conf.colab?.caliente !== false;
       for (let i = 1; i <= nColab; i++)
-        trabajadores.push(new VmColab(`claqueta-render-${i}`, colab, {envio, runner: RUNNER, haceFalta, highMem: conf.colab?.render_high_mem ?? true, gpu: conf.colab?.render_gpu, opciones: {...base, concurrencia: Number(conf.colab?.render_concurrencia ?? 8)}}));
+        trabajadores.push(new VmColab(`claqueta-render-${i}`, colab, {envio, manifiesto: man, caliente, para: `render ${video} (pid ${process.pid})`, runner: RUNNER, haceFalta, highMem: conf.colab?.render_high_mem ?? true, gpu: conf.colab?.render_gpu, opciones: {...base, concurrencia: Number(conf.colab?.render_concurrencia ?? 8)}}));
+    }
   }
   if (!trabajadores.length) throw new Error('No hay ningún trabajador (mira --usar).');
 
   // Tamaño del tramo: unos 4 tramos por trabajador, entre 3 y 30 s de vídeo.
-  const tramo = Number(mias.tramo ?? Math.max(composition.fps * 3, Math.min(composition.fps * 30, Math.ceil(total / (trabajadores.length * 4)))));
+  const muestras = mias.muestras ? Number(mias.muestras) : 0;
   const tramos = [];
-  for (let a = desde, n = 0; a <= hasta; a += tramo, n++) tramos.push({id: n, desde: a, hasta: Math.min(hasta, a + tramo - 1), hecho: false, en: new Map()});
+  let tramo;
+  if (muestras) {
+    const paso = Math.max(1, Math.round(composition.fps * muestras));
+    const fotos = [];
+    for (let f = desde; f <= hasta; f += paso) fotos.push(f);
+    tramo = Number(mias.tramo ?? Math.max(8, Math.ceil(fotos.length / (trabajadores.length * 4))));
+    for (let i = 0, n = 0; i < fotos.length; i += tramo, n++) {
+      const fs = fotos.slice(i, i + tramo);
+      tramos.push({id: n, desde: fs[0], hasta: fs.at(-1), fotogramas: fs, hecho: false, en: new Map()});
+    }
+    // El audio entero, también repartido: en tramos largos (cada uno recorre sus fotogramas sin hacer capturas).
+    const largo = Math.ceil(total / Math.max(2, trabajadores.length));
+    for (let a = desde, n = tramos.length; a <= hasta; a += largo, n++) tramos.push({id: n, desde: a, hasta: Math.min(hasta, a + largo - 1), audio: true, hecho: false, en: new Map()});
+    // Primero el audio (lo más largo), luego las fotos.
+    tramos.sort((x, y) => Number(!!y.audio) - Number(!!x.audio));
+  } else {
+    tramo = Number(mias.tramo ?? Math.max(composition.fps * 3, Math.min(composition.fps * 30, Math.ceil(total / (trabajadores.length * 4)))));
+    for (let a = desde, n = 0; a <= hasta; a += tramo, n++) tramos.push({id: n, desde: a, hasta: Math.min(hasta, a + tramo - 1), hecho: false, en: new Map()});
+  }
   log(`${total} fotogramas en ${tramos.length} tramos de ${tramo} · trabajadores: ${trabajadores.map((w) => w.nombre).join(', ')}`);
 
   // Velocidades medidas en renders anteriores (fps por trabajador): para decidir cuándo repetir un tramo atrasado.
@@ -259,7 +290,8 @@ export const main = async (argv) => {
   let hechos = 0;
   let avisarFin;
   const fin = new Promise((ok) => (avisarFin = ok));
-  const fpsDe = (w) => w.fps ?? velAnterior[w.nombre]?.fps ?? velAnterior[w.tipo]?.fps ?? null;
+  // (con muestras, la velocidad es de fotos sueltas: solo vale la medida en este render)
+  const fpsDe = (w) => w.fps ?? (muestras ? null : velAnterior[w.nombre]?.fps ?? velAnterior[w.tipo]?.fps ?? null);
   const robar = (w) => {
     // Cola vacía: repetir el tramo que más tarde en acabar, si este trabajador lo haría antes.
     const ahora = Date.now();
@@ -267,6 +299,7 @@ export const main = async (argv) => {
     for (const t of tramos) {
       if (t.hecho || t.en.has(w) || t.en.size !== 1) continue;
       const [[otro, inicio]] = [...t.en.entries()];
+      if (t.audio || muestras) continue; // (con muestras no se repite nada: son tramos cortos o de otra velocidad)
       const n = t.hasta - t.desde + 1;
       const fOtro = fpsDe(otro);
       const fYo = fpsDe(w);
@@ -288,7 +321,7 @@ export const main = async (argv) => {
         continue;
       }
       t.en.set(w, Date.now());
-      const destino = join(trabajo, 'tramos', `${String(t.id).padStart(4, '0')}.mkv`);
+      const destino = join(trabajo, 'tramos', `${String(t.id).padStart(4, '0')}.${t.audio ? 'wav' : muestras ? 'tar' : 'mkv'}`);
       try {
         const {tmp, s} = await w.tramo(t, destino);
         if (!t.hecho) {
@@ -296,7 +329,8 @@ export const main = async (argv) => {
           t.hecho = true;
           t.por = w.nombre;
           hechos++;
-          process.stdout.write(`  ${hechos}/${tramos.length} tramos · ${w.nombre} hizo ${t.desde}-${t.hasta} en ${s.toFixed(1)} s (${((t.hasta - t.desde + 1) / s).toFixed(1)} fps)          \n`);
+          const nf = t.fotogramas?.length ?? t.hasta - t.desde + 1;
+          process.stdout.write(`  ${hechos}/${tramos.length} tramos · ${w.nombre} hizo ${t.desde}-${t.hasta}${muestras ? ` (${nf} fotos)` : ''} en ${s.toFixed(1)} s (${(nf / s).toFixed(1)} ${muestras ? 'fotos/s' : 'fps'})          \n`);
           if (hechos === tramos.length) avisarFin();
         } else rmSync(tmp, {force: true});
       } catch (e) {
@@ -304,6 +338,18 @@ export const main = async (argv) => {
         if (!t.hecho && t.en.size === 0) pendientes.unshift(t);
         if (cerrando) return;
         if (w.tipo === 'local') throw e;
+        // Colab ha reciclado la VM a mitad de render: si queda trabajo para que merezca la pena, otra VM (una vez).
+        if (w.revivir && !w.revivida && pendientes.length >= 2) {
+          w.revivida = true;
+          log(`${w.nombre}: falló (${e.message.slice(0, 200)}); monto otra VM y sigue`);
+          try {
+            await w.revivir();
+            log(`${w.nombre}: de vuelta (subida ${w.subida_s?.toFixed(0)} s)`);
+            continue;
+          } catch (e2) {
+            e = e2;
+          }
+        }
         w.retirado = e.message;
         log(`${w.nombre}: se retira (${e.message.slice(0, 300)})`);
         w.cerrar().catch(() => undefined);
@@ -321,7 +367,8 @@ export const main = async (argv) => {
     const vidas = trabajadores.map(async (w) => {
       try {
         await w.preparar();
-        log(`${w.nombre}: listo en ${w.listo_s.toFixed(0)} s${w.subida_s ? ` (subida ${w.subida_s.toFixed(0)} s)` : ''}`);
+        const sub = w.subida ? `, ${w.reusada ? 'caliente' : 'nueva'}: subidos ${w.subida.ficheros} ficheros, ${(w.subida.bytes / 1e6).toFixed(0)} MB en ${w.subida_s.toFixed(0)} s` : '';
+        log(`${w.nombre}: listo en ${w.listo_s.toFixed(0)} s${sub}`);
       } catch (e) {
         if (w.tipo === 'local') throw e;
         w.retirado = e.message;
@@ -341,6 +388,42 @@ export const main = async (argv) => {
 
   // 7. Unir sin recodificar y poner el audio.
   const {bin, previos} = buscarFfmpeg();
+  if (muestras) {
+    // Borrador: las fotos, en orden, a 1 cada <muestras> s, con el audio entero (-s/-r y no -vf: el ffmpeg de
+    // Remotion, el que hay si no hay otro, no trae los filtros fps ni scale con -2).
+    const fotos = join(trabajo, 'fotos');
+    mkdirSync(fotos, {recursive: true});
+    const wavs = tramos.filter((x) => x.audio).sort((a, b) => a.desde - b.desde);
+    writeFileSync(join(trabajo, 'audio.txt'), wavs.map((x) => `file '${join(trabajo, 'tramos', `${String(x.id).padStart(4, '0')}.wav`)}'`).join('\n') + '\n');
+    const ua = await ejecutar(bin, [...previos, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(trabajo, 'audio.txt'), '-c', 'copy', join(trabajo, 'audio.wav')]);
+    if (ua.codigo !== 0) throw new Error(`ffmpeg del audio: ${ua.salida.slice(-800)}`);
+    for (const x of tramos.filter((y) => !y.audio)) {
+      const r2 = spawnSync('tar', ['-C', fotos, '-xf', join(trabajo, 'tramos', `${String(x.id).padStart(4, '0')}.tar`)]);
+      if (r2.status !== 0) throw new Error(`tar de las muestras: ${r2.stderr}`);
+    }
+    const nombres = readdirSync(fotos).filter((f) => f.endsWith('.jpg')).sort();
+    if (nombres.length !== tramos.reduce((n, x) => n + (x.fotogramas?.length ?? 0), 0)) throw new Error(`Faltan muestras: ${nombres.length}`);
+    const listaFotos = join(trabajo, 'fotos.txt');
+    writeFileSync(listaFotos, nombres.map((f) => `file '${join(fotos, f)}'\nduration ${muestras}`).join('\n') + `\nfile '${join(fotos, nombres.at(-1))}'\n`);
+    const tmpSalida = `${salida}.tmp.mp4`;
+    const u = await ejecutar(bin, [...previos, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listaFotos, '-i', join(trabajo, 'audio.wav'), '-map', '0:v:0', '-map', '1:a:0', '-s', '960x540', '-r', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmpSalida]);
+    if (u.codigo !== 0) throw new Error(`ffmpeg de las muestras: ${u.salida.slice(-1500)}`);
+    renameSync(tmpSalida, salida);
+    if (!comp['sin-normalizar'] && plan.segmentos.some((s) => s.clips?.voz)) {
+      const n = await normalizar(salida);
+      log(n.hecho ? `Normalizado (estaba a ${n.medido_lufs} LUFS)` : `Sin normalizar: ${n.motivo}`);
+    }
+    const total_s = (Date.now() - t0) / 1000;
+    console.log(`\n✓ ${salida}  (borrador de muestras: ${nombres.length} fotos, 1 cada ${muestras} s, y el audio entero) · fotos en ${resultado.video_s.toFixed(0)} s · total ${total_s.toFixed(0)} s`);
+    for (const w of trabajadores)
+      console.log(`  ${w.nombre.padEnd(18)} ${String(w.tramos).padStart(3)} tramos ${String(w.fotogramas).padStart(6)} fotos ${w.fps ? `${w.fps.toFixed(1).padStart(6)} fotos/s` : '     —    '}  listo en ${w.listo_s ? `${w.listo_s.toFixed(0)} s` : '—'}${w.subida ? ` (${w.reusada ? 'caliente' : 'nueva'}, subidos ${(w.subida.bytes / 1e6).toFixed(0)} MB)` : ''}${w.retirado ? `  (retirado: ${w.retirado.slice(0, 120)})` : ''}`);
+    writeFileSync(join(trabajo, 'render.json'), JSON.stringify({video, salida, muestras, fotos: nombres.length, video_s: resultado.video_s, total_s}, null, 2));
+    rmSync(serveUrl, {recursive: true, force: true});
+    rmSync(join(trabajo, 'tramos'), {recursive: true, force: true});
+    rmSync(fotos, {recursive: true, force: true});
+    rmSync(envio, {recursive: true, force: true});
+    process.exit(0);
+  }
   const lista = join(trabajo, 'tramos.txt');
   writeFileSync(lista, tramos.map((x) => `file '${join(trabajo, 'tramos', `${String(x.id).padStart(4, '0')}.mkv`)}'`).join('\n') + '\n');
   const tmpSalida = `${salida}.tmp.mp4`;
@@ -361,6 +444,8 @@ export const main = async (argv) => {
     tipo: w.tipo,
     listo_s: w.listo_s,
     subida_s: w.subida_s,
+    subida_mb: w.subida ? Number((w.subida.bytes / 1e6).toFixed(1)) : undefined,
+    reusada: w.reusada,
     tramos: w.tramos,
     fotogramas: w.fotogramas,
     fps: w.fps ? Number(w.fps.toFixed(2)) : null,
@@ -371,7 +456,7 @@ export const main = async (argv) => {
   for (const p of porTrabajador)
     console.log(`  ${p.nombre.padEnd(18)} ${String(p.tramos).padStart(3)} tramos ${String(p.fotogramas).padStart(6)} fot. ${p.fps ? `${p.fps.toFixed(1).padStart(6)} fps` : '     —    '}  listo en ${p.listo_s ? `${p.listo_s.toFixed(0)} s` : '—'}${p.retirado ? `  (retirado: ${p.retirado.slice(0, 120)})` : ''}`);
   const minutosVm = porTrabajador.reduce((n, p) => n + (p.minutos_vm ?? 0), 0);
-  if (minutosVm) console.log(`  Colab: ${minutosVm.toFixed(1)} min de VM en total · la cuenta iba a ${resultado.cu_h ?? '?'} CU/h con todas encendidas`);
+  if (minutosVm) console.log(`  Colab: ${minutosVm.toFixed(1)} min de VM en este render · la cuenta iba a ${resultado.cu_h ?? '?'} CU/h con todas encendidas${trabajadores.some((w) => w.tipo === 'colab' && w.o.caliente !== false) ? ' · las VM se quedan calientes (se apagan tras 45 min sin trabajo)' : ''}`);
   for (const p of porTrabajador) if (p.fps) velAnterior[p.nombre] = {fps: p.fps, cuando: new Date().toISOString()};
   writeFileSync(rutaVel, JSON.stringify(velAnterior, null, 2));
   writeFileSync(join(trabajo, 'render.json'), JSON.stringify({video, salida, fotogramas: total, tramo, video_s: resultado.video_s, total_s, envio: envioInfo, cu_h: resultado.cu_h, trabajadores: porTrabajador}, null, 2));

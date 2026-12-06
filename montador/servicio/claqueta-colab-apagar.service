@@ -1,0 +1,13 @@
+# Apaga las VM de Colab del render que llevan más de 45 min sin trabajo (las calientes; ver claqueta-colab-calientes).
+# Instalar:  systemctl --user link ~/claqueta/montador/servicio/claqueta-colab-apagar.service
+#            systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-colab-apagar.timer
+[Unit]
+Description=Claqueta · apaga las VM de Colab calientes sin trabajo desde hace 45 min
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/claqueta/montador
+Environment=PATH=%h/.local/bin:%h/claqueta/herramientas/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node %h/claqueta/montador/bin/claqueta-colab-calientes.mjs apagar --inactivas 45
+StandardOutput=append:%h/claqueta/montaje.log
+StandardError=append:%h/claqueta/montaje.log

@@ -1,0 +1,10 @@
+[Unit]
+Description=Claqueta · cada 5 minutos, apaga las VM de Colab que llevan 45 min sin trabajo
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

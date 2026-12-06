@@ -8,11 +8,24 @@
 // (--hoja). No toca la hoja del proyecto; lo que el ajuste no resuelve solo (piezas que ya no tienen sentido, textos)
 // queda en el informe para la pasada editorial a mano.
 //
+//
+// Borrador antes del final: primero un borrador de muestras (<salida>/borradores/<vídeo>.mp4: una imagen cada 2 s y el
+// audio final entero; con --repartido, unas 10 veces más rápido que el vídeo entero: a 540p no se ganaba nada, lo
+// que cuesta es leer los clips, no el tamaño de salida) y su revisión entera (claqueta-revisar.sh: hojas de contacto, silencios y transcripción, en borradores/revision-<vídeo>).
+// El final a 1080p se renderiza solo cuando el borrador está bien:
+//   · si alguien lo está revisando a mano (existe <salida>/<vídeo>.revisando), cuando aparece <salida>/<vídeo>.aprobado
+//     (más nuevo que el borrador);
+//   · si no, en cuanto la revisión automática sale limpia (plan verificado sin avisos y ningún silencio > 1 s).
+// Si se corrige algo (hoja, regiones, tema, tomas), se vuelve a hacer el borrador. Los tiempos (último trozo marcado
+// como bueno → borrador → revisión → final) quedan en <salida>/<vídeo>.tiempos.json.
+// Mientras se graba un vídeo (hay tomas buenas recientes, faltan otras) enciende las VM de Colab y les precarga lo
+// que ya hay (claqueta-colab-calientes encender --precargar), cada 5 min como mucho.
+//
 //   node bin/claqueta-montar-listos.mjs --proyecto ~/claqueta/proyectos/mi-proyecto --cola ~/claqueta/cola --salida ~/claqueta/salida
-//        [--video 01-1.1.20] [--escala 1] [--simular] [--repartido]
+//        [--video 01-1.1.20] [--escala 1] [--muestras-borrador 2] [--sin-borrador] [--simular] [--repartido]
 // Con --repartido monta con claqueta-render-repartido.mjs (este PC + los de ~/claqueta/trabajadores.json + VM de Colab).
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, renameSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, renameSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -25,6 +38,8 @@ const {values: o} = parseArgs({
     salida: {type: 'string'},
     video: {type: 'string'},
     escala: {type: 'string'},
+    'muestras-borrador': {type: 'string', default: '2'},
+    'sin-borrador': {type: 'boolean', default: false},
     simular: {type: 'boolean', default: false},
     repartido: {type: 'boolean', default: false},
   },
@@ -108,6 +123,48 @@ const esperanProxy = (dirs) =>
     return existsSync(mov) && !existsSync(join(d, 'camara.proxy.mp4')) && Date.now() - mtime(mov) < ESPERA_PROXY_MS;
   });
 
+const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+
+/** claqueta-ajustar-montaje: deja <vídeo>.ajuste.md y <vídeo>.ajustado.json; devuelve la hoja ajustada (o null). */
+const ajustar = (video) => {
+  const aj = spawnSync(process.execPath, [join(AQUI, 'claqueta-ajustar-montaje.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', SALIDA], {encoding: 'utf8'});
+  log(`${video}: ajuste según lo dicho: ${aj.status === 0 ? (aj.stdout ?? '').split('\n')[0] : `falló (${(aj.stderr ?? '').trim().split('\n').at(-1)}); se monta igual`}`);
+  const ajustada = join(SALIDA, `${video}.ajustado.json`);
+  return aj.status === 0 && existsSync(ajustada) ? ajustada : null;
+};
+
+/** Renderiza (repartido o no) con la hoja dada; deja el informe en `informe`. */
+const renderizar = (video, mp4, {hoja, escala, muestras, informe}) => {
+  const args = [join(AQUI, o.repartido ? 'claqueta-render-repartido.mjs' : 'claqueta-montar.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', mp4];
+  // Se monta la hoja «según lo dicho» (anclas donde lo dijo, repeticiones quitadas); la del proyecto no se toca.
+  if (hoja) args.push('--hoja', hoja);
+  if (escala) args.push('--escala', escala);
+  // Sin el render repartido, el borrador sale a 540p (claqueta-montar no hace muestras).
+  if (muestras) args.push(...(o.repartido ? ['--muestras', muestras] : ['--escala', '0.5']));
+  const r = spawnSync(process.execPath, args, {stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+  const salida = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.replace(/\r/g, '\n');
+  writeFileSync(`${informe}.tmp`, salida);
+  renameSync(`${informe}.tmp`, informe);
+  if (r.status === 0) log(`${video}: ✓ ${mp4}`);
+  else log(`${video}: ✗ el montaje falló (mira ${informe})`);
+  return r.status === 0;
+};
+
+/** Mientras se graba: VM de Colab encendidas y con lo ya grabado subido (como mucho cada 5 min). */
+const PRECARGA_CADA_MS = 5 * 60_000;
+const GRABANDO_MS = 30 * 60_000;
+const precargar = (video, dirsBuenos) => {
+  if (!o.repartido || o.simular) return;
+  const reciente = Math.max(...dirsBuenos.map((d) => mtime(join(d, 'toma.json'))));
+  if (Date.now() - reciente > GRABANDO_MS) return; // no se está grabando: nada que calentar
+  const marca = join(SALIDA, '.precarga.json');
+  const m = leer(marca) ?? {};
+  if (m.video === video && Date.now() - Date.parse(m.cuando ?? 0) < PRECARGA_CADA_MS) return;
+  writeFileSync(marca, JSON.stringify({video, cuando: new Date().toISOString()}));
+  const r = spawnSync(process.execPath, [join(AQUI, 'claqueta-colab-calientes.mjs'), 'encender', '--precargar', join(COLA, 'clips', video), '--proyecto', P, '--video', video], {encoding: 'utf8', timeout: 30 * 60_000});
+  log(`${video}: grabando; Colab: ${((r.stdout ?? '') + (r.stderr ?? '')).trim().split('\n').join(' · ').slice(0, 600)}`);
+};
+
 const videos = o.video ? [o.video] : readdirSync(join(P, 'montaje')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
 let fallos = 0;
 for (const video of videos) {
@@ -122,7 +179,14 @@ for (const video of videos) {
   const faltan = buenos.filter(([, b]) => !b).map(([n]) => n);
   if (faltan.length === hoja.tomas.length) continue; // ni empezado
   if (faltan.length) {
-    log(`${video}: faltan las tomas ${faltan.join(', ')} (con clips y tiempos); no se monta todavía`);
+    // (solo cuando cambia: el temporizador pasa cada minuto)
+    const memo = join(SALIDA, '.faltan.json');
+    const m = leer(memo) ?? {};
+    if (m[video] !== faltan.join(',')) {
+      log(`${video}: faltan las tomas ${faltan.join(', ')} (con clips y tiempos); no se monta todavía`);
+      writeFileSync(memo, JSON.stringify({...m, [video]: faltan.join(',')}));
+    }
+    precargar(video, buenos.filter(([, b]) => b).flatMap(([, b]) => b.ficheros.filter((f) => f.endsWith('toma.json')).map((f) => dirname(f))));
     continue;
   }
   const dirsBuenos = buenos.flatMap(([, b]) => b.ficheros.filter((f) => f.endsWith('toma.json')).map((f) => dirname(f)));
@@ -141,24 +205,77 @@ for (const video of videos) {
   // Los proxies no cuentan como cambio: un proxy nuevo de un vídeo ya montado no pide volver a montarlo (sale igual).
   const ultima = Math.max(...entradas.map(mtime));
   if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado
-  log(`${video}: todas las tomas listas; montando…`);
-  if (o.simular) continue;
-  const aj = spawnSync(process.execPath, [join(AQUI, 'claqueta-ajustar-montaje.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', SALIDA], {encoding: 'utf8'});
-  log(`${video}: ajuste según lo dicho: ${aj.status === 0 ? (aj.stdout ?? '').split('\n')[0] : `falló (${(aj.stderr ?? '').trim().split('\n').at(-1)}); se monta igual`}`);
-  const args = [join(AQUI, o.repartido ? 'claqueta-render-repartido.mjs' : 'claqueta-montar.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', mp4];
-  // Se monta la hoja «según lo dicho» (anclas donde lo dijo, repeticiones quitadas); la del proyecto no se toca.
-  const ajustada = join(SALIDA, `${video}.ajustado.json`);
-  if (aj.status === 0 && existsSync(ajustada)) args.push('--hoja', ajustada);
-  if (o.escala) args.push('--escala', o.escala);
-  const r = spawnSync(process.execPath, args, {stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
-  const salida = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.replace(/\r/g, '\n');
-  const informe = join(SALIDA, `${video}.log`);
-  writeFileSync(`${informe}.tmp`, salida);
-  renameSync(`${informe}.tmp`, informe);
-  if (r.status === 0) log(`${video}: ✓ ${mp4}`);
-  else {
-    fallos++;
-    log(`${video}: ✗ el montaje falló (mira ${informe})`);
+  if (o['sin-borrador']) {
+    log(`${video}: todas las tomas listas; montando…`);
+    if (o.simular) continue;
+    const hoja = ajustar(video);
+    if (!renderizar(video, mp4, {hoja, escala: o.escala, informe: join(SALIDA, `${video}.log`)})) fallos++;
+    continue;
   }
+  const BOR = join(SALIDA, 'borradores');
+  mkdirSync(BOR, {recursive: true});
+  const borrador = join(BOR, `${video}.mp4`);
+  const rutaEstado = join(SALIDA, `${video}.tiempos.json`);
+  let est = leer(rutaEstado) ?? {};
+  const guardar = (x) => {
+    est = {...est, ...x};
+    writeFileSync(`${rutaEstado}.tmp`, JSON.stringify(est, null, 2));
+    renameSync(`${rutaEstado}.tmp`, rutaEstado);
+  };
+  const ahora = () => new Date().toISOString();
+  if (mtime(borrador) <= ultima) {
+    // 1. Borrador a 540p y su revisión.
+    log(`${video}: todas las tomas listas; borrador (una imagen cada ${o['muestras-borrador']} s y el audio)…`);
+    if (o.simular) continue;
+    const tomasJson = buenos.flatMap(([, b]) => b.ficheros.filter((f) => f.endsWith('toma.json')));
+    // Cuándo se marcó como bueno el último trozo (la ficha se escribe al marcarlo) y cuándo llegó aquí.
+    const marcado = Math.max(...tomasJson.map(mtime));
+    const llegada = Math.max(...tomasJson.map((f) => statSync(f).ctimeMs));
+    est = {};
+    guardar({video, ultimo_bueno_marcado: new Date(marcado).toISOString(), ultimo_bueno_llegado: new Date(llegada).toISOString(), borrador_inicio: ahora()});
+    const hoja = ajustar(video);
+    const hojaBorrador = join(BOR, `${video}.hoja.json`);
+    if (hoja) copyFileSync(hoja, hojaBorrador);
+    const informe = join(BOR, `${video}.log`);
+    if (!renderizar(video, borrador, {hoja: hoja ? hojaBorrador : null, muestras: o['muestras-borrador'], informe})) {
+      fallos++;
+      continue;
+    }
+    guardar({borrador_fin: ahora(), borrador_hoja: hoja ? hojaBorrador : null});
+    const rev = join(BOR, `revision-${video}`);
+    const rr = spawnSync('bash', [join(AQUI, 'claqueta-revisar.sh'), borrador, rev], {encoding: 'utf8'});
+    const silencios = existsSync(join(rev, 'silencios.txt'))
+      ? readFileSync(join(rev, 'silencios.txt'), 'utf8').split('\n').map((l) => /silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/.exec(l)).filter(Boolean).map((m) => ({fin_s: Number(m[1]), dura_s: Number(m[2])}))
+      : [];
+    const ver = /Verificación del plan: (\d+) error\(es\), (\d+) aviso/.exec(readFileSync(informe, 'utf8'));
+    const problemas = [
+      ...(rr.status === 0 ? [] : [`la revisión falló (${(rr.stderr ?? '').trim().split('\n').at(-1)})`]),
+      ...(ver && Number(ver[2]) ? [`${ver[2]} aviso(s) en la verificación del plan`] : []),
+      ...silencios.filter((x) => x.dura_s > 1).map((x) => `silencio de ${x.dura_s.toFixed(1)} s hacia ${fmt(x.fin_s - x.dura_s)}`),
+    ];
+    guardar({revision_fin: ahora(), revision: rev, revision_problemas: problemas});
+    log(`${video}: borrador ✓ ${borrador} · revisión en ${rev}${problemas.length ? ` · ${problemas.length} problema(s): ${problemas.join('; ')}` : ' · limpia'}`);
+  }
+  // 2. ¿Está bien el borrador? Entonces, el final.
+  if (o.simular) continue;
+  const revisando = existsSync(join(SALIDA, `${video}.revisando`));
+  const aprobado = mtime(join(SALIDA, `${video}.aprobado`)) > mtime(borrador);
+  const limpio = est.revision_fin && !(est.revision_problemas ?? []).length;
+  if (!(revisando ? aprobado : limpio || aprobado)) {
+    const motivo = revisando ? 'en revisión a mano' : 'la revisión automática encontró problemas';
+    if (est.esperando !== motivo) {
+      log(`${video}: el final espera (${motivo}); se lanza al aparecer ${join(SALIDA, `${video}.aprobado`)}`);
+      guardar({esperando: motivo});
+    }
+    continue;
+  }
+  guardar({aprobado: aprobado ? new Date(mtime(join(SALIDA, `${video}.aprobado`))).toISOString() : est.revision_fin, aprobado_por: aprobado ? 'a mano' : 'revisión automática', esperando: null, final_inicio: ahora()});
+  log(`${video}: borrador bueno (${est.aprobado_por}); final…`);
+  const hojaFinal = est.borrador_hoja && existsSync(est.borrador_hoja) ? est.borrador_hoja : null;
+  if (renderizar(video, mp4, {hoja: hojaFinal, escala: o.escala, informe: join(SALIDA, `${video}.log`)})) {
+    guardar({final_fin: ahora()});
+    const min = (Date.parse(est.final_fin) - Date.parse(est.ultimo_bueno_marcado)) / 60000;
+    log(`${video}: del último trozo bueno al final: ${min.toFixed(0)} min`);
+  } else fallos++;
 }
 process.exit(fallos ? 1 : 0);

@@ -2,8 +2,9 @@
 // Todos lanzan el mismo programa (claqueta-render-trabajador.mjs) y hablan con él igual: una línea JSON por tramo
 // hacia allí; cabecera + bytes del MP4 de vuelta (ver ese fichero).
 import {spawn, spawnSync} from 'node:child_process';
-import {createWriteStream, existsSync, renameSync, rmSync} from 'node:fs';
-import {homedir} from 'node:os';
+import {createWriteStream, existsSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {homedir, tmpdir} from 'node:os';
+import {CACHE_VM, anotarUso, faltan, indiceNuevo, ocupadaPor, ocupar, sobran, soltar} from './cache.mjs';
 import {join} from 'node:path';
 
 export const MARCA = '@@CLAQUETA@@';
@@ -47,7 +48,7 @@ export class Conexion {
     return new Promise((ok, mal) => {
       if (this.cerrada) return mal(new Error(`${this.nombre}: cerrado`));
       this.esperando = {ok, mal, destino, bytes: -1, escritos: 0, flujo: null};
-      this.hijo.stdin.write(`${JSON.stringify({id: t.id, desde: t.desde, hasta: t.hasta})}\n`);
+      this.hijo.stdin.write(`${JSON.stringify({id: t.id, desde: t.desde, hasta: t.hasta, ...(t.fotogramas ? {fotogramas: t.fotogramas} : {}), ...(t.audio ? {audio: true} : {})})}\n`);
     });
   }
 
@@ -147,7 +148,7 @@ class Trabajador {
     await this.con.tramo(t, tmp);
     const s = (Date.now() - t1) / 1000;
     this.tramos++;
-    this.fotogramas += t.hasta - t.desde + 1;
+    this.fotogramas += t.audio ? 0 : t.fotogramas?.length ?? t.hasta - t.desde + 1;
     this.segundos += s;
     return {tmp, s};
   }
@@ -210,7 +211,8 @@ export class Ssh extends Trabajador {
     this.o = o; // {envio, runner, trabajo, opciones (objeto)}
     this.dir = m.dir ?? '~/claqueta';
     this.rt = `${this.dir}/render-trabajador`;
-    this.job = `${this.dir}/render/${o.trabajo}`;
+    // Carpeta por vídeo que se queda entre renders: rsync solo manda lo que ha cambiado (las de más de 3 días se borran).
+    this.job = `${this.dir}/render/${o.video ?? o.trabajo}`;
   }
   ssh(...args) {
     return ['-T', '-o', 'BatchMode=yes', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', ...this.m.ssh.map(casa), ...(this.m.prefijo ?? []), ...args];
@@ -235,7 +237,7 @@ export class Ssh extends Trabajador {
   }
   async preparar() {
     await Promise.all([
-      this.bash(guionInstalar(this.rt, false)),
+      this.bash(`${guionInstalar(this.rt, false)}\nfind ${this.dir}/render -mindepth 1 -maxdepth 1 -type d -mtime +3 -exec rm -rf {} + 2>/dev/null || true\n`),
       this.rsync(`${this.o.envio}/`, `${this.job}/`, ['--delete']),
     ]);
     await this.rsync(this.o.runner, `${this.rt}/claqueta-render-trabajador.mjs`);
@@ -246,9 +248,11 @@ export class Ssh extends Trabajador {
   }
   async cerrar() {
     await super.cerrar();
-    // El disco de los trabajadores no se llena: lo de este render se borra al acabar.
-    await new Promise((ok) => setTimeout(ok, 1500));
-    await this.bash(`rm -rf ${this.job}`, 60).catch(() => undefined);
+    // La carpeta se queda para el próximo render de este vídeo (se borra a los 3 días sin uso).
+    if (!this.o.video) {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      await this.bash(`rm -rf ${this.job}`, 60).catch(() => undefined);
+    }
   }
 }
 
@@ -281,6 +285,23 @@ export class Colab {
   async parar(nombre) {
     return this.run(['stop', '-s', nombre], {tiempo: 90});
   }
+  /** Las sesiones que este PC tiene anotadas (sesiones.json del CLI). */
+  sesionesAnotadas() {
+    try {
+      return JSON.parse(readFileSync(this.sesiones, 'utf8'));
+    } catch {
+      return {};
+    }
+  }
+  /** ¿Hay una VM con ese nombre, de la forma pedida, que responde? (--force: corta un SSH colgado de un render
+   *  anterior; nadie más la usa, eso lo garantiza el fichero .ocupada). Si Colab la recicló, el CLI la olvida y da no. */
+  async viva(nombre, highMem) {
+    const s = this.sesionesAnotadas()[nombre];
+    if (!s) return false;
+    if (highMem !== undefined && (s.machine_shape === 'HIGH_RAM') !== !!highMem) return false;
+    const r = await this.run(['ssh', '-s', nombre, '-i', this.clave, '--force', '--', 'echo vm-viva'], {tiempo: 60});
+    return /vm-viva/.test(r.salida);
+  }
 }
 
 /** Las subidas a Colab comparten la línea de subida de casa: de una en una, la primera VM empieza antes
@@ -292,53 +313,139 @@ const enTurno = (f) => {
   return r;
 };
 
-/** Una VM de Colab (CPU high-mem por defecto). */
+/** Una VM de Colab (CPU high-mem por defecto).
+ *  Caliente (por defecto): si ya hay una VM con ese nombre y responde, se reutiliza (Remotion y Chrome ya instalados,
+ *  y en su caché los medios de renders anteriores: solo se sube lo nuevo); al acabar no se apaga, se anota su último
+ *  uso y claqueta-colab-calientes la apaga tras 45 min sin trabajo. Si Colab la ha reciclado (o no responde), se
+ *  crea otra. Fría (--vm-fria): se crea y se suelta en cada render, como antes. */
 export class VmColab extends Trabajador {
   constructor(nombre, colab, o) {
     super(nombre, 'colab');
     this.colab = colab;
-    this.o = o; // {envio, runner, opciones, highMem, gpu}
+    this.o = o; // {envio, manifiesto, runner, opciones, highMem, gpu, caliente, haceFalta, para}
     this.creada = false;
   }
-  async preparar() {
-    const a = ['new', '-s', this.nombre, ...(this.o.highMem ? ['--high-mem'] : []), ...(this.o.gpu ? ['--gpu', this.o.gpu] : [])];
-    const r = await this.colab.run(a, {tiempo: 300});
-    if (!/READY/.test(r.salida)) throw new Error(`${this.nombre}: colab new: ${r.salida.trim().split('\n').slice(-2).join(' | ')}`);
+  sshArgs(cmd) {
+    return ['ssh', '-s', this.nombre, '-i', this.colab.clave, '--', cmd];
+  }
+  run(cmd, o) {
+    return this.colab.run(this.sshArgs(cmd), o);
+  }
+  /** Crea la VM (o reutiliza la caliente) e instala Remotion + Chrome. Devuelve si se reutilizó. */
+  async encender() {
+    if (!ocupar(this.nombre, this.o.para ?? 'render')) throw new Error(`${this.nombre}: la está usando otro render (${ocupadaPor(this.nombre)?.para ?? '?'})`);
+    this.ocupada = true;
+    this.reusada = false;
+    if (this.o.caliente !== false && (await this.colab.viva(this.nombre, this.o.highMem))) this.reusada = true;
+    else {
+      await this.colab.parar(this.nombre).catch(() => undefined); // la que hubiera (reciclada o rota) se suelta
+      const a = ['new', '-s', this.nombre, ...(this.o.highMem ? ['--high-mem'] : []), ...(this.o.gpu ? ['--gpu', this.o.gpu] : [])];
+      const r = await this.colab.run(a, {tiempo: 300});
+      if (!/READY/.test(r.salida)) throw new Error(`${this.nombre}: colab new: ${r.salida.trim().split('\n').slice(-2).join(' | ')}`);
+    }
     this.creada = true;
-    this.creada_en = Date.now();
-    const ssh = (cmd) => ['ssh', '-s', this.nombre, '-i', this.colab.clave, '--', cmd];
-    // Instalar (Remotion + Chrome, ~20 s) y luego subir el envío, en su turno. Por SSH: `colab exec` pierde la conexión
-    // en esperas largas. Un reintento si la instalación falla (npm o apt a veces fallan a la primera).
+    this.creada_en ??= Date.now();
+    if (this.o.caliente !== false) anotarUso(this.nombre, {high_mem: !!this.o.highMem});
+    // Instalar (Remotion + Chrome, ~20 s; en una VM caliente solo comprueba). Por SSH: `colab exec` pierde la
+    // conexión en esperas largas. Un reintento si la instalación falla (npm o apt a veces fallan a la primera).
     let ri = {salida: ''};
     for (let intento = 1; intento <= 2 && !/instalado/.test(ri.salida); intento++)
-      ri = await this.colab.run(ssh('bash -s'), {entrada: guionInstalar('/content/claqueta/rt', true), tiempo: 900});
+      ri = await this.run('bash -s', {entrada: guionInstalar('/content/claqueta/rt', true), tiempo: 900});
     if (!/instalado/.test(ri.salida)) throw new Error(`${this.nombre}: instalación: ${ri.salida.trim().split('\n').slice(-4).join(' | ')}`);
+    return this.reusada;
+  }
+  /** Sube a la caché de la VM lo que le falta de `base` (manifiesto: Map ruta → {c, b}). Devuelve {ficheros, bytes}. */
+  async subirCache(base, man, {limite = 40e9} = {}) {
+    const ri = await this.run(`mkdir -p ${CACHE_VM} && cat ${CACHE_VM}/indice.json 2>/dev/null; echo; echo fin-indice`, {tiempo: 120});
+    if (!/fin-indice/.test(ri.salida)) throw new Error(`${this.nombre}: no se pudo leer la caché: ${ri.salida.slice(-300)}`);
+    let remoto = {};
+    for (const l of ri.salida.split('\n'))
+      if (l.startsWith('{'))
+        try {
+          remoto = JSON.parse(l);
+        } catch {
+          /* índice roto: se sube todo */
+        }
+    const subir = faltan(man, remoto);
+    const bytes = subir.reduce((n, r) => n + man.get(r).b, 0);
+    const borrar = sobran(man, remoto, limite);
+    if (borrar.length) await this.run(`cd ${CACHE_VM} && xargs -d '\\n' rm -f`, {entrada: borrar.join('\n') + '\n', tiempo: 300});
+    if (subir.length) {
+      const lista = join(tmpdir(), `claqueta-subir-${this.nombre}-${process.pid}.txt`);
+      writeFileSync(lista, subir.join('\n') + '\n');
+      // Sin comprimir: casi todo es vídeo y audio ya comprimidos (gzip solo gastaría CPU).
+      const tar = spawn('tar', ['-C', base, '-chf', '-', '-T', lista], {stdio: ['ignore', 'pipe', 'inherit']});
+      const rs = await this.run(`tar -xf - -C ${CACHE_VM} && echo subido`, {entrada: tar.stdout, tiempo: 7200});
+      rmSync(lista, {force: true});
+      if (!/subido/.test(rs.salida)) throw new Error(`${this.nombre}: subida: ${rs.salida.trim().split('\n').slice(-3).join(' | ')}`);
+    }
+    const ix = await this.run(`cat > ${CACHE_VM}/indice.json`, {entrada: JSON.stringify(indiceNuevo(man, remoto, subir, borrar)), tiempo: 120});
+    if (ix.codigo !== 0) throw new Error(`${this.nombre}: índice de la caché: ${ix.salida.slice(-300)}`);
+    return {ficheros: subir.length, bytes};
+  }
+  async preparar() {
+    try {
+      await this._preparar();
+    } catch (e) {
+      if (!this.reusada || this.con?.cerrada === false || /ya no hace falta/.test(e.message)) throw e;
+      // La VM caliente respondía pero algo falló después (reciclada a medias, disco lleno…): otra nueva, una vez.
+      log(`${this.nombre}: la VM caliente falló (${e.message.slice(0, 160)}); creo otra`);
+      await this.colab.parar(this.nombre).catch(() => undefined);
+      this.o = {...this.o, caliente: false};
+      try {
+        await this._preparar();
+      } finally {
+        this.o = {...this.o, caliente: true};
+      }
+    }
+    return this.listo;
+  }
+  async _preparar() {
+    await this.encender();
     let t = Date.now();
-    const subir = enTurno(() => {
+    // La subida, en su turno (comparten la línea de casa). Con la caché casi siempre es poco o nada.
+    const subir = enTurno(async () => {
       // Si mientras esperaba turno los demás ya se han repartido todo, no merece la pena subir.
-      if (this.o.haceFalta && !this.o.haceFalta()) return {codigo: 1, salida: 'ya no hace falta (los demás tienen todos los tramos)'};
+      if (this.o.haceFalta && !this.o.haceFalta()) throw new Error('ya no hace falta (los demás tienen todos los tramos)');
       t = Date.now();
-      const tar = spawn('tar', ['-C', this.o.envio, '-chzf', '-', '.'], {stdio: ['ignore', 'pipe', 'inherit']});
-      return this.colab.run(ssh('mkdir -p /content/claqueta/trabajo && tar -xzf - -C /content/claqueta/trabajo && echo subido'), {entrada: tar.stdout, tiempo: 7200});
+      return this.subirCache(this.o.envio, this.o.manifiesto);
     });
-    const rs = await subir;
+    const sub = await subir;
     this.subida_s = (Date.now() - t) / 1000;
-    if (!/subido/.test(rs.salida)) throw new Error(`${this.nombre}: subida: ${rs.salida.trim().split('\n').slice(-3).join(' | ')}`);
-    const runner = (await import('node:fs')).readFileSync(this.o.runner, 'utf8');
-    const ro = await this.colab.run(ssh('cat > /content/claqueta/rt/claqueta-render-trabajador.mjs'), {entrada: runner, tiempo: 120});
+    this.subida = sub;
+    const runner = readFileSync(this.o.runner, 'utf8');
+    const ro = await this.run('cat > /content/claqueta/rt/claqueta-render-trabajador.mjs', {entrada: runner, tiempo: 120});
     if (ro.codigo !== 0) throw new Error(`${this.nombre}: no se pudo copiar el programa: ${ro.salida.slice(-300)}`);
-    const op = await this.colab.run(ssh(`cat > /content/claqueta/trabajo/opciones.json`), {entrada: JSON.stringify(this.o.opciones), tiempo: 120});
+    const op = await this.run(`cat > ${CACHE_VM}/opciones.json`, {entrada: JSON.stringify(this.o.opciones), tiempo: 120});
     if (op.codigo !== 0) throw new Error(`${this.nombre}: opciones: ${op.salida.slice(-300)}`);
-    const hijo = this.colab.spawn(ssh('node /content/claqueta/rt/claqueta-render-trabajador.mjs --dir /content/claqueta/trabajo'));
-    return this.arrancarRunner(hijo);
+    const hijo = this.colab.spawn(this.sshArgs(`node /content/claqueta/rt/claqueta-render-trabajador.mjs --dir ${CACHE_VM}`));
+    this.listo = await this.arrancarRunner(hijo);
+  }
+  /** Colab ha reciclado la VM a mitad de render: se suelta y se monta otra (con la caché vacía). */
+  async revivir() {
+    this.con?.cerrar();
+    await this.colab.parar(this.nombre).catch(() => undefined);
+    this.reusada = false;
+    this.o = {...this.o, caliente: false};
+    try {
+      await this._preparar();
+    } finally {
+      this.o = {...this.o, caliente: true};
+    }
   }
   async cerrar() {
     await super.cerrar();
     if (this.creada) {
-      await this.colab.parar(this.nombre);
+      this.minutos = (Date.now() - (this.creada_en ?? this.t0)) / 60000;
+      if (this.o.caliente !== false && !(this.retirado && !/ya no hace falta/.test(this.retirado))) anotarUso(this.nombre, {});
+      else {
+        await this.colab.parar(this.nombre);
+        anotarUso(this.nombre, null);
+      }
       this.creada = false;
-      this.minutos = (Date.now() - this.creada_en) / 60000;
     }
+    if (this.ocupada) soltar(this.nombre);
+    this.ocupada = false;
   }
 }
 
