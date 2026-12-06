@@ -231,9 +231,16 @@ td.diff { color: var(--tenue); font-size: .85em; max-width: 26em; overflow: hidd
 #vista-prompter .barra > #p-estado, #vista-prompter .barra > #p-plano, #vista-prompter .barra > .js-sincro,
 #vista-prompter .barra > #p-pagina { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 #vista-prompter .barra > :empty:not(#rec):not(.hueco) { display: none; }
-body.modo #vista-prompter .barra { gap: .6em; }
+body.modo #vista-prompter .barra { gap: .45em; }
 body.modo #micro-aviso { font-size: .75em; }
 body.modo #vista-prompter .barra > #p-plano, body.modo #vista-prompter .barra > #p-estado { font-size: .65em; }
-body.modo #vumetro { width: 128px; }
+body.modo #vumetro { width: 100px; }
 body.modo.grabando #vista-prompter .barra > #p-estado { display: none; }
 body.aviso-micro #vumetro-db { display: none; }
+/* Modo prompter: la página (↓) no se recorta; el número de dB y el «al día» del PC se quitan para hacer sitio. */
+#vista-prompter .barra > #p-pagina { flex-shrink: 0; }
+body.modo #vumetro-db { display: none; }
+body.modo #vista-prompter .barra > .js-sincro:not(.sin-conexion) { display: none; }
+body.modo #vista-prompter .barra { padding-left: .5em; padding-right: .5em; }
+body.modo #p-tiempo { min-width: 2.6em; }
+body.modo #vista-prompter .barra > .chapa { letter-spacing: 0; padding: 0 .3em; }

@@ -67,7 +67,7 @@ La toma se ve siempre entera: si no cabe, la letra baja sola hasta un mínimo y,
 
 En la franja de arriba, siempre (también entre tomas y desde que arranca el grabador, para probar la voz antes de grabar), un medidor del micrófono:
 
-- **Barra**: nivel medio (RMS). **Raya**: el pico, que se queda marcado un segundo. Escala de −60 a 0 dBFS; el número es el RMS.
+- **Barra**: nivel medio (RMS). **Raya**: el pico, que se queda marcado un segundo. Escala de −60 a 0 dBFS; fuera del modo F, al lado sale el RMS en número.
 - **Colores** (de la barra y de la raya; el fondo marca las tres zonas):
   - **verde**, hasta −18 dBFS: bien. La voz normal debería moverse aquí arriba, entre −30 y −18 de RMS.
   - **ámbar**, de −18 a −6 dBFS: fuerte, aún sin problema.
