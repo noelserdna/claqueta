@@ -38,6 +38,7 @@ const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
   --marcadores / --sin-marcadores   fuerza o quita los marcadores de «falta recurso»
   --variante <id>         monta las piezas marcadas con solo_variante = <id>
   --margen <s>            aire antes y después de la voz de cada toma (0.25)
+  --sin-proxy             monta con los clips de cámara originales aunque haya camara.proxy.mp4
   --pausa-max <s|no>      pausa más larga dentro de una toma; lo que pase se corta, disimulado (0.4; la hoja: pausa_max_s)
   --fps <n>               30
   --concurrencia <n>      pestañas de render a la vez (máximo y valor por defecto: ${CONCURRENCIA_MAXIMA})
@@ -100,6 +101,7 @@ const main = async () => {
       tema: {type: 'string'},
       margen: {type: 'string'},
       'pausa-max': {type: 'string'},
+      'sin-proxy': {type: 'boolean', default: false},
       fps: {type: 'string'},
       concurrencia: {type: 'string'},
       escala: {type: 'string'},
@@ -160,7 +162,7 @@ const main = async () => {
   const tiemposVideo = carpetaDelVideo(o.tiempos, video);
   if (o.tomas && !tomasVideo) console.warn(`  · no existe la carpeta de tomas ${o.tomas}`);
   if (o.tiempos && !tiemposVideo) console.warn(`  · no existe la carpeta de tiempos ${o.tiempos}`);
-  const {entradas, avisos: avisosDisco, enDisco} = descubrir(montaje, video, tomasVideo, tiemposVideo, proyecto, 'tomas', o.repos ? resolve(o.repos) : null);
+  const {entradas, avisos: avisosDisco, enDisco} = descubrir(montaje, video, tomasVideo, tiemposVideo, proyecto, 'tomas', o.repos ? resolve(o.repos) : null, !o['sin-proxy']);
   const medios = await medirMedios(enDisco);
   for (const e of entradas) e.medios = medios;
 

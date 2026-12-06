@@ -1,7 +1,7 @@
 // Busca en disco lo que hay de cada toma: intento bueno, clips, ficha y tiempos.
 import {spawnSync} from 'node:child_process';
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
-import {basename, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {citaDeCodigo, componerTrozos, esImagen, esVideo, lenguajeDe} from '../plan';
 import type {CodigoLeido, EntradaToma, FichaToma, Montaje, PiezaMontaje, Tiempos, TrozoFicha} from '../plan';
 
@@ -170,6 +170,7 @@ export const descubrir = (
   proyecto: string,
   prefijo = 'tomas',
   repos: string | null = null,
+  proxies = true,
 ): Hallazgo => {
   const avisos: string[] = [];
   const enDisco: Record<string, string> = {};
@@ -263,5 +264,38 @@ export const descubrir = (
 
     return entrada;
   });
+  // Proxy de cámara (lo hace el procesador al llegar el clip: camara.proxy.mp4, H.264 ligero con los mismos instantes):
+  // si existe y no es más viejo que el original, se monta con él; si no, con el original.
+  if (proxies && tomasVideo) {
+    const conProxy = (src: string | null | undefined): string | null | undefined => {
+      if (!src || !src.startsWith(`${prefijo}/`) || !/\.mov$/i.test(src)) return src;
+      const disco = join(tomasVideo, src.slice(prefijo.length + 1));
+      const proxy = join(dirname(disco), PROXY);
+      try {
+        if (existsSync(proxy) && (!existsSync(disco) || statSync(proxy).mtimeMs >= statSync(disco).mtimeMs)) return src.replace(/[^/]+$/, PROXY);
+      } catch {
+        /* sin proxy */
+      }
+      return src;
+    };
+    let con = 0;
+    let total = 0;
+    for (const e of entradas) {
+      if (e.clips?.camara) {
+        total++;
+        const n = conProxy(e.clips.camara);
+        if (n !== e.clips.camara) con++;
+        e.clips.camara = n ?? null;
+      }
+      for (const parte of e.partes?.camara ?? []) {
+        const n = conProxy(parte.src);
+        if (n && n !== parte.src) parte.src = n;
+      }
+    }
+    if (total && con < total) avisos.push(`cámara: ${total - con} de ${total} tomas sin proxy (se monta con el original, más lento)`);
+  }
   return {entradas, avisos, enDisco};
 };
+
+/** Nombre del proxy de cámara que deja el procesador al lado del clip. */
+export const PROXY = 'camara.proxy.mp4';

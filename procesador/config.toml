@@ -60,3 +60,13 @@ sesion = "claqueta-asr"
 cli = "~/claqueta/herramientas/bin/colab"
 credenciales = "~/claqueta/.colab/credenciales.json"   # OAuth del usuario (authorized_user); vacío = la sesión propia del CLI
 sesiones = "~/claqueta/.colab/sesiones.json"
+
+[proxy]
+# Proxy de cada clip de cámara que llega a clips/ (camara.proxy.mp4, al lado): H.264 a `alto` px, GOP corto, mismos
+# instantes. El montador lo usa si existe (decodifica y sube mucho menos que el 4K HEVC). Se hace en el PC de
+# trabajadores.json que tenga "proxy" (GPU con NVENC) o, si no, aquí con libx264.
+activo = true
+alto = 1440
+gop = 15
+hilos = 3          # hilos de libx264 cuando se hace en este PC
+ffmpeg = ""        # vacío: el del sistema o el de Remotion del montador

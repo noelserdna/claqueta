@@ -177,6 +177,10 @@ def main(argv: list[str] | None = None) -> int:
         log.info("Modelos cargados en %.1f s · vocabulario: %d términos", time.perf_counter() - t0, len(motores.voc.terminos))
         reparto = Reparto(cfg)
         log.info("Trabajadores remotos posibles: %s", reparto.describir())
+        if cfg.get("proxy", {}).get("activo", True) and not args.una_pasada:
+            from .proxies import Proxies
+
+            Proxies(cola.dir("clips"), cfg).start()
         cola.vigilar(motores, una_pasada=args.una_pasada, remoto=reparto)
         return 0
 

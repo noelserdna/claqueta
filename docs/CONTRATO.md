@@ -174,6 +174,8 @@ La «carpeta compartida» es una carpeta local del Mac (`--compartida`) que el p
 - en segundo plano, en cuanto una toma o un trozo es «buena» y no se está grabando: sube sus clips a `clips/` (con límite de ancho de banda `bwlimit_kbps`, reanudable; si empieza una grabación se corta y sigue al parar). `clips_auto: false` en la configuración del prompter lo deja como antes: solo al cerrar sesión o con «enviar clips» (S);
 Sin `--pc`, la carpeta se puede compartir con cualquier otro sistema (Syncthing, disco de red).
 
+**Proxy de cámara.** Al llegar cada `camara.mov` a `clips/` (y llevar 20 s quieto), el procesador deja al lado `camara.proxy.mp4`: la misma imagen a 1440 px de alto (margen para el zoom ×1,12 de los cortes y los recortes con salida 1080p), H.264 con GOP de 15 sin fotogramas B, BT.709, sin audio y con los mismos instantes de cada fotograma (`-fps_mode passthrough`), así que la sincronía con la voz no cambia. Se hace en el PC de `trabajadores.json` que tenga `"proxy"` (NVENC/NVDEC) o, si no, en el PC de la cola con libx264 (`[proxy]` de `config.toml`). El montador lo usa si existe y no es más viejo que el clip (si no, el original, con aviso; `--sin-proxy` fuerza los originales); el render repartido solo envía lo que cita el plan, así que a Colab solo suben proxies. El montaje automático espera a los proxies (como mucho 30 min). Ningún original se toca.
+
 ## 8. Proyecto de montaje (entrada del montador)
 
 El montador recibe por vídeo: `montaje/NN-código.json` (del proyecto), los `tiempos.json` de las tomas buenas y los clips. Formato de `montaje/*.json`: ver `docs/MONTAJE.md`.

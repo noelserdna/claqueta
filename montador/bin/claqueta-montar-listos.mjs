@@ -95,6 +95,18 @@ const trozosBuenos = (video, n) => {
   return {ficheros};
 };
 
+/**
+ * El procesador hace un proxy ligero de cada clip de cámara (camara.proxy.mp4) al llegar; con él el render va mucho
+ * más rápido. Se espera a que estén todos, salvo que un clip lleve más de ESPERA_PROXY sin el suyo (entonces se monta
+ * con el original). Devuelve los clips que aún esperan.
+ */
+const ESPERA_PROXY_MS = 30 * 60_000;
+const esperanProxy = (dirs) =>
+  dirs.filter((d) => {
+    const mov = join(d, 'camara.mov');
+    return existsSync(mov) && !existsSync(join(d, 'camara.proxy.mp4')) && Date.now() - mtime(mov) < ESPERA_PROXY_MS;
+  });
+
 const videos = o.video ? [o.video] : readdirSync(join(P, 'montaje')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
 let fallos = 0;
 for (const video of videos) {
@@ -112,12 +124,19 @@ for (const video of videos) {
     log(`${video}: faltan las tomas ${faltan.join(', ')} (con clips y tiempos); no se monta todavía`);
     continue;
   }
+  const dirsBuenos = buenos.flatMap(([, b]) => b.ficheros.filter((f) => f.endsWith('toma.json')).map((f) => dirname(f)));
+  const sinProxy = esperanProxy(dirsBuenos);
+  if (sinProxy.length) {
+    log(`${video}: esperando ${sinProxy.length} proxy(s) de cámara; se monta en cuanto estén (o en 30 min con los originales)`);
+    continue;
+  }
   const mp4 = join(SALIDA, `${video}.mp4`);
   const entradas = [
     join(P, 'montaje', `${video}.json`),
     join(P, 'regiones', `${video}.json`),
     join(P, 'tema.json'),
     ...buenos.flatMap(([, b]) => b.ficheros),
+    ...dirsBuenos.map((d) => join(d, 'camara.proxy.mp4')),
   ];
   const ultima = Math.max(...entradas.map(mtime));
   if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado

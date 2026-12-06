@@ -40,6 +40,7 @@ POR_DEFECTO: dict = {
         "aviso_desfase_s": 1.0,
     },
     "cola": {"sondeo_s": 1.0, "estabilidad_s": 2.0, "conservar_entrada": True},
+    "proxy": {"activo": True, "alto": 1440, "gop": 15, "hilos": 3, "sondeo_s": 15, "ffmpeg": ""},
     "colab": {
         "transcribir": "local",
         "maquinas": 1,

@@ -1,5 +1,5 @@
 {
-  "_comentario": "Copia en ~/claqueta/trabajadores.json del PC que orquesta (el de la cola y el render) y ajústalo. Lo leen el procesador (máquinas con «asr») y el render repartido (máquinas con «render» y el bloque «colab»). Ver docs/COLAB.md.",
+  "_comentario": "Copia en ~/claqueta/trabajadores.json del PC que orquesta (el de la cola y el render) y ajústalo. Lo leen el procesador (máquinas con «asr») y el render repartido (máquinas con «render» y el bloque «colab») y los proxies de cámara (máquinas con «proxy»). Ver docs/COLAB.md.",
   "maquinas": [
     {
       "nombre": "pc2",
@@ -7,7 +7,8 @@
       "prefijo": ["wsl", "-d", "Ubuntu-24.04", "--"],
       "dir": "/home/usuario/claqueta",
       "asr": {"dispositivo": "cuda", "compute_type": "int8", "alineador": "cpu", "hilos": 4},
-      "render": {"concurrencia": 6}
+      "render": {"concurrencia": 6},
+      "proxy": {"gpu": "NVENC: aquí se hacen los proxies de cámara (camara.proxy.mp4)"}
     }
   ],
   "colab": {
