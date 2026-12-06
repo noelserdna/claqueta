@@ -26,6 +26,7 @@ const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
   --tema <fichero.json>   usa este tema en vez de <proyecto>/tema.json («no» = tema por defecto)
   --tomas <carpeta>       carpeta de tomas del grabador (dentro: <vídeo>/toma-NN/intento-K/)
   --tiempos <carpeta>     carpeta hecho/ del procesador (dentro: <vídeo>/toma-NN-intento-K/tiempos.json)
+  --hoja <fichero.json>   monta esta hoja en vez de <proyecto>/montaje/<vídeo>.json (p. ej. la de claqueta-ajustar-montaje)
   --regiones <fichero>    regiones fijadas tras grabar (por defecto <proyecto>/regiones/<vídeo>.json; «no» = sin)
   --repos <carpeta>       carpeta con los clones de los repos citados como repo@ref:ruta (código con git show)
   --maqueta               lo que falte (tiempos, clips, voz) se pinta como animática en vez de dar error
@@ -86,6 +87,7 @@ const main = async () => {
       proyecto: {type: 'string'},
       tomas: {type: 'string'},
       tiempos: {type: 'string'},
+      hoja: {type: 'string'},
       regiones: {type: 'string'},
       repos: {type: 'string'},
       maqueta: {type: 'boolean', default: false},
@@ -123,7 +125,7 @@ const main = async () => {
 
   // 1. Leer la hoja y lo que haya grabado.
   const proyecto = resolve(o.proyecto);
-  const rutaHoja = join(proyecto, 'montaje', `${video}.json`);
+  const rutaHoja = o.hoja ? resolve(o.hoja) : join(proyecto, 'montaje', `${video}.json`);
   if (!existsSync(rutaHoja)) return fallo(`No existe la hoja de montaje ${rutaHoja}`);
   let montaje: Montaje;
 

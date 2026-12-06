@@ -51,3 +51,17 @@ describe('claqueta-ajustar-montaje', () => {
     expect(informe('01-1.1.20', hallazgos)).toMatch(/Posibles tropiezos/);
   });
 });
+
+describe('repeticiones inmediatas', async () => {
+  const {repeticionInmediata} = await import('./ajustar');
+  it('lo mismo dos veces seguidas: la primera mitad', () => {
+    expect(repeticionInmediata('el gesto, el gesto')).toBe('el gesto,');
+    expect(repeticionInmediata('todo el módulo, todo el módulo')).toBe('todo el módulo,');
+  });
+  it('no es repetición inmediata: nada', () => {
+    expect(repeticionInmediata('la máquina y la máquina')).toBeNull();
+    expect(repeticionInmediata('empieza por PS, si empieza por PS')).toBeNull();
+    expect(repeticionInmediata('Node .js, id a Node .js')).toBeNull();
+    expect(repeticionInmediata('sí, sí')).toBeNull();
+  });
+});

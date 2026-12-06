@@ -55,6 +55,15 @@ const buscarPieza = (p: PiezaMontaje, frase: string | null, dichas: PalabraTiemp
   return null;
 };
 
+/** «el gesto, el gesto» → «el gesto,»: la primera mitad, si el trozo es lo mismo dos veces seguidas (2 palabras o más). */
+export const repeticionInmediata = (texto: string): string | null => {
+  const ws = texto.trim().split(/\s+/);
+  if (ws.length < 4 || ws.length % 2) return null;
+  const a = ws.slice(0, ws.length / 2);
+  const b = ws.slice(ws.length / 2);
+  return clavesDe(a.join(' ')).join(' ') === clavesDe(b.join(' ')).join(' ') && clavesDe(a.join(' ')).length >= 2 ? a.join(' ') : null;
+};
+
 export const ajustar = (montaje: Montaje, entradas: EntradaToma[], pausaMax = 0.4): {hoja: Montaje; hallazgos: Hallazgo[]} => {
   const hoja: Montaje = JSON.parse(JSON.stringify(montaje));
   const hallazgos: Hallazgo[] = [];
@@ -112,7 +121,16 @@ export const ajustar = (montaje: Montaje, entradas: EntradaToma[], pausaMax = 0.
     for (const n of t.notas ?? []) {
       const m = /posible tropiezo en ([\d:.]+): «(.+)»/.exec(n);
       const yaQuitado = m && (toma.quitar ?? []).some((q) => clavesDe(m[2]).join(' ').includes(clavesDe(q.dicho).join(' ')));
-      if (m && !yaQuitado) hallazgos.push({toma: toma.n, t: null, tipo: 'tropiezo', que: `${n.split(':')[0]} (${m[1]})`, dijo: m[2], propuesta: 'si lo repite justo después, quitar la primera vez (`quitar: [{dicho}]`); si no, se deja'});
+      if (!m || yaQuitado) continue;
+      const que = `${n.split(':')[0]} (${m[1]})`;
+      const primera = repeticionInmediata(m[2]);
+      // «el gesto, el gesto»: lo mismo dos veces seguidas y el guion no lo repite → se quita la primera vez.
+      if (primera && !clavesDe((toma.texto ?? []).join(' ')).join(' ').includes(clavesDe(m[2]).join(' '))) {
+        toma.quitar = [...(toma.quitar ?? []), {dicho: primera, motivo: `repetición: «${m[2]}»`}];
+        hallazgos.push({toma: toma.n, t: null, tipo: 'tropiezo', que, dijo: m[2], propuesta: `quitar la primera vez: «${primera}» (quitar)`, aplicado: true});
+      } else {
+        hallazgos.push({toma: toma.n, t: null, tipo: 'tropiezo', que, dijo: m[2], propuesta: 'si lo repite justo después, quitar la primera vez (`quitar: [{dicho}]`); si no, se deja'});
+      }
     }
     const largas = (t.silencios ?? []).filter((s) => s.fin - s.inicio > pausaMax + 0.1);
     if (largas.length) {
