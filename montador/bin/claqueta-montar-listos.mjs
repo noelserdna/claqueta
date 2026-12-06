@@ -3,7 +3,8 @@
 // en hecho/. Si el MP4 ya existe y nada ha cambiado desde entonces, no hace nada. Pensado para un temporizador (systemd).
 //
 //   node bin/claqueta-montar-listos.mjs --proyecto ~/claqueta/proyectos/mi-proyecto --cola ~/claqueta/cola --salida ~/claqueta/salida
-//        [--video 01-1.1.20] [--escala 1] [--simular]
+//        [--video 01-1.1.20] [--escala 1] [--simular] [--repartido]
+// Con --repartido monta con claqueta-render-repartido.mjs (este PC + los de ~/claqueta/trabajadores.json + VM de Colab).
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, renameSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
@@ -19,6 +20,7 @@ const {values: o} = parseArgs({
     video: {type: 'string'},
     escala: {type: 'string'},
     simular: {type: 'boolean', default: false},
+    repartido: {type: 'boolean', default: false},
   },
 });
 if (!o.proyecto || !o.cola || !o.salida) {
@@ -80,7 +82,7 @@ for (const video of videos) {
   if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado
   log(`${video}: todas las tomas listas; montando…`);
   if (o.simular) continue;
-  const args = [join(AQUI, 'claqueta-montar.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', mp4];
+  const args = [join(AQUI, o.repartido ? 'claqueta-render-repartido.mjs' : 'claqueta-montar.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', mp4];
   if (o.escala) args.push('--escala', o.escala);
   const r = spawnSync(process.execPath, args, {stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
   const salida = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.replace(/\r/g, '\n');
