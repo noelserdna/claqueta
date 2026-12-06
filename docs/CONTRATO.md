@@ -77,6 +77,7 @@ El prompter (Node) arranca el grabador como proceso hijo y habla con él por **l
 {"cmd":"preparar","camara":"<id o null>","micro":"<id o null>","ventana":<id numérico o null>,"fps":30}
 {"cmd":"grabar","dir":"/ruta/absoluta/intento-2","pistas":["camara","pantalla","voz"]}
 {"cmd":"parar"}
+{"cmd":"miniatura","fps":8}
 {"cmd":"salir"}
 ```
 Sucesos:
@@ -86,12 +87,15 @@ Sucesos:
 {"ev":"ventanas","ventanas":[{"id":1234,"app":"Code","titulo":"…","ancho":1920,"alto":1080}]}
 {"ev":"preparado","camara":{…},"micro":{…},"ventana":{…}}
 {"ev":"grabando","inicio_reloj":"…"}
-{"ev":"nivel","db":-18.2}
+{"ev":"nivel","db":-18.2,"pico":-9.4}
+{"ev":"miniatura","jpeg":"<JPEG en base64>"}
 {"ev":"parado","duracion_s":41.2,"pistas":{ …como en toma.json… }}
 {"ev":"error","codigo":"permiso_camara|permiso_micro|permiso_pantalla|sin_dispositivo|ventana_cerrada|disco|interno","mensaje":"…"}
 ```
 - `preparar` deja las sesiones de captura abiertas y calientes para que `grabar` arranque en menos de 200 ms.
-- `nivel` se emite unas 10 veces por segundo mientras hay micro preparado (para el vúmetro).
+- `nivel` se emite unas 16 veces por segundo mientras hay micro preparado (para el medidor): `db` es el RMS y `pico` el pico de ese bloque, en dBFS.
+- `miniatura` (desde la versión 0.2.0): con `fps` > 0 (máx. 15) el grabador emite, mientras haya cámara preparada, el fotograma reducido a JPEG de 144 px de alto, sin invertir; con `fps` 0 deja de hacerlo. Se salta un fotograma si el anterior aún no ha terminado, y nunca retrasa la grabación. El prompter la pide solo mientras alguna página mira `/api/camara.mjpg`.
+- El prompter manda `preparar` (sin ventana) en cuanto el grabador está listo, aunque aún no se haya entrado en un vídeo: así el medidor y la miniatura funcionan desde el principio.
 - El grabador escribe los ficheros de pista; `toma.json` lo escribe el prompter con lo que devuelve `parado`.
 - Si el grabador muere, el prompter lo dice en pantalla y lo vuelve a arrancar; lo grabado hasta ahí debe quedar legible (MOV fragmentado).
 
@@ -104,6 +108,8 @@ Sucesos:
 | R o ← | repetir (descarta el intento y prepara el siguiente) |
 | ↑ / ↓ | toma anterior / siguiente sin grabar |
 | E | espejo |
+| M | ocultar / mostrar el medidor del micro |
+| K | ocultar / mostrar la miniatura de la cámara |
 | + / − | tamaño de letra |
 
 Un pedal o mando que envíe teclas se configura para mandar estas.

@@ -288,6 +288,30 @@ function emitir(tipo, datos = {}) {
   const trama = `event: ${tipo}\ndata: ${JSON.stringify(datos)}\n\n`;
   for (const res of clientes) res.write(trama);
 }
+
+// Miniatura de la cámara (MJPEG): el grabador la produce solo mientras hay alguien mirando.
+const MINIATURA_FPS = 8;
+const clientesMjpeg = new Set();
+let ultimaMiniatura = null;   // { jpeg: Buffer, t: ms }
+const LIMITE_MJPEG = 'claqueta-miniatura';
+function enviarMiniatura(res, jpeg) {
+  if (res.writableLength > 256 * 1024) return;   // cliente lento: se salta el fotograma
+  res.write(`--${LIMITE_MJPEG}\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpeg.length}\r\n\r\n`);
+  res.write(jpeg);
+  res.write('\r\n');
+}
+const admiteMiniatura = () => {
+  const [ma, mi] = String(G.version ?? '').split(/[.-]/).map(Number);
+  return ma > 0 || mi >= 2;
+};
+let miniaturaPedida = null;
+/** Enciende o apaga la miniatura en el grabador según haya clientes mirando. */
+function pedirMiniatura(forzar = false) {
+  if (!G.listo || !admiteMiniatura()) return;
+  const fps = clientesMjpeg.size ? MINIATURA_FPS : 0;
+  if (!forzar && fps === miniaturaPedida) return;
+  try { ordenar({ cmd: 'miniatura', fps }); miniaturaPedida = fps; } catch { /* se pedirá al arrancar */ }
+}
 const avisar = (mensaje, nivel = 'aviso') => { log(`[${nivel}] ${mensaje}`); emitir('aviso', { nivel, mensaje }); };
 
 // ───────────────────────── estado de la sesión ─────────────────────────
@@ -306,7 +330,7 @@ function estadoPublico() {
   return {
     proyecto: PROYECTO, tomas: TOMAS, compartida: COMPARTIDA,
     simulado: SIMULADO, motivo_simulado: motivoSimulado, ffmpeg: HAY_FFMPEG,
-    grabador: { vivo: G.vivo, listo: G.listo, version: G.version, preparado: G.preparado },
+    grabador: { vivo: G.vivo, listo: G.listo, version: G.version, preparado: G.preparado, miniatura: G.listo && admiteMiniatura() },
     sesion, error: fallo, config,
     pide_ventana: pideVentana, ventana: ventanaSesion,
     sincro: sincro?.estado ?? null, disco_libre_gb: discoLibreGB,
@@ -459,6 +483,7 @@ function suceso(s) {
     case 'listo':
       G.listo = true; G.version = s.version ?? null;
       log(`grabador: listo (versión ${G.version})`);
+      pedirMiniatura(true);
       if (fallo?.codigo === 'grabador_muerto') {
         avisar(`El grabador se cerró y se ha vuelto a arrancar. ${fallo.mensaje}`);
         fallo = null;
@@ -466,7 +491,9 @@ function suceso(s) {
       pedir({ cmd: 'dispositivos' }, 'dispositivos', 8000)
         .then((d) => { D = { camaras: d?.camaras ?? [], micros: d?.micros ?? [] }; })
         .catch(() => { D ??= { camaras: [], micros: [] }; })
-        .finally(() => { if (sesion) preparar(); emitirEstado(); });
+        // Se prepara ya (sin ventana) aunque no se haya entrado en un vídeo: así el medidor
+        // del micro y la miniatura de la cámara funcionan desde el principio.
+        .finally(() => { preparar(); emitirEstado(); });
       emitirEstado();
       break;
     case 'preparado':
@@ -476,8 +503,15 @@ function suceso(s) {
       emitirEstado();
       break;
     case 'nivel':
-      emitir('nivel', { db: s.db });
+      emitir('nivel', { db: s.db, pico: s.pico ?? s.db });
       break;
+    case 'miniatura': {
+      if (typeof s.jpeg !== 'string') break;
+      const jpeg = Buffer.from(s.jpeg, 'base64');
+      ultimaMiniatura = { jpeg, t: Date.now() };
+      for (const res of clientesMjpeg) enviarMiniatura(res, jpeg);
+      break;
+    }
     case 'parado':
       if (enCurso) finalizar(s);
       break;
@@ -855,6 +889,17 @@ async function atender(req, res) {
       req.on('close', () => clientes.delete(res));
       return;
     }
+    if (ruta === '/api/camara.mjpg') {
+      res.writeHead(200, {
+        'content-type': `multipart/x-mixed-replace; boundary=${LIMITE_MJPEG}`,
+        'cache-control': 'no-store', connection: 'keep-alive',
+      });
+      clientesMjpeg.add(res);
+      if (ultimaMiniatura && Date.now() - ultimaMiniatura.t < 2000) enviarMiniatura(res, ultimaMiniatura.jpeg);
+      pedirMiniatura();
+      req.on('close', () => { clientesMjpeg.delete(res); pedirMiniatura(); });
+      return;
+    }
     let m;
     if ((m = /^\/api\/videos\/([^/]+)$/.exec(ruta))) return json(res, 200, detalleVideo(m[1]));
     if ((m = /^\/api\/videos\/([^/]+)\/hoja$/.exec(ruta))) {
@@ -878,7 +923,7 @@ async function atender(req, res) {
       case '/api/ajustes':
         if (sesion?.grabando) throw new ErrorHTTP(409, 'no se pueden cambiar los ajustes mientras se graba');
         guardarConfig(cuerpo);
-        if (sesion) preparar();
+        preparar();
         emitirEstado();
         return json(res, 200, config);
       case '/api/reintentar': return json(res, 200, reintentar());
@@ -968,7 +1013,7 @@ async function salir() {
     } catch (e) { log(`clips: ${e.message}`); }
     sincro.cerrar();
   }
-  for (const c of clientes) c.end();
+  for (const c of [...clientes, ...clientesMjpeg]) c.end();
   servidor.close();
   setTimeout(() => process.exit(0), 300);
 }

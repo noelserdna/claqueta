@@ -17,6 +17,11 @@ final class CapturaCamara: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private(set) var ancho = 0
     private(set) var alto = 0
     private var descartados = 0
+    private var ultimaMiniatura = 0.0
+
+    /// Miniatura para el prompter (fotogramas por segundo; 0 = apagada). Solo en `cola`.
+    var miniaturaFps = 0.0
+    let miniatura = Miniatura()
 
     init(id: String, fps fpsPedido: Double) throws {
         guard let dispositivo = AVCaptureDevice(uniqueID: id), dispositivo.hasMediaType(.video) else {
@@ -153,6 +158,13 @@ final class CapturaCamara: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if let e = escritor {
             let pts = Reloj.aHost(CMSampleBufferGetPresentationTimeStamp(sb), desde: sesion.synchronizationClock)
             e.anadir(imagen, pts: pts.seconds)
+        }
+        // Después de entregar el fotograma al codificador: la miniatura nunca lo retrasa.
+        if miniaturaFps > 0 {
+            let t = CMSampleBufferGetPresentationTimeStamp(sb).seconds
+            if !(t - ultimaMiniatura < 1 / miniaturaFps - 0.005), miniatura.encargar(imagen) {
+                ultimaMiniatura = t
+            }
         }
     }
 

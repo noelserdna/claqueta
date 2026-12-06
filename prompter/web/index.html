@@ -47,14 +47,21 @@
     <span id="p-pagina" class="tenue"></span>
     <span class="js-disco disco" hidden></span>
     <span class="js-sincro sincro"></span>
-    <span id="vumetro" title="nivel del micro"><i id="vumetro-barra"></i></span>
+    <span id="micro" title="Micro: la barra es el nivel medio (RMS) y la raya el pico, en dBFS de −60 a 0. Verde bien, ámbar fuerte, rojo (por encima de −6) satura. M oculta la barra.">
+      <span id="vumetro"><i id="vumetro-barra"></i><b id="vumetro-pico"></b></span>
+      <span id="vumetro-db"></span>
+    </span>
+    <span id="micro-aviso" class="chapa" hidden></span>
     <span id="p-tiempo">0:00</span>
     <span id="rec"><b></b><span id="rec-texto">LISTO</span></span>
   </header>
-  <section id="texto"><div id="lineas"></div></section>
+  <section id="texto">
+    <div id="miniatura" hidden title="Cámara, como un espejo (la grabación no se invierte). K la oculta."><img alt=""><span>sin cámara</span></div>
+    <div id="lineas"></div>
+  </section>
   <section id="siguiente"></section>
   <div id="revisar" hidden></div>
-  <footer class="leyenda" id="p-leyenda">Espacio grabar/parar · → buena · ← repetir · ↑ ↓ toma · F modo prompter · E espejo · + − letra · C copiar · T tablero · W ventana · A ajustes · Esc lista</footer>
+  <footer class="leyenda" id="p-leyenda">Espacio grabar/parar · → buena · ← repetir · ↑ ↓ toma · F modo prompter · E espejo · M micro · K cámara · + − letra · C copiar · T tablero · W ventana · A ajustes · Esc lista</footer>
   <div id="cuenta" hidden></div>
 </main>
 

@@ -5,12 +5,14 @@ const $ = (id) => document.getElementById(id);
 const TAM_MIN = 26, TAM_MAX = 140, TAM_PASO = 4, TAM_INICIAL = 54;
 
 // ───────── preferencias locales (tamaño de letra y espejo) ─────────
-const prefs = { tam: TAM_INICIAL, espejo: false, modo: false };
+const prefs = { tam: TAM_INICIAL, espejo: false, modo: false, medidor: true, camara: true };
 try {
   const g = JSON.parse(localStorage.getItem('claqueta.prefs') || '{}');
   if (Number.isFinite(g.tam)) prefs.tam = Math.min(TAM_MAX, Math.max(TAM_MIN, g.tam));
   prefs.espejo = g.espejo === true;
   prefs.modo = g.modo === true;
+  prefs.medidor = g.medidor !== false;
+  prefs.camara = g.camara !== false;
 } catch { /* sin almacenamiento: valores por defecto */ }
 function guardarPrefs() {
   try { localStorage.setItem('claqueta.prefs', JSON.stringify(prefs)); } catch { /* da igual */ }
@@ -71,13 +73,13 @@ function conectar() {
   fuente = new EventSource('/api/sucesos');
   const oir = (tipo, f) => fuente.addEventListener(tipo, (e) => { try { f(JSON.parse(e.data)); } catch (err) { console.error(err); } });
   fuente.onopen = () => {
-    if (sinConexion) { sinConexion = false; avisar('Conexión con el servidor recuperada.', 'ok'); refrescar(); }
+    if (sinConexion) { sinConexion = false; avisar('Conexión con el servidor recuperada.', 'ok'); refrescar(); pintarMiniatura(true); }
   };
   fuente.onerror = () => {
     if (!sinConexion) { sinConexion = true; avisar('Sin conexión con el servidor del prompter. Reintentando…', 'error'); }
   };
   oir('estado', alCambiarEstado);
-  oir('nivel', (d) => pintarNivel(d.db));
+  oir('nivel', (d) => pintarNivel(d.db, d.pico));
   oir('video', (d) => { if (video && d.video === video.id) recargarVideo(); if (vista === 'lista') cargarLista(); });
   oir('aviso', (d) => avisar(d.mensaje, d.nivel));
   // Los veredictos no interrumpen: «ok» solo se ve en el tablero; «revisar» y «falsa» salen en la franja de abajo.
@@ -94,6 +96,7 @@ function alCambiarEstado(nuevo) {
   pintarSimulado();
   pintarSincro();
   pintarCabecera();
+  pintarMiniatura();
   if (grabando() !== antes && vista === 'prompter') ajustar(true);
   // Toma de pantalla o demo sin ventana elegida: se pregunta una vez.
   const s = estado.sesion;
@@ -143,11 +146,85 @@ function pintarSimulado() {
   $('lista-proyecto').textContent = estado ? estado.proyecto : '';
 }
 
-function pintarNivel(db) {
+// ───────── medidor del micro ─────────
+// Escala de −60 a 0 dBFS. Verde hasta −18, ámbar hasta −6, rojo por encima (satura).
+const DB_MIN = -60, DB_AMBAR = -18, DB_ROJO = -6, PICO_RETENIDO_MS = 1000;
+const micro = { t: 0, db: -120, pico: { db: -120, t: 0 }, calladoDesde: null, digitalDesde: null };
+const zona = (db) => (db > DB_ROJO ? 'satura' : db > DB_AMBAR ? 'alto' : '');
+const pctDB = (db) => Math.max(0, Math.min(100, ((db - DB_MIN) / -DB_MIN) * 100));
+
+function pintarNivel(db, pico = db) {
+  const ahora = Date.now();
+  micro.t = ahora;
+  micro.db = db;
+  // El pico se queda marcado un segundo; después sigue al pico actual.
+  if (pico >= micro.pico.db || ahora - micro.pico.t > PICO_RETENIDO_MS) micro.pico = { db: pico, t: ahora };
+  if (db > -60) micro.calladoDesde = null;
+  else micro.calladoDesde ??= ahora;
+  if (db > -90) micro.digitalDesde = null;
+  else micro.digitalDesde ??= ahora;
   const b = $('vumetro-barra');
-  const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
-  b.style.width = `${pct}%`;
-  b.className = db > -3 ? 'pico' : db > -12 ? 'alto' : '';
+  b.style.width = `${pctDB(db)}%`;
+  b.className = zona(db);
+  const p = $('vumetro-pico');
+  p.style.left = `${pctDB(micro.pico.db)}%`;
+  p.className = zona(micro.pico.db);
+  $('vumetro-db').textContent = db <= -99 ? '—' : String(Math.round(db)).replace('-', '−');
+  pintarAvisoMicro();
+}
+/** Aviso visible si el micro no da señal: no hay micro, no llegan niveles, o −60 dBFS sostenido al grabar. */
+function pintarAvisoMicro() {
+  const g = estado?.grabador;
+  const ahora = Date.now();
+  let aviso = '';
+  if (g?.listo && g.preparado && !g.preparado.micro) aviso = 'SIN MICRO';
+  else if (g?.listo && g.preparado?.micro && ahora - micro.t > 1500) aviso = 'MICRO SIN SEÑAL';
+  else if (ahora - micro.t < 1500) {
+    // Grabando: por debajo de −60 dBFS durante 3 s. Sin grabar, solo el silencio digital
+    // (por debajo de −90 durante 3 s), que es un transmisor apagado o sin enlace.
+    if ((grabando() && micro.calladoDesde && ahora - micro.calladoDesde > 3000)
+      || (micro.digitalDesde && ahora - micro.digitalDesde > 3000)) aviso = 'MICRO SIN SEÑAL';
+  }
+  const e = $('micro-aviso');
+  e.hidden = !aviso;
+  e.textContent = aviso;
+  document.body.classList.toggle('aviso-micro', Boolean(aviso));
+  if (!micro.t || ahora - micro.t > 1500) {   // sin niveles: barra vacía
+    $('vumetro-barra').style.width = '0';
+    $('vumetro-pico').style.left = '0';
+    $('vumetro-db').textContent = '';
+  }
+}
+setInterval(pintarAvisoMicro, 300);
+
+// ───────── miniatura de la cámara (MJPEG que manda el grabador; sin permisos del navegador) ─────────
+let miniaturaAbierta = false;
+function pintarMiniatura(reabrir = false) {
+  const caja = $('miniatura');
+  const img = caja.querySelector('img');
+  const g = estado?.grabador;
+  const ver = prefs.camara && vista === 'prompter';
+  caja.hidden = !ver;
+  const hayCamara = Boolean(g?.miniatura && g.preparado?.camara);
+  const abrir = ver && Boolean(g?.miniatura);
+  if (abrir && (!miniaturaAbierta || reabrir)) {
+    img.src = `/api/camara.mjpg?t=${Date.now()}`;
+    miniaturaAbierta = true;
+  } else if (!abrir && miniaturaAbierta) {
+    img.removeAttribute('src');   // cierra la conexión: el grabador deja de hacer miniaturas
+    miniaturaAbierta = false;
+  }
+  caja.classList.toggle('con-imagen', hayCamara && miniaturaAbierta);
+  caja.querySelector('span').textContent = g?.listo && !g?.miniatura ? 'grabador antiguo' : 'sin cámara';
+}
+$('miniatura').querySelector('img').addEventListener('error', () => {
+  if (!miniaturaAbierta) return;
+  miniaturaAbierta = false;
+  setTimeout(() => pintarMiniatura(), 2000);
+});
+function aplicarPrefsVista() {
+  document.body.classList.toggle('sin-medidor', !prefs.medidor);
+  pintarMiniatura();
 }
 
 // ───────── lista de vídeos ─────────
@@ -192,6 +269,7 @@ function mostrar(v) {
   vista = v;
   $('vista-lista').hidden = v !== 'lista';
   $('vista-prompter').hidden = v !== 'prompter';
+  pintarMiniatura();
 }
 
 async function abrirVideo(id) {
@@ -712,7 +790,7 @@ document.addEventListener('keydown', (e) => {
   }
 
   // Vista de prompter. Las teclas que se quedan pulsadas no repiten órdenes.
-  const unaVez = [' ', 'b', 'r', 'ArrowRight', 'ArrowLeft', 'e', 't', 'a', 'c', 'f', 'v', 'w', 'Escape'];
+  const unaVez = [' ', 'b', 'r', 'ArrowRight', 'ArrowLeft', 'e', 't', 'a', 'c', 'f', 'v', 'w', 'm', 'k', 'Escape'];
   if (e.repeat && unaVez.includes(k)) return hecho();
   switch (k) {
     case ' ': hecho(); document.activeElement?.blur(); espacio(); break;
@@ -727,6 +805,8 @@ document.addEventListener('keydown', (e) => {
     case 't': hecho(); if (!grabando() && !cuenta) abrirTablero(); break;
     case 'a': hecho(); abrirAjustes(); break;
     case 'f': hecho(); cambiarModo(); break;
+    case 'm': hecho(); prefs.medidor = !prefs.medidor; guardarPrefs(); aplicarPrefsVista(); break;
+    case 'k': hecho(); prefs.camara = !prefs.camara; guardarPrefs(); aplicarPrefsVista(); break;
     case 'v': hecho(); volverARevisar(); break;
     case 'w': hecho(); abrirVentanas(); break;
     case 'Escape':
@@ -754,5 +834,6 @@ document.addEventListener('fullscreenchange', () => ajustar(true));
 // ───────── arranque ─────────
 document.body.classList.toggle('espejo', prefs.espejo);
 document.body.classList.toggle('modo', prefs.modo);
+aplicarPrefsVista();
 conectar();
 cargarLista();

@@ -48,6 +48,8 @@ Para probar sin contenido propio: `./claqueta --simulado` con el proyecto `ejemp
 | ↑ / ↓ | toma anterior / siguiente sin grabar; si la toma ocupa varias páginas, pasa de página |
 | F | modo prompter a pantalla completa (para el cristal) |
 | E | espejo (solo el texto) |
+| M | ocultar o mostrar el medidor del micro (el aviso de «sin señal» sale igual) |
+| K | ocultar o mostrar la miniatura de la cámara |
 | + / − | tamaño de letra |
 | C | copiar el siguiente `>> teclear:` de la pantalla |
 | V | volver a la toma que el PC pide revisar |
@@ -57,9 +59,24 @@ Para probar sin contenido propio: `./claqueta --simulado` con el proyecto `ejemp
 | Esc | cerrar el panel abierto / volver a la lista de vídeos |
 | Intro | abrir el vídeo elegido; con un error en pantalla, reintentar |
 
-El tamaño de letra, el espejo y el modo se recuerdan en el navegador. Los ajustes de grabación, en `<tomas>/claqueta.config.json`.
+El tamaño de letra, el espejo, el modo y si se ven el medidor y la miniatura se recuerdan en el navegador. Los ajustes de grabación, en `<tomas>/claqueta.config.json`.
 
 La toma se ve siempre entera: si no cabe, la letra baja sola hasta un mínimo y, si aun así no cabe, se reparte en páginas (↓).
+
+## Medidor del micro y miniatura de la cámara
+
+En la franja de arriba, siempre (también entre tomas y desde que arranca el grabador, para probar la voz antes de grabar), un medidor del micrófono:
+
+- **Barra**: nivel medio (RMS). **Raya**: el pico, que se queda marcado un segundo. Escala de −60 a 0 dBFS; el número es el RMS.
+- **Colores** (de la barra y de la raya; el fondo marca las tres zonas):
+  - **verde**, hasta −18 dBFS: bien. La voz normal debería moverse aquí arriba, entre −30 y −18 de RMS.
+  - **ámbar**, de −18 a −6 dBFS: fuerte, aún sin problema.
+  - **rojo**, por encima de −6 dBFS: cerca de saturar. Si la raya se queda en rojo a menudo, baja la ganancia del micro.
+- **MICRO SIN SEÑAL** (rojo, parpadea): no llegan niveles del grabador, o se está grabando y el micro lleva 3 s por debajo de −60 dBFS, o lleva 3 s en silencio digital (por debajo de −90: transmisor apagado o sin enlace) aunque no se grabe. **SIN MICRO**: el grabador no tiene micrófono preparado.
+
+A la derecha, debajo de la franja (en el margen que deja la columna de texto, sin taparla), un **cuadrado pequeño con la imagen de la cámara** para comprobar el encuadre. Se ve **como un espejo**; la grabación no se invierte. Es el centro de la imagen recortado en cuadrado (la cámara graba 16:9). Si está activado el espejo del texto (E), la miniatura no se invierte, porque ya lo hace el cristal.
+
+Los dos datos salen del grabador, que ya tiene abiertos la cámara y el micro: el navegador no pide permiso de cámara ni compite por los dispositivos. La miniatura es un JPEG de 256×144 a unos 7 fotogramas por segundo, y el grabador solo la hace mientras hay una página mirándola (con K oculta, se apaga). Medido en el M2 con la Facecam a 4K: +0,5 % de CPU del grabador, 0 fotogramas perdidos.
 
 ## Teleprompter de cristal y pedal
 
@@ -106,7 +123,8 @@ Navegador → servidor con `fetch` (POST con cuerpo JSON); servidor → navegado
 | `GET /api/videos/<vídeo>` | tomas con estado, intentos, duración, veredicto y clips |
 | `GET /api/videos/<vídeo>/hoja` | hoja de grabación, si existe |
 | `GET /api/dispositivos` · `/api/ventanas` | lo que dice el grabador |
-| `GET /api/sucesos` | SSE: `estado`, `nivel`, `video`, `veredicto`, `cola`, `aviso` |
+| `GET /api/sucesos` | SSE: `estado`, `nivel` (`db` y `pico`, dBFS), `video`, `veredicto`, `cola`, `aviso` |
+| `GET /api/camara.mjpg` | miniatura de la cámara en MJPEG (`multipart/x-mixed-replace`); mientras haya alguien conectado, el grabador la produce |
 | `POST /api/entrar` `{video, toma}` | entra en una toma, busca la ventana y manda `preparar` |
 | `POST /api/grabar` · `/api/parar` | graba en `intento-K` · para y escribe `toma.json` |
 | `POST /api/buena` · `/api/repetir` | «buena» + cola + toma siguiente · «descartada» + intento siguiente |

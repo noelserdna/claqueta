@@ -33,12 +33,13 @@ private struct Toma {
 
 /// Orquesta las órdenes. Todo su estado se toca solo desde la cola serie `control`.
 final class Grabador: @unchecked Sendable {
-    static let version = "0.1.0"
+    static let version = "0.2.0"
     let control = DispatchQueue(label: "claqueta.control")
     private var camara: CapturaCamara?
     private var micro: CapturaMicro?
     private var pantalla: CapturaPantalla?
     private var toma: Toma?
+    private var miniaturaFps = 0.0
     private var fuentes: [DispatchSourceSignal] = []
     private var observador: NSObjectProtocol?
 
@@ -89,6 +90,7 @@ final class Grabador: @unchecked Sendable {
         case "preparar": preparar(o)
         case "grabar": grabar(o)
         case "parar": parar()
+        case "miniatura": miniatura(o)
         case "salir": salir()
         default: Salida.error("interno", "orden desconocida: \(cmd)")
         }
@@ -173,6 +175,8 @@ final class Grabador: @unchecked Sendable {
                     if let e = permiso(.video, codigo: "permiso_camara", nombre: "Cámara") { throw e }
                     let c = try CapturaCamara(id: id, fps: fps)
                     camara = c
+                    let m = miniaturaFps
+                    c.cola.sync { c.miniaturaFps = m }
                     let (an, al) = c.dimensiones()
                     EscritorVideo.precalentar(ancho: an, alto: al, fps: c.fps, color709: true)
                 } catch let e as ErrorGrabador {
@@ -226,6 +230,14 @@ final class Grabador: @unchecked Sendable {
             "micro": micro?.descripcion() ?? NSNull(),
             "ventana": pantalla?.descripcion() ?? NSNull(),
         ])
+    }
+
+    /// Miniatura de la cámara para el prompter: `fps` > 0 la enciende (máx. 15), 0 la apaga.
+    private func miniatura(_ o: [String: Any]) {
+        miniaturaFps = min(max((o["fps"] as? NSNumber)?.doubleValue ?? 0, 0), 15)
+        let m = miniaturaFps
+        if let c = camara { c.cola.sync { c.miniaturaFps = m } }
+        Salida.log(m > 0 ? "miniatura de la cámara: \(m) fps" : "miniatura de la cámara: apagada")
     }
 
     private func grabar(_ o: [String: Any]) {

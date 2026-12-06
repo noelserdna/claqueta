@@ -54,10 +54,33 @@ a { color: var(--accion); }
 #rec.grabando b { border-color: var(--rojo); background: var(--rojo); box-shadow: 0 0 0 4px rgba(255, 45, 45, .35); }
 body.grabando .barra { border-bottom: 4px solid var(--rojo); }
 
-#vumetro { width: 110px; height: 14px; border: 1px solid #555; background: #111; position: relative; flex: none; }
-#vumetro i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--verde); transition: width .08s linear; }
+/* Medidor del micro: −60 a 0 dBFS. Zonas: verde hasta −18, ámbar hasta −6, rojo por encima (satura). */
+#micro { display: flex; align-items: center; gap: .35em; flex: none; }
+#vumetro {
+  width: 150px; height: 16px; border: 1px solid #555; position: relative; flex: none; overflow: hidden;
+  background: linear-gradient(to right, #0f2a1c 0 70%, #33260a 70% 90%, #3a0d0d 90% 100%);
+}
+#vumetro i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--verde); transition: width .05s linear; }
 #vumetro i.alto { background: var(--ambar); }
-#vumetro i.pico { background: var(--rojo); }
+#vumetro i.satura { background: var(--rojo); }
+#vumetro b { position: absolute; top: 0; bottom: 0; width: 3px; left: 0; margin-left: -3px; background: #fff; }
+#vumetro b.alto { background: var(--ambar); }
+#vumetro b.satura { background: var(--rojo); width: 5px; margin-left: -5px; }
+#vumetro-db { font-size: .75em; color: var(--tenue); min-width: 2.2em; text-align: right; }
+body.sin-medidor #micro { display: none; }
+#micro-aviso { color: #fff; background: var(--rojo); border-color: var(--rojo); font-weight: 800; animation: parpadeo 1s steps(2) infinite; }
+@keyframes parpadeo { 50% { opacity: .45; } }
+/* Miniatura de la cámara: cuadrado pequeño arriba a la derecha, en el margen que deja la columna de texto. */
+#texto { position: relative; }
+#miniatura {
+  position: absolute; top: 8px; right: 10px; z-index: 2; width: 112px; height: 112px;
+  border: 1px solid #444; background: #111; overflow: hidden; display: flex; align-items: center; justify-content: center;
+}
+#miniatura img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.espejo #miniatura img { transform: none; }   /* si el cristal ya invierte la pantalla, el espejo lo hace él */
+#miniatura span { position: absolute; font-size: 12px; color: var(--tenue); }
+#miniatura.con-imagen span { display: none; }
+#miniatura:not(.con-imagen) img { visibility: hidden; }
 
 /* Texto de la toma */
 #texto { flex: 1; min-height: 0; overflow: hidden; padding: .5em 4vw 0; }
@@ -203,3 +226,14 @@ td.diff { color: var(--tenue); font-size: .85em; max-width: 26em; overflow: hidd
   #siguiente { height: 15vh; font-size: 19px; }
   .leyenda { font-size: 11px; }
 }
+/* En la franja, lo que no puede perderse (REC, medidor, aviso del micro, tiempo) no encoge; el resto se recorta. */
+#rec, #micro, #micro-aviso, #p-tiempo { flex: none; }
+#vista-prompter .barra > #p-estado, #vista-prompter .barra > #p-plano, #vista-prompter .barra > .js-sincro,
+#vista-prompter .barra > #p-pagina { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+#vista-prompter .barra > :empty:not(#rec):not(.hueco) { display: none; }
+body.modo #vista-prompter .barra { gap: .6em; }
+body.modo #micro-aviso { font-size: .75em; }
+body.modo #vista-prompter .barra > #p-plano, body.modo #vista-prompter .barra > #p-estado { font-size: .65em; }
+body.modo #vumetro { width: 128px; }
+body.modo.grabando #vista-prompter .barra > #p-estado { display: none; }
+body.aviso-micro #vumetro-db { display: none; }

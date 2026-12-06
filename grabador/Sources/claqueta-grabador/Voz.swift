@@ -286,7 +286,7 @@ final class CapturaMicro: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate
             if a > pico { pico = a }
         }
         cuenta += m.count
-        if Double(cuenta) >= frecuencia / 10 {
+        if Double(cuenta) >= frecuencia / 18 {   // ~18 veces por segundo
             let rms = (sumaCuadrados / Double(cuenta)).squareRoot()
             let db = max(-120, 20 * log10(max(rms, 1e-6)))
             let dbPico = max(-120, 20 * log10(max(Double(pico), 1e-6)))

@@ -58,7 +58,8 @@ Si sale el diálogo y nadie contesta en 20 s, el grabador emite el `error` y sig
 - `preparar` abre las sesiones y las deja corriendo. Reutiliza la cámara y el micro si no cambian; la ventana se reabre siempre (puede haber cambiado de tamaño). Si una parte falla emite su `error` y **después** `preparado` con esa parte a `null`. También crea y descarta un codificador para que el primer `grabar` no pague el arranque en frío (más de 1 s; ya caliente, unos 20-40 ms).
 - `grabar` sin `pistas` graba todo lo preparado. Si se pide una pista sin preparar responde `sin_dispositivo` y no graba nada. Sobrescribe los ficheros que hubiera en `dir`.
 - `parar` emite `parado` con los datos medidos. Además de los campos del contrato, cada pista de vídeo lleva `duracion_s` y `fps_medido`, y la de voz `bits`, `canales`, `muestras`, `duracion_s` y `huecos`.
-- `nivel` lleva `db` (RMS, dBFS) y `pico` (dBFS), unas 10 veces por segundo (cada ~100 ms de audio).
+- `nivel` lleva `db` (RMS, dBFS) y `pico` (dBFS), unas 16 veces por segundo (cada ~55 ms de audio, redondeado al bloque que entrega el micro).
+- `miniatura` (`{"cmd":"miniatura","fps":8}`; 0 la apaga) emite `{"ev":"miniatura","jpeg":"<base64>"}`: el fotograma de la cámara reducido con `VTPixelTransferSession` a 144 px de alto y comprimido a JPEG, en una cola aparte de baja prioridad, después de entregar el fotograma al codificador. Si la anterior no ha terminado se salta el fotograma. Medido con la Facecam 4K a 30 fps grabando HEVC: unos 7 JPEG/s de ~7,5 KB, +0,5 % de CPU (5,9 % → 6,4 %) y 0 fotogramas perdidos. Cada 60 s escribe en la salida de error cuánto tarda de media.
 - `dispositivos` añade `defecto` a cada dispositivo; `ventanas` añade `escala`. `ancho`/`alto` de las ventanas van en píxeles reales.
 
 ## Sincronía

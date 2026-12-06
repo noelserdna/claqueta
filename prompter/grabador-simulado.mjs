@@ -8,6 +8,11 @@ import readline from 'node:readline';
 
 const emitir = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const FALLO = process.env.CLAQUETA_SIM_ERROR || null;
+// CLAQUETA_SIM_MUDO=1: el micro no da señal (silencio digital), para ver el aviso del medidor.
+// CLAQUETA_SIM_MUDO=bajo: ruido de fondo de −70 dBFS (avisa solo al grabar).
+const MUDO = process.env.CLAQUETA_SIM_MUDO || null;
+const JPEG = fs.readFileSync(new URL('./miniatura-simulada.jpg', import.meta.url)).toString('base64');
+let miniatura = null;
 
 let fps = 30;
 let preparado = null;
@@ -70,9 +75,12 @@ function orden(o) {
       };
       setTimeout(() => emitir({ ev: 'preparado', ...preparado }), 80);
       nivel ??= setInterval(() => {
-        const base = grabacion ? -20 : -42;
-        emitir({ ev: 'nivel', db: Math.round((base + Math.sin(Date.now() / 300) * 8 + Math.random() * 6) * 10) / 10 });
-      }, 100);
+        const base = MUDO === 'bajo' ? -74 : grabacion ? -20 : -42;
+        const db = MUDO === '1' ? -120 : Math.round((base + Math.sin(Date.now() / 300) * (MUDO ? 3 : 8) + Math.random() * 6) * 10) / 10;
+        // De vez en cuando un golpe por encima de −6 dBFS, para ver la zona roja y el pico retenido.
+        const pico = MUDO === '1' ? -120 : MUDO ? db + 6 : Math.min(-0.5, Math.round((db + 9 + (Math.random() < 0.04 ? 14 : Math.random() * 4)) * 10) / 10);
+        emitir({ ev: 'nivel', db, pico });
+      }, 55);
       return;
     case 'grabar':
       if (grabacion) return emitir({ ev: 'error', codigo: 'interno', mensaje: 'ya se está grabando' });
@@ -85,6 +93,12 @@ function orden(o) {
       grabacion = { dir: o.dir, pistas: o.pistas ?? [], t0: Date.now() };
       return emitir({ ev: 'grabando', inicio_reloj: relojISO() });
     case 'parar': return parar();
+    case 'miniatura': {
+      const f = Math.min(Math.max(Number(o.fps) || 0, 0), 15);
+      clearInterval(miniatura);
+      miniatura = f > 0 ? setInterval(() => { if (preparado?.camara) emitir({ ev: 'miniatura', jpeg: JPEG }); }, 1000 / f) : null;
+      return;
+    }
     case 'salir': parar(); return process.exit(0);
     default: return emitir({ ev: 'error', codigo: 'interno', mensaje: `orden desconocida: ${o.cmd}` });
   }
@@ -97,4 +111,4 @@ rl.on('line', (l) => {
 });
 rl.on('close', () => { parar(); process.exit(0); });
 process.stderr.write('claqueta-grabador SIMULADO: no se captura nada\n');
-emitir({ ev: 'listo', version: '0.1.0-simulado' });
+emitir({ ev: 'listo', version: '0.2.0-simulado' });
