@@ -17,6 +17,12 @@ const EXT_VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i;
 export const esImagen = (ruta: string) => EXT_IMAGEN.test(ruta);
 export const esVideo = (ruta: string) => EXT_VIDEO.test(ruta);
 
+/** ¿El texto es una tabla markdown? Dos o más líneas y todas empiezan y acaban por «|». */
+export const esTablaMarkdown = (texto: string): boolean => {
+  const lineas = texto.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lineas.length >= 2 && lineas.every((l) => l.startsWith('|') && l.endsWith('|'));
+};
+
 /** Una slide «va antes de la voz» si entra al inicio de la toma y su nota de montaje dice portada o antes. */
 export const vaAntesDeLaVoz = (p: PiezaMontaje): boolean =>
   p.tipo === 'slide' && p.entra_en_frase === null && /\bportada\b|\bantes\b/i.test(p.montaje ?? '');
@@ -35,7 +41,9 @@ export const clasificar = (
   if (recursoSrc) return {carril: 'slide', escena: 'recurso'};
   switch (p.tipo) {
     case 'slide':
-      return sinTexto ? {carril: 'marcador', escena: 'marcador'} : {carril: 'slide', escena: 'slide'};
+      if (sinTexto) return {carril: 'marcador', escena: 'marcador'};
+      // Una slide escrita como tabla markdown (todas sus líneas «| … |») se pinta como tabla, no con los palotes.
+      return {carril: 'slide', escena: esTablaMarkdown(p.texto ?? '') ? 'tabla' : 'slide'};
     case 'tabla':
       return sinTexto ? {carril: 'marcador', escena: 'marcador'} : {carril: 'slide', escena: 'tabla'};
     case 'analogia':
