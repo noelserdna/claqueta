@@ -29,6 +29,13 @@ export interface PiezaMontaje {
   plano?: string | null;
   /** La pieza sale cuando acaba esta frase de la toma (manda sobre `duracion_s`). */
   sale_en_frase?: string | null;
+  /**
+   * Lo que el presentador dice de verdad cuando entra la pieza (un trozo de lo dicho, tal cual o casi): manda sobre
+   * `entra_en_frase`. Lo escribe `claqueta-ajustar-montaje` (o la pasada editorial) cuando dijo otra cosa que el guion.
+   */
+  entra_en_dicho?: string | null;
+  /** La pieza sale cuando acaba de decir esto (manda sobre `sale_en_frase`). */
+  sale_en_dicho?: string | null;
   /** Clip o imagen del proyecto que enseña la pieza, con su tramo, velocidad, recorte y lo que se tapa. Ver docs/MONTAJE.md §6.5. */
   clip?: ClipMontaje | null;
   /** Lo que se monta en su lugar mientras el fichero de `clip` no exista (p. ej. un rótulo o una slide). */
@@ -192,7 +199,14 @@ export interface TomaMontaje {
   /** Texto libre (queda como nota hasta que tenga región) o una región que tapar. */
   tapar?: Array<string | TaparMontaje>;
   acelerar?: AcelerarMontaje[];
-  cambios_plano?: {tras_frase: string | null; plano: Plano | string}[];
+  cambios_plano?: {tras_frase: string | null; tras_dicho?: string | null; plano: Plano | string}[];
+  /** Pausa más larga que se deja dentro de la toma (s); lo que pase se corta. null = no se corta. Manda sobre la del vídeo. */
+  pausa_max_s?: number | null;
+  /**
+   * Trozos de lo dicho que se quitan (una salida en falso que se repite justo después): `dicho` es el trozo tal cual
+   * se dijo; se corta desde su primera palabra hasta la palabra que lo sigue. El corte se disimula como una pausa.
+   */
+  quitar?: Array<{dicho: string; motivo?: string}>;
   variantes?: unknown[];
   pendientes?: string[];
   /** false: la toma se graba solo con cámara y voz (lo de pantalla sale de los clips de las piezas); el prompter no pide ventana. */
@@ -202,6 +216,8 @@ export interface TomaMontaje {
 export interface Montaje {
   codigo?: string;
   titulo?: string;
+  /** Pausa más larga dentro de las tomas (s); lo que pase se corta, disimulado. null = no se corta. */
+  pausa_max_s?: number | null;
   tomas: TomaMontaje[];
   [otro: string]: unknown;
 }
@@ -236,6 +252,10 @@ export interface FraseTiempos {
   inicio: number;
   fin: number;
   palabras?: PalabraTiempos[];
+  /** Lo que se dijo de verdad en esa frase (palabras del ASR con sus tiempos): subtítulos y texto en pantalla. */
+  dicho?: PalabraTiempos[];
+  /** La frase del guion no se dijo: `inicio == fin` es el sitio equivalente (donde empieza la siguiente dicha). */
+  omitida?: boolean;
 }
 export interface Tiempos {
   toma?: number;
@@ -244,6 +264,10 @@ export interface Tiempos {
   veredicto?: string;
   voz: {inicio: number; fin: number};
   frases: FraseTiempos[];
+  /** Pausas (VAD), en segundos de la toma. */
+  silencios?: Array<{inicio: number; fin: number}>;
+  /** Notas del procesador para personas (improvisaciones, posibles tropiezos). Solo informan. */
+  notas?: string[];
   /** Si la toma se grabó por trozos: dónde cae este trozo en la toma (lo copia el procesador de toma.json). */
   trozo?: TrozoFicha | null;
 }
@@ -322,6 +346,8 @@ export interface OpcionesPlan {
   esquinas?: Esquina[];
   /** Fotogramas que dura el cambio de plano (el `planos.transicion` del tema): la tarjeta se mueve antes de que entre el contenido. */
   transicion?: number;
+  /** Pausa más larga que se deja dentro de una toma (s); lo que pase se corta, disimulado. null = no se corta. */
+  pausa_max_s?: number | null;
 }
 
 // --- salida -------------------------------------------------------------------
@@ -365,6 +391,8 @@ export interface PiezaPlan {
   pantalla?: PantallaPlan | null;
   /** Escena `codigo`. */
   codigo?: CodigoPlan | null;
+  /** Su frase ancla no se dijo (o no se encontró): entra por proximidad y la verificación lo avisa. */
+  ancla_aviso?: string | null;
 }
 
 /** Planos de composición (docs/MONTAJE.md §3). */
@@ -479,11 +507,15 @@ export interface ClipPlan {
   desfase_s?: number;
   /** Toma grabada por trozos: el clip son varios ficheros seguidos (`src` es el primero). */
   partes?: ParteClip[];
+  /** Zoom de la cámara desde cada fotograma del segmento (disimula los cortes entre trozos y de pausas). Manda sobre `partes[].escala`. */
+  zooms?: Array<{desde: number; escala: number}>;
 }
 
 /** Paso de un trozo grabado al siguiente, en fotogramas del segmento, y cómo se disimula el corte de cámara. */
 export interface CorteTrozo {
   desde: number;
+  /** `trozo`: unión entre dos trozos grabados; `pausa`: se quitó una pausa larga. */
+  por?: 'trozo' | 'pausa';
   /** `zoom`: cambio de encuadre (punch-in o vuelta); `plano`: coincide con un cambio de plano o la entrada de una pieza. */
   disimulo: 'zoom' | 'plano';
 }

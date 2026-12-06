@@ -38,6 +38,7 @@ const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
   --marcadores / --sin-marcadores   fuerza o quita los marcadores de «falta recurso»
   --variante <id>         monta las piezas marcadas con solo_variante = <id>
   --margen <s>            aire antes y después de la voz de cada toma (0.25)
+  --pausa-max <s|no>      pausa más larga dentro de una toma; lo que pase se corta, disimulado (0.4; la hoja: pausa_max_s)
   --fps <n>               30
   --concurrencia <n>      pestañas de render a la vez (máximo y valor por defecto: ${CONCURRENCIA_MAXIMA})
   --escala <n>            1 = 1920×1080; 0.5 para una prueba rápida
@@ -98,6 +99,7 @@ const main = async () => {
       variante: {type: 'string'},
       tema: {type: 'string'},
       margen: {type: 'string'},
+      'pausa-max': {type: 'string'},
       fps: {type: 'string'},
       concurrencia: {type: 'string'},
       escala: {type: 'string'},
@@ -179,6 +181,7 @@ const main = async () => {
       variante: o.variante ?? (typeof montaje.variante === 'string' ? montaje.variante : null),
       esquinas: temaResuelto.planos.pantalla.esquinas,
       transicion: temaResuelto.planos.transicion,
+      ...(o['pausa-max'] === undefined ? {} : {pausa_max_s: o['pausa-max'] === 'no' ? null : numero('pausa-max', o['pausa-max'])}),
     });
   } catch (e) {
     return fallo((e as Error).message);

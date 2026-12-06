@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 // Monta solo los vídeos que ya están completos: todas las tomas de la hoja con su intento bueno en clips/ y su tiempos.json
 // en hecho/ (o, si se grabaron por trozos, todos sus trozos buenos con su tiempos.json). Si el MP4 ya existe y nada ha cambiado desde entonces, no hace nada. Pensado para un temporizador (systemd).
+// Lo que el presentador marca como bueno es bueno: el veredicto del procesador («ok», «revisar», «falsa») no frena el
+// montaje; solo informa (sale en las notas del plan y en el informe de ajuste).
+// Antes de montar pasa claqueta-ajustar-montaje: deja <salida>/<vídeo>.ajuste.md (lo dicho frente a la hoja) y
+// <vídeo>.ajustado.json (propuesta). No toca la hoja: el montador ya ancla las piezas a lo dicho y avisa de lo que pone
+// por proximidad; la propuesta es para revisarla y aplicarla a mano (o con --aplicar) antes del montaje definitivo.
 //
 //   node bin/claqueta-montar-listos.mjs --proyecto ~/claqueta/proyectos/mi-proyecto --cola ~/claqueta/cola --salida ~/claqueta/salida
 //        [--video 01-1.1.20] [--escala 1] [--simular] [--repartido]
@@ -118,6 +123,8 @@ for (const video of videos) {
   if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado
   log(`${video}: todas las tomas listas; montando…`);
   if (o.simular) continue;
+  const aj = spawnSync(process.execPath, [join(AQUI, 'claqueta-ajustar-montaje.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', SALIDA], {encoding: 'utf8'});
+  log(`${video}: ajuste según lo dicho: ${aj.status === 0 ? (aj.stdout ?? '').split('\n')[0] : `falló (${(aj.stderr ?? '').trim().split('\n').at(-1)}); se monta igual`}`);
   const args = [join(AQUI, o.repartido ? 'claqueta-render-repartido.mjs' : 'claqueta-montar.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', mp4];
   if (o.escala) args.push('--escala', o.escala);
   const r = spawnSync(process.execPath, args, {stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});

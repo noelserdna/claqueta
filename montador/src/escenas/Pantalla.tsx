@@ -48,7 +48,10 @@ export const trozosDePista = (clip: ClipPlan, r: TramoRitmo[] | undefined, fps: 
     ? {ritmo: r?.length ? r : [{desde: clip.desde, duracion: clip.duracion, origen_s: clip.saltar / fps - (clip.desfase_s ?? 0), factor: 1}], desfase: 0}
     : ritmoDe(clip, r, fps);
   const salida: TrozoPista[] = [];
-  for (const t of ritmo) {
+  // Dónde salta el reloj (un tramo cortado, p. ej. una pausa larga): ahí el audio se funde como en la unión de trozos.
+  const salta = ritmo.map((t, k) => k > 0 && Math.abs(ritmo[k - 1].origen_s + (ritmo[k - 1].duracion * ritmo[k - 1].factor) / fps - t.origen_s) > 1.5 / fps);
+  for (const [k, t] of ritmo.entries()) {
+    const n0 = salida.length;
     const a = Math.max(t.desde, clip.desde);
     const b = Math.min(t.desde + t.duracion, clip.desde + clip.duracion);
     if (b <= a || (audio && t.factor !== 1)) continue;
@@ -56,7 +59,7 @@ export const trozosDePista = (clip: ClipPlan, r: TramoRitmo[] | undefined, fps: 
     const segundoEn = (f: number) => t.origen_s + ((f - t.desde) * t.factor) / fps;
     if (!partes) {
       const segundo = Math.max(0, segundoEn(a) + desfase);
-      salida.push({desde: a, duracion: b - a, src: clip.src, saltar: Math.round(segundo * fps), factor: t.factor, escala: 1, entra: false, sale: false});
+      salida.push({desde: a, duracion: b - a, src: clip.src, saltar: Math.round(segundo * fps), factor: t.factor, escala: 1, entra: audio && salta[k], sale: audio && Boolean(salta[k + 1])});
       continue;
     }
     const fotogramaDe = (s: number) => t.desde + Math.ceil(((s - t.origen_s) * fps) / t.factor - 1e-6);
@@ -69,6 +72,24 @@ export const trozosDePista = (clip: ClipPlan, r: TramoRitmo[] | undefined, fps: 
       const segundo = Math.max(0, segundoEn(x) + p.desfase_s);
       salida.push({desde: x, duracion: y - x, src: p.src, saltar: Math.round(segundo * fps), factor: t.factor, escala: p.escala ?? 1, entra: x === pa, sale: y === pb});
     });
+    if (audio && salida.length > n0) {
+      if (salta[k]) salida[n0].entra = true;
+      if (salta[k + 1]) salida[salida.length - 1].sale = true;
+    }
+  }
+  return clip.zooms?.length ? partirPorZoom(salida, clip.zooms) : salida;
+};
+
+/** Parte los trozos donde cambia el zoom de la cámara (cortes de trozo y de pausa) y les pone su escala. */
+const partirPorZoom = (trozos: TrozoPista[], zooms: Array<{desde: number; escala: number}>): TrozoPista[] => {
+  const escalaEn = (f: number) => zooms.reduce((e, z) => (z.desde <= f ? z.escala : e), 1);
+  const salida: TrozoPista[] = [];
+  for (const t of trozos) {
+    const bordes = [t.desde, ...zooms.map((z) => z.desde).filter((d) => d > t.desde && d < t.desde + t.duracion), t.desde + t.duracion];
+    for (let j = 0; j + 1 < bordes.length; j++) {
+      const desde = bordes[j];
+      salida.push({...t, desde, duracion: bordes[j + 1] - desde, saltar: t.saltar + Math.round((desde - t.desde) * t.factor), escala: escalaEn(desde), entra: j === 0 && t.entra, sale: j + 2 === bordes.length && t.sale});
+    }
   }
   return salida;
 };

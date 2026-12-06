@@ -73,7 +73,9 @@ Cualquier otro campo se conserva y se ignora.
 | `bloque` | no | Etiqueta libre de la toma. |
 | `piezas` | no | Lo que entra en pantalla encima del plano (abajo). |
 | `acciones` | no | Lo que hace el presentador con las manos. Solo se enseñan en la animática. |
-| `cambios_plano` | no | Cambia el fondo al **acabar** `tras_frase` (`null` = no hace nada). |
+| `cambios_plano` | no | Cambia el fondo al **acabar** `tras_frase` (`null` = no hace nada), o al acabar de decir `tras_dicho` (un trozo de lo que se dijo de verdad, manda sobre `tras_frase`). |
+| `pausa_max_s` | no | Pausa más larga que se deja dentro de la toma (0,4 s por defecto; también en el vídeo o con `--pausa-max`). Lo que pase se corta por el medio y el corte se disimula como el de los trozos (zoom de cámara y fundido corto del audio). `null` = no se corta. |
+| `quitar` | no | Salidas en falso que se quitan: `[{"dicho": "va a vivir todo nuestro,", "motivo": "…"}]`. `dicho` es el trozo tal cual se dijo (de `tiempos.json`); se corta desde su primera palabra hasta la palabra que lo sigue, disimulado como una pausa. Solo cuando lo repite justo después; si no lo encuentra, avisa y no corta. |
 | `tapar` | no | Lo que hay que tapar en pantalla (texto libre: «correo de la cuenta»). Se aplica cuando `regiones/<vídeo>.json` le da región (§7); si no, queda en `notas` y, con la toma grabada, en `avisos`. |
 | `acelerar` | no | Tramos que van rápidos o se quitan (§6.4). Con tiempos reales se aplican solos; en maqueta quedan en `notas`. |
 | `variantes`, `pendientes` | no | No se aplican: se copian al plan como `notas`. |
@@ -94,6 +96,8 @@ Cualquier otro campo se conserva y se ignora.
 | `clip` | Clip o imagen del proyecto con su tramo, velocidad, recorte y lo que se tapa (§6.5). Es la forma estructurada de `recurso`. |
 | `respaldo` | Lo que se monta mientras el fichero de `clip` no exista: campos de pieza (`tipo`, `texto`, `plano`, `duracion_s`…) que sustituyen a los de la pieza. Cuando aparece el fichero, se usa el clip sin tocar la hoja. |
 | `sale_en_frase` | La pieza sale cuando **acaba** esa frase de la toma (manda sobre `duracion_s`). |
+| `entra_en_dicho` | Lo que el presentador dice de verdad cuando entra la pieza (un trozo de lo dicho, tal cual o casi): manda sobre `entra_en_frase`. Lo escribe la pasada editorial o `claqueta-ajustar-montaje` cuando dijo otra cosa que el guion. |
+| `sale_en_dicho` | La pieza sale cuando acaba de decir esto (manda sobre `sale_en_frase`). |
 | `pantalla` | Opcional: fuente, zoom, marcas, tapar y código de una pieza de pantalla (§6). Normalmente va en `regiones/<vídeo>.json`, no en la hoja. |
 | `plano` | Opcional: fuerza el plano de composición (`camara`, `dividido`, `pantalla`, `dato`, §3). |
 | `solo_variante` | Si está, la pieza solo se monta con `--variante <valor>`. |
@@ -121,7 +125,7 @@ Lo hace `construirPlan(montaje, tomas, opciones)` (`montador/src/plan/`), una fu
 2. **Recorte.** De cada toma se usa de `voz.inicio − margen` a `voz.fin + margen` de `tiempos.json` (margen: 0,25 s, `--margen`), sin salirse de la toma.
 3. **Frases.** `frases[i]` de `tiempos.json` es `texto[i]` de la hoja. Si no cuadran en número (se dijo una variante), se casan por texto y las que no casen se estiman.
 4. **Pistas.** Cada clip arranca donde le toca según su desfase de `toma.json`: el segundo de la pista que corresponde al segundo `t` de la voz es `t + voz.inicio_s − pista.inicio_s`. Si sale negativo, el clip entra unos fotogramas tarde.
-5. **Entrada de cada pieza** = fotograma en que empieza su frase `entra_en_frase`. Si la frase no existe, entra al inicio y el plan avisa.
+5. **Entrada de cada pieza: donde se dice.** Con tiempos reales manda lo dicho (`dicho` de `tiempos.json`), no el guion: primero `entra_en_dicho`; si no, la frase `entra_en_frase` buscada en lo que se dijo (con tolerancia: otras palabras, otro orden), y si no, en el guion con tolerancia. Una frase que no se dijo coloca la pieza **por proximidad** (donde habría ido, entre las frases vecinas) y la verificación da un **aviso** (`ancla`), no un error, para revisarlo. Lo mismo vale para `sale_en_*`, `cambios_plano` y las marcas `en_frase`. Si la frase no está en la hoja, entra al inicio y el plan avisa.
 6. **Salida de cada pieza** = `duracion_s`; si no trae, hasta la siguiente pieza de su carril o el final de la toma. Ninguna pieza pasa del final de su toma.
 7. **Carriles y solapes.** Hay cinco carriles encima del fondo: `slide` (pantalla completa), `rotulo`, `glosario`, `aviso` y `marcador`. Carriles distintos conviven. Dentro de un carril **la pieza nueva sustituye** a la que estaba. Dos piezas del mismo carril que entran en la misma frase se ponen en fila. Lo que quede con menos de 0,4 s se descarta, con aviso.
 8. **Portadas («antes de la voz»).** Una `slide` con `entra_en_frase: null` cuya nota `montaje` contenga «portada» o «antes» abre la toma (`duracion_s`, o 3 s; varias, en fila) **encima de la voz**, en plano dividido con el presentador hablando. No alarga la línea de tiempo: el vídeo nunca se queda sin presentador (antes se añadían segundos sin cámara y la tarjeta salía vacía).
@@ -454,6 +458,20 @@ systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.time
 
 `--simular` dice qué montaría sin montar nada; `--video <id>` mira solo ese vídeo.
 
+**El veredicto no frena nada.** Una toma (o trozo) marcada «buena» en el prompter es buena: el montaje automático arranca en cuanto todas las tomas tienen clips y `tiempos.json`, sin esperar a ningún «ok». «revisar» y «falsa» solo salen como nota.
+
+**Ajuste según lo dicho.** Antes de montar, `claqueta-montar-listos` pasa `claqueta-ajustar-montaje`, que compara lo dicho con la hoja y deja en `~/claqueta/salida/`:
+- `<vídeo>.ajuste.md`: piezas cuya frase no se dijo (y dónde se dice lo que enseñan), rótulos que repiten el guion cuando él lo dijo de otra manera, frases no dichas o dichas con otras palabras, añadidos largos (¿piden apoyo visual?), posibles tropiezos (candidatos a `quitar`) y pausas largas;
+- `<vídeo>.ajustado.json`: la hoja con `entra_en_dicho` propuesto donde lo encontró.
+
+Es una **propuesta**: no toca la hoja. El montaje automático ya ancla las piezas a lo dicho y avisa de lo que coloca por proximidad, así que el primer MP4 sale bien colocado sin intervención; lo que pide criterio (cambiar el texto de un rótulo, quitar una salida en falso, añadir un apoyo visual, sacar una slide para que una digresión vaya en cámara) se revisa en el informe, se pasa a la hoja y el temporizador vuelve a montar solo al ver la hoja cambiada. A mano:
+
+```bash
+node bin/claqueta-ajustar-montaje.mjs 01-1.1.20 --proyecto ~/claqueta/proyectos/mi-proyecto --tomas ~/claqueta/cola/clips --tiempos ~/claqueta/cola/hecho --salida /tmp/ajuste [--aplicar]
+```
+
+`--aplicar` guarda la propuesta en la hoja (con copia `<vídeo>.antes-ajuste.json`).
+
 ## 9. Verificación del plan
 
 `src/escenas/verificar.ts` recorre el vídeo **fotograma a fotograma** con la misma geometría que las escenas (`src/escenas/cajas.ts`: tarjeta del presentador y sus transiciones, hueco del contenido, rótulos, avisos, fichas, pastilla de ritmo, cajas de texto medidas con la tipografía del tema) y comprueba:
@@ -467,5 +485,6 @@ systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.time
 | `vacio` | el plano pantalla no tiene nada que enseñar (sale el hueco vacío). Aviso: un plano dividido sin contenido |
 | `transicion` | una pieza del hueco o la captura entra mientras la tarjeta del presentador se mueve de un plano a otro, o la tarjeta en movimiento pasa por encima de una pieza que sigue en el hueco |
 | `glosario` | (solo aviso) un glosario sin definición: saldría solo el término |
+| `ancla` | (solo aviso) una pieza anclada en una frase que no se dijo: va en el sitio equivalente, por proximidad; revisarlo |
 
 Los fotogramas seguidos con el mismo problema salen en una línea (`m:ss.s (+duración) toma N [regla] …`). El resultado queda en el plan (`verificacion`). Las tomas en maqueta sin cámara dan un aviso por toma, no error. Lo que no puede comprobar: que el clip corresponda a lo que se dice y la calidad de lo grabado; eso, mirando el vídeo.

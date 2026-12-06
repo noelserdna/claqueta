@@ -34,6 +34,8 @@ export const componerTrozos = (n: number, trozos: TrozoGrabado[]): TomaCompuesta
   let base = 0;
   const frases: FraseTiempos[] = [];
   const diff: unknown[] = [];
+  const silencios: Array<{inicio: number; fin: number}> = [];
+  const notas: string[] = [];
   const tramos: Array<{t: TrozoGrabado; a: number; b: number; o: number}> = [];
   trozos.forEach((t, j) => {
     const dur = t.tiempos.duracion_s ?? t.ficha.duracion_s ?? 0;
@@ -54,8 +56,16 @@ export const componerTrozos = (n: number, trozos: TrozoGrabado[]): TomaCompuesta
         inicio: mover(f.inicio) as number,
         fin: mover(f.fin) as number,
         palabras: f.palabras?.map((w) => ({...w, inicio: mover(w.inicio) as number, fin: mover(w.fin) as number})),
+        ...(f.dicho ? {dicho: f.dicho.map((w) => ({...w, inicio: mover(w.inicio) as number, fin: mover(w.fin) as number}))} : {}),
       });
     }
+    // Pausas, recortadas al tramo que se usa del trozo.
+    for (const x of t.tiempos.silencios ?? []) {
+      const i = Math.max(x.inicio, a);
+      const f = Math.min(x.fin, b);
+      if (f > i) silencios.push({inicio: mover(i) as number, fin: mover(f) as number});
+    }
+    for (const nota of t.tiempos.notas ?? []) notas.push(`trozo ${t.k}: ${nota}`);
     for (const d of ((t.tiempos as unknown as {diff?: Array<{t?: number}>}).diff ?? [])) diff.push({...d, ...(typeof d.t === 'number' ? {t: mover(d.t)} : {}), trozo: t.k});
     base += t.tiempos.frases.length;
     o += b - a;
@@ -74,6 +84,8 @@ export const componerTrozos = (n: number, trozos: TrozoGrabado[]): TomaCompuesta
       fin: r3((ultimo.t.tiempos.voz?.fin ?? ultimo.b) - ultimo.a + ultimo.o),
     },
     frases,
+    silencios,
+    ...(notas.length ? {notas} : {}),
     diff,
     trozos: tramos.map(({t, a, b, o: desde}) => ({k: t.k, carpeta: t.carpeta, veredicto: t.tiempos.veredicto ?? null, desde_s: r3(desde), hasta_s: r3(desde + b - a), recorte_s: [r3(a), r3(b)]})),
   };

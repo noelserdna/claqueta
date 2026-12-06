@@ -3,11 +3,12 @@ import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} f
 import {anticiparTransiciones, composicionBase, composicionDePieza, ESQUINAS, mueveTarjeta, repartirCuadro, tramosDeComposicion} from './composicion';
 import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
 import {enRecorte, intervaloTapar, planDeClip, tramoDeClip} from './clip';
-import {construirRitmo, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
+import {construirRitmo, cortesDePausas, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
+import {buscarEnDicho, buscarFraseAprox} from './dicho';
 import type {TramoAcelerado} from './ritmo';
-import {repartirFrases, tiemposEstimados} from './estimar';
+import {tiemposEstimados} from './estimar';
 import {abreFrase, casarPalabras, presentar} from './palabras';
-import {buscarFrase, normalizar} from './texto';
+import {normalizar} from './texto';
 import type {
   AccionPlan,
   ClipPlan,
@@ -47,6 +48,8 @@ export const OPCIONES_POR_DEFECTO = {
   duracion_portada_s: 3,
   palabras_por_segundo: 2.4,
   subtitulos: false,
+  /** Pausa más larga que se deja dentro de una toma; lo que pase se corta, disimulado (null en la hoja: no se corta). */
+  pausa_max_s: 0.4,
 } as const;
 
 /** Fotogramas que dura el cambio de plano si no lo dice el tema (TEMA_POR_DEFECTO.planos.transicion). */
@@ -80,8 +83,13 @@ const frasesDeLaToma = (toma: TomaMontaje, tiempos: Tiempos, avisar: (m: string)
     texto,
     inicio: f.inicio,
     fin: Math.max(f.fin, f.inicio),
-    // Las palabras son las del guion; las del procesador solo ponen el reloj.
-    palabras: casarPalabras(texto, f.palabras, f.inicio, Math.max(f.fin, f.inicio)),
+    // Lo que se dijo de verdad (si el procesador lo trae): subtítulos y texto en pantalla con sus palabras. Si no,
+    // las palabras del guion, con el reloj del procesador.
+    palabras: f.dicho?.length
+      ? f.dicho.filter((w) => Number.isFinite(w.inicio) && Number.isFinite(w.fin)).map((w) => ({w: w.w, inicio: w.inicio, fin: w.fin}))
+      : casarPalabras(texto, f.palabras, f.inicio, Math.max(f.fin, f.inicio)),
+    ...(f.dicho?.length ? {dicho: f.dicho} : {}),
+    ...(f.omitida ? {omitida: true} : {}),
   });
   if (tiempos.frases.length === toma.texto.length) {
     return toma.texto.map((texto, i) => {
@@ -92,16 +100,28 @@ const frasesDeLaToma = (toma: TomaMontaje, tiempos: Tiempos, avisar: (m: string)
       return completar(f, i, texto);
     });
   }
-  avisar(
-    `tiempos.json trae ${tiempos.frases.length} frases y la hoja ${toma.texto.length}: se casan por texto y el resto se estima`,
-  );
-  const estimadas = repartirFrases(toma.texto, tiempos.voz.inicio, tiempos.voz.fin);
+  // Guion del prompter y hoja con distinto número de frases (p. ej. una línea que se añadió al prompter): se casan
+  // por texto, con tolerancia y en orden; una frase de la hoja que no casa va, sin duración, donde empieza la
+  // siguiente que sí (o acaba la anterior), como una frase no dicha.
+  avisar(`tiempos.json trae ${tiempos.frases.length} frases y la hoja ${toma.texto.length}: se casan por texto`);
   const usadas = new Set<number>();
-  return toma.texto.map((texto, i) => {
-    const k = tiempos.frases.findIndex((f, j) => !usadas.has(j) && normalizar(f.texto) === normalizar(texto));
-    if (k < 0) return estimadas[i];
+  let desde = 0;
+  const casadas = toma.texto.map((texto) => {
+    const libres = tiempos.frases.map((f, j) => (j >= desde && !usadas.has(j) ? f.texto : '\u0000'));
+    const k = buscarFraseAprox(libres, texto);
+    if (k < 0) return null;
     usadas.add(k);
-    return completar(tiempos.frases[k], i, texto);
+    desde = k + 1;
+    return k;
+  });
+  const salida: Array<FraseTiempos | null> = casadas.map((k, i) => (k === null ? null : completar(tiempos.frases[k], i, toma.texto[i])));
+  return salida.map((f, i) => {
+    if (f) return f;
+    const sig = salida.slice(i + 1).find((x) => x && !x.omitida);
+    const ant = [...salida.slice(0, i)].reverse().find((x) => x && !x.omitida);
+    const t = sig ? sig.inicio : ant ? ant.fin : tiempos.voz.inicio;
+    avisar(`la frase ${i + 1} de la hoja («${toma.texto[i]}») no está en tiempos.json: se trata como no dicha`);
+    return {i, texto: toma.texto[i], inicio: t, fin: t, omitida: true, palabras: casarPalabras(toma.texto[i], [], t, t)};
   });
 };
 
@@ -112,6 +132,7 @@ const construirSegmento = (
     variante: string | null;
     esquinas?: OpcionesPlan['esquinas'];
     transicion?: number;
+    pausa_max_s?: number | null;
   },
   avisarPlan: (m: string) => void,
 ): Omit<Segmento, 'desde'> => {
@@ -122,9 +143,8 @@ const construirSegmento = (
   const plano = aPlano(String(toma.plano), avisar);
   const notas: string[] = [];
 
-  if (reales && tiempos.veredicto && tiempos.veredicto !== 'ok') {
-    avisar(`el procesador la dejó como «${tiempos.veredicto}»`);
-  }
+  // El veredicto solo informa: lo que el presentador marca como bueno es bueno (no frena ni descarta nada).
+  if (reales && tiempos.veredicto && tiempos.veredicto !== 'ok') notas.push(`el procesador la dejó como «${tiempos.veredicto}» (solo informa)`);
 
   // 1. Recorte: de la primera palabra a la última, con un poco de aire.
   const margenAntes = reales ? o.margen_antes_s : 0;
@@ -138,6 +158,7 @@ const construirSegmento = (
   }
   // Frases en segundos de la toma, y tramos acelerados (solo con tiempos reales: en maqueta no hay esperas).
   const frasesT = frasesDeLaToma(toma, tiempos, avisar);
+  for (const n of tiempos.notas ?? []) notas.push(`procesador: ${n}`);
   let acelerados: TramoAcelerado[] = [];
   if (toma.acelerar?.length) {
     if (reales) {
@@ -146,6 +167,39 @@ const construirSegmento = (
       notas.push(...r.notas);
     } else {
       for (const a of toma.acelerar) notas.push(`acelerar desde «${a.desde_frase ?? 'inicio de toma'}»: ${a.motivo ?? ''}`.trim());
+    }
+  }
+  // Lo que se dijo de verdad, palabra a palabra (para anclar piezas a lo dicho): todo lo de tiempos.json, también lo
+  // de frases que la hoja no tiene.
+  const dichas = (entrada?.tiempos?.frases ?? []).flatMap((f) => f.dicho ?? []).filter((w) => Number.isFinite(w.inicio));
+  // Salidas en falso que se quitan: de su primera palabra a la que la sigue.
+  let cortesPausa: number[] = [];
+  for (const q of reales ? toma.quitar ?? [] : []) {
+    const r = dichas.length ? buscarEnDicho(dichas, q.dicho, -Infinity, 0.9) : null;
+    const sigue = r ? dichas.find((w) => w.inicio >= r.fin - 1e-6) : undefined;
+    if (!r || !sigue) {
+      avisar(`quitar «${q.dicho}»: no lo encuentro en lo dicho`);
+      continue;
+    }
+    const desde = r.inicio - 0.04;
+    const hasta = sigue.inicio - 0.04;
+    if (acelerados.some((x) => desde < x.hasta_s && hasta > x.desde_s)) {
+      avisar(`quitar «${q.dicho}»: pisa un tramo acelerado; no se quita`);
+      continue;
+    }
+    acelerados = [...acelerados, {desde_s: desde, hasta_s: hasta, factor: Infinity}].sort((x, y) => x.desde_s - y.desde_s);
+    cortesPausa.push(desde);
+    notas.push(`quitado «${q.dicho}» (${(hasta - desde).toFixed(1)} s)${q.motivo ? `: ${q.motivo}` : ''}`);
+  }
+  // Pausas largas dentro de la toma: se dejan en `pausa_max_s` (el corte se disimula como el de los trozos).
+  const pausaMax = toma.pausa_max_s !== undefined ? toma.pausa_max_s : o.pausa_max_s;
+  if (reales && typeof pausaMax === 'number' && pausaMax > 0 && tiempos.silencios?.length) {
+    const cp = cortesDePausas(tiempos.silencios, t0, t1, pausaMax, acelerados);
+    if (cp.length) {
+      acelerados = [...acelerados, ...cp].sort((a, b) => a.desde_s - b.desde_s);
+      cortesPausa = [...cortesPausa, ...cp.map((c) => c.desde_s)];
+      const quitado = cp.reduce((x, c) => x + c.hasta_s - c.desde_s, 0);
+      notas.push(`${cp.length} pausa(s) recortada(s) a ${pausaMax} s: ${quitado.toFixed(1)} s menos`);
     }
   }
 
@@ -196,14 +250,39 @@ const construirSegmento = (
       hasta: fotograma(w.fin),
     })),
   }));
-  const entradaDeFrase = (frase: string | null, que: string, alFinal = false): number => {
-    if (frase === null || frase === undefined) return antes;
-    const i = buscarFrase(toma.texto, frase);
-    if (i < 0) {
-      avisar(`${que}: la frase «${frase}» no está en el texto de la toma; entra al inicio`);
-      return antes;
+  /**
+   * Fotograma de un ancla: lo que dijo de verdad (`dicho`, si viene) o su frase del guion, buscada con tolerancia.
+   * Si la frase no se dijo: donde la diga con otras palabras en otro sitio o, si no, en el sitio equivalente (donde
+   * empieza la siguiente frase dicha), con aviso. null si no hay ancla.
+   */
+  const anclaDe = (frase: string | null | undefined, dicho: string | null | undefined, que: string, alFinal = false): {f: number | null; aviso?: string} => {
+    let aviso: string | undefined;
+    if (dicho) {
+      const r = dichas.length ? buscarEnDicho(dichas, dicho) : null;
+      if (r) return {f: fotograma(alFinal ? r.fin : r.inicio)};
+      aviso = `${que}: no encuentro «${dicho}» en lo que se dijo`;
+      if (!frase) return {f: null, aviso};
     }
-    return alFinal ? frases[i].hasta : frases[i].desde;
+    if (frase === null || frase === undefined) return {f: null};
+    const i = buscarFraseAprox(toma.texto, frase);
+    if (i < 0) return {f: null, aviso: `${que}: la frase «${frase}» no está en el texto de la toma`};
+    if (frasesT[i]?.omitida) {
+      const r = dichas.length ? buscarEnDicho(dichas, frase) : null;
+      if (r) {
+        notas.push(`${que}: «${frase}» se dijo en otro orden; entra donde se dice`);
+        return {f: fotograma(alFinal ? r.fin : r.inicio), aviso};
+      }
+      return {
+        f: alFinal ? frases[i].hasta : frases[i].desde,
+        aviso: `${que}: la frase ancla «${frase}» no se dijo; va en el sitio equivalente (${(frases[i].desde / fps).toFixed(1)} s de la toma). Revísalo`,
+      };
+    }
+    return {f: alFinal ? frases[i].hasta : frases[i].desde, aviso};
+  };
+  const entradaDeFrase = (frase: string | null, que: string, alFinal = false, dicho?: string | null): number => {
+    const r = anclaDe(frase, dicho, que, alFinal);
+    if (r.aviso) avisar(r.f === null ? `${r.aviso}; entra al inicio` : r.aviso);
+    return r.f ?? antes;
   };
 
   // 4. Piezas: entrada en su frase, salida por duración o por la siguiente de su carril.
@@ -236,17 +315,19 @@ const construirSegmento = (
       );
     }
     const esAntes = entradasAntes.has(k);
-    const desde = esAntes ? entradasAntes.get(k)! : entradaDeFrase(p.entra_en_frase, `pieza ${p.id}`);
+    const ancla = esAntes ? null : anclaDe(p.entra_en_frase, p.entra_en_dicho, `pieza ${p.id}`);
+    if (ancla?.aviso) avisar(ancla.f === null ? `${ancla.aviso}; entra al inicio` : ancla.aviso);
+    const desde = esAntes ? entradasAntes.get(k)! : ancla?.f ?? antes;
     const conDuracion = typeof p.duracion_s === 'number' && p.duracion_s > 0;
     let duracionPropia = esAntes
       ? fotogramasDe(conDuracion ? p.duracion_s! : o.duracion_portada_s)
       : conDuracion
         ? fotogramasDe(p.duracion_s!)
         : null;
-    if (!esAntes && p.sale_en_frase) {
-      const i = buscarFrase(toma.texto, p.sale_en_frase);
-      if (i < 0) avisar(`pieza ${p.id}: la frase de salida «${p.sale_en_frase}» no está en el texto de la toma`);
-      else duracionPropia = Math.max(1, frases[i].hasta - desde);
+    if (!esAntes && (p.sale_en_frase || p.sale_en_dicho)) {
+      const sale = anclaDe(p.sale_en_frase, p.sale_en_dicho, `pieza ${p.id} (salida)`, true);
+      if (sale.aviso) avisar(sale.aviso);
+      if (sale.f !== null) duracionPropia = Math.max(1, sale.f - desde);
     }
     // Un recurso de vídeo sin `clip` no dura más que el propio fichero (con `clip`, se congela al acabar).
     const largo =
@@ -269,6 +350,7 @@ const construirSegmento = (
       recurso_src: recursoSrc,
       montaje: p.montaje ?? '',
       antes_de_la_voz: esAntes,
+      ...(ancla?.aviso ? {ancla_aviso: ancla.aviso} : {}),
       ...(fuente.tipo === 'toma' || fuente.tipo === 'recurso'
         ? {
             pantalla: {
@@ -296,12 +378,9 @@ const construirSegmento = (
   const tapar: TaparPlan[] = [];
   const frameDeFrase = (frase: string | null | undefined, que: string): number | null => {
     if (!frase) return null;
-    const i = buscarFrase(toma.texto, frase);
-    if (i < 0) {
-      avisar(`${que}: la frase «${frase}» no está en el texto de la toma`);
-      return null;
-    }
-    return frases[i].desde;
+    const r = anclaDe(frase, null, que);
+    if (r.aviso) avisar(r.aviso);
+    return r.f;
   };
   const aTapar = (t: TaparMontaje, desde: number, hasta: number, que: string): TaparPlan | null => {
     const region = aRegion(t.region);
@@ -310,10 +389,7 @@ const construirSegmento = (
       return null;
     }
     const a = frameDeFrase(t.desde_frase, que) ?? (typeof t.desde_s === 'number' ? fotograma(t.desde_s) : desde);
-    const fin = t.hasta_frase ? (() => {
-      const i = buscarFrase(toma.texto, t.hasta_frase!);
-      return i < 0 ? hasta : frases[i].hasta;
-    })() : typeof t.hasta_s === 'number' ? fotograma(t.hasta_s) : hasta;
+    const fin = t.hasta_frase ? (anclaDe(t.hasta_frase, null, que, true).f ?? hasta) : typeof t.hasta_s === 'number' ? fotograma(t.hasta_s) : hasta;
     const b = Math.min(fin, duracion);
     return b > a ? {region, modo: t.modo === 'bloque' ? 'bloque' : 'desenfoque', desde: a, duracion: b - a} : null;
   };
@@ -402,7 +478,7 @@ const construirSegmento = (
     (toma.grabar_pantalla === false || (reales && Boolean(pistasFicha?.camara) && !pistasFicha?.pantalla && !entrada?.clips?.pantalla));
   if (sinPantalla) notas.push('toma sin grabación de pantalla: de fondo, la cámara; la pantalla sale de los clips de las piezas');
   const cambios = (toma.cambios_plano ?? [])
-    .map((c) => ({desde: entradaDeFrase(c.tras_frase, 'cambio de plano', true), plano: aPlano(String(c.plano), avisar)}))
+    .map((c) => ({desde: entradaDeFrase(c.tras_frase, 'cambio de plano', true, c.tras_dicho), plano: aPlano(String(c.plano), avisar)}))
     .filter((c) => c.desde > 0 && c.desde < duracion)
     .sort((a, b) => a.desde - b.desde);
   const cortes = [{desde: 0, plano: sinPantalla ? ('camara' as Plano) : plano}, ...cambios.map((c) => (sinPantalla && c.plano !== 'camara' ? {...c, plano: 'camara' as Plano} : c))];
@@ -490,10 +566,13 @@ const construirSegmento = (
   // La tarjeta del presentador cambia de sitio antes de que entre el contenido, no encima de él.
   notas.push(...anticiparTransiciones(composicion, piezas, o.transicion ?? TRANSICION_PLANOS));
   // 10. Toma grabada por trozos: el corte de cámara entre trozos se disimula.
-  const cortesTrozos = reales ? disimularCortes(entrada?.cortes ?? [], fotograma, antes, duracion, composicion, clips.camara, o.transicion ?? TRANSICION_PLANOS, fps) : [];
-  if (cortesTrozos.length) {
+  const cortesTrozos = reales
+    ? disimularCortes(entrada?.cortes ?? [], fotograma, antes, duracion, composicion, clips.camara, o.transicion ?? TRANSICION_PLANOS, fps, cortesPausa)
+    : [];
+  const deTrozo = cortesTrozos.filter((c) => c.por !== 'pausa');
+  if (deTrozo.length) {
     notas.push(
-      `grabada en ${cortesTrozos.length + 1} trozos: ${cortesTrozos.map((c) => `${(c.desde / fps).toFixed(1)} s ${c.disimulo === 'plano' ? 'con el cambio de plano' : 'con zoom'}`).join(', ')}`,
+      `grabada en ${deTrozo.length + 1} trozos: ${deTrozo.map((c) => `${(c.desde / fps).toFixed(1)} s ${c.disimulo === 'plano' ? 'con el cambio de plano' : 'con zoom'}`).join(', ')}`,
     );
   }
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);
@@ -546,14 +625,20 @@ export const disimularCortes = (
   camara: ClipPlan | null,
   transicion: number,
   fps: number,
+  pausas_s: number[] = [],
 ): CorteTrozo[] => {
   const salida: CorteTrozo[] = [];
   let zoom = false;
   const escalas = [1];
-  for (const t of cortes_s) {
-    const c = fotograma(t);
+  const zooms: Array<{desde: number; escala: number}> = [{desde: 0, escala: 1}];
+  // Los cortes de trozo y los de pausa, en orden; uno de pausa que cae en el mismo sitio que uno de trozo, sobra.
+  const todos = [...cortes_s.map((t) => ({t, por: 'trozo' as const})), ...pausas_s.map((t) => ({t, por: 'pausa' as const}))]
+    .map((x) => ({...x, c: fotograma(x.t)}))
+    .sort((a, b) => a.c - b.c || (a.por === 'trozo' ? -1 : 1))
+    .filter((x, k, arr) => x.por === 'trozo' || !arr.some((y, j) => j !== k && y.por === 'trozo' && Math.abs(y.c - x.c) <= 2));
+  for (const {c, por} of todos) {
     if (c <= antes || c >= duracion) {
-      escalas.push(zoom ? ZOOM_CORTE : 1);
+      if (por === 'trozo') escalas.push(zoom ? ZOOM_CORTE : 1);
       continue;
     }
     // El salto cae dentro del movimiento de la tarjeta si el cambio empezó hace menos de 2/3 de la transición…
@@ -570,14 +655,16 @@ export const disimularCortes = (
     }
     if (k >= 0 || k2 > 0) {
       zoom = false;
-      salida.push({desde: c, disimulo: 'plano'});
+      salida.push({desde: c, disimulo: 'plano', por});
     } else {
       zoom = !zoom;
-      salida.push({desde: c, disimulo: 'zoom'});
+      salida.push({desde: c, disimulo: 'zoom', por});
     }
-    escalas.push(zoom ? ZOOM_CORTE : 1);
+    if (por === 'trozo') escalas.push(zoom ? ZOOM_CORTE : 1);
+    zooms.push({desde: c, escala: zoom ? ZOOM_CORTE : 1});
   }
   if (camara?.partes) camara.partes.forEach((p, j) => (p.escala = escalas[j] ?? 1));
+  if (camara && pausas_s.length && zooms.length > 1) camara.zooms = zooms;
   return salida;
 };
 
@@ -680,7 +767,8 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
   let cursor = 0;
   let maqueta = false;
   const segmentos: Segmento[] = elegidas.map((toma) => {
-    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null, esquinas: opciones.esquinas, transicion: opciones.transicion}, avisar);
+    const pausa_max_s = opciones.pausa_max_s !== undefined ? opciones.pausa_max_s : montaje.pausa_max_s !== undefined ? montaje.pausa_max_s : o.pausa_max_s;
+    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null, esquinas: opciones.esquinas, transicion: opciones.transicion, pausa_max_s}, avisar);
     if (!completo(s)) {
       maqueta = true;
       if (!o.maqueta) avisar(`toma ${toma.n}: falta algún clip o la voz; se pinta la animática`);

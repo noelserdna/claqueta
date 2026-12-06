@@ -138,3 +138,37 @@ export const segundoEnRitmo = (ritmo: TramoRitmo[], f: number, fps: number): num
   for (const r of ritmo) if (r.desde <= f) tramo = r;
   return tramo.origen_s + (Math.max(0, f - tramo.desde) * tramo.factor) / fps;
 };
+
+/** Una pausa más corta que el tope más esto no se toca (no compensa el corte). */
+export const MARGEN_PAUSA_S = 0.1;
+
+/**
+ * Cortes que dejan cada pausa de la toma (silencios del VAD) en `maximo` segundos: se quita el centro y queda la
+ * mitad del tope a cada lado, para que la frase no se coma. Solo dentro de [t0, t1] y sin pisar otros tramos
+ * acelerados (con aire a cada lado).
+ */
+export const cortesDePausas = (
+  silencios: Array<{inicio: number; fin: number}>,
+  t0: number,
+  t1: number,
+  maximo: number,
+  otros: TramoAcelerado[] = [],
+): TramoAcelerado[] => {
+  const salida: TramoAcelerado[] = [];
+  const unidos = [...silencios].sort((a, b) => a.inicio - b.inicio).reduce<Array<{inicio: number; fin: number}>>((acc, s) => {
+    const u = acc[acc.length - 1];
+    if (u && s.inicio <= u.fin + 0.02) u.fin = Math.max(u.fin, s.fin);
+    else acc.push({...s});
+    return acc;
+  }, []);
+  for (const s of unidos) {
+    const a = Math.max(s.inicio, t0);
+    const b = Math.min(s.fin, t1);
+    if (b - a <= maximo + MARGEN_PAUSA_S) continue;
+    const desde = redondear(a + maximo / 2);
+    const hasta = redondear(b - maximo / 2);
+    if (otros.some((x) => desde < x.hasta_s + AIRE_ACELERAR_S && hasta > x.desde_s - AIRE_ACELERAR_S)) continue;
+    salida.push({desde_s: desde, hasta_s: hasta, factor: Infinity});
+  }
+  return salida;
+};

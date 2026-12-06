@@ -320,9 +320,11 @@ describe('tomas grabadas (tiempos.json y toma.json)', () => {
     expect(plan.avisos.join('\n')).toMatch(/trae 2 frases y la hoja 3/);
   });
 
-  it('avisa si el procesador no dio la toma por buena', () => {
-    const plan = construirPlan({tomas: [toma()]}, [{...entrada, tiempos: {...tiempos, veredicto: 'revisar'}}]);
-    expect(plan.avisos[0]).toMatch(/«revisar»/);
+  it('el veredicto del procesador solo informa: lo marcado como bueno se monta sin avisos ni errores', () => {
+    const plan = construirPlan({tomas: [toma()]}, [{...entrada, tiempos: {...tiempos, veredicto: 'falsa'}}]);
+    expect(plan.avisos.some((a) => a.includes('falsa'))).toBe(false);
+    expect(plan.segmentos[0].tiempos).toBe('reales');
+    expect(plan.segmentos[0].notas.some((n) => /«falsa» \(solo informa\)/.test(n))).toBe(true);
   });
 });
 

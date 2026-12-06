@@ -6,7 +6,8 @@
 //  4. lo que hay que tapar está tapado todo el rato que se ve (también mientras la captura se desvanece);
 //  5. no queda la captura vacía ni un plano dividido sin contenido;
 //  6. nada entra (ni queda) debajo de la tarjeta del presentador mientras esta se mueve de un plano a otro;
-//  7. (aviso) todo glosario trae definición, no solo el término.
+//  7. (aviso) todo glosario trae definición, no solo el término;
+//  8. (aviso) la frase ancla de una pieza se dijo (si no, la pieza va por proximidad y hay que revisarla).
 // Función pura: no lee ficheros. Ver docs/MONTAJE.md §9.
 import {aRegion} from '../plan/regiones';
 import {enRecorte} from '../plan/clip';
@@ -20,7 +21,7 @@ import {anchoTexto} from './medida';
 import {leerGlosario} from './texto';
 import type {Tema} from './tema';
 
-export type Regla = 'camara' | 'solape' | 'fuera' | 'tapar' | 'vacio' | 'transicion' | 'glosario';
+export type Regla = 'camara' | 'solape' | 'fuera' | 'tapar' | 'vacio' | 'transicion' | 'glosario' | 'ancla';
 
 export interface Incidencia {
   nivel: 'error' | 'aviso';
@@ -245,6 +246,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
     for (const n of s.notas.filter((x) => x.startsWith('tapar: '))) {
       anotar('aviso', 'tapar', s, 0, `hay que tapar «${n.slice(7)}» y no tiene región`);
     }
+    for (const p of s.piezas.filter((x) => x.ancla_aviso)) anotar('aviso', 'ancla', s, p.desde, p.ancla_aviso!);
   }
   return salida.sort((a, b) => a.t_s - b.t_s || (a.nivel === b.nivel ? 0 : a.nivel === 'error' ? -1 : 1));
 };

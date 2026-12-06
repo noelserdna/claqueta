@@ -7,6 +7,7 @@
   "type": "module",
   "bin": {
     "claqueta-montar": "bin/claqueta-montar.mjs",
+    "claqueta-ajustar-montaje": "bin/claqueta-ajustar-montaje.mjs",
     "claqueta-normalizar": "bin/claqueta-normalizar.mjs",
     "claqueta-regiones": "bin/claqueta-regiones.mjs"
   },
