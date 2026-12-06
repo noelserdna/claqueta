@@ -70,10 +70,10 @@ body.grabando .barra { border-bottom: 4px solid var(--rojo); }
 body.sin-medidor #micro { display: none; }
 #micro-aviso { color: #fff; background: var(--rojo); border-color: var(--rojo); font-weight: 800; animation: parpadeo 1s steps(2) infinite; }
 @keyframes parpadeo { 50% { opacity: .45; } }
-/* Miniatura de la cámara: cuadrado pequeño arriba a la derecha, en el margen que deja la columna de texto. */
+/* Miniatura de la cámara: pequeña, en la franja, para que el texto tenga todo el ancho de la pantalla. */
 #texto { position: relative; }
 #miniatura {
-  position: absolute; top: 8px; right: 10px; z-index: 2; width: 112px; height: 112px;
+  position: relative; flex: none; width: 64px; height: 36px;
   border: 1px solid #444; background: #111; overflow: hidden; display: flex; align-items: center; justify-content: center;
 }
 #miniatura img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
@@ -85,6 +85,11 @@ body.sin-medidor #micro { display: none; }
 /* Texto de la toma */
 #texto { flex: 1; min-height: 0; overflow: hidden; padding: .5em 4vw 0; }
 #lineas { font-size: 54px; line-height: 1.22; font-weight: 600; }
+/* Modo F y la caja donde se miden los trozos: mismo interlineado y mismos huecos (tienen que medir igual). */
+/* Letra algo estrecha (la del sistema, semi-condensada) e interlineado justo: caben más palabras por pantalla sin bajar la letra. */
+body.modo #lineas, #medida { line-height: 1.08; font-stretch: 87.5%; }
+body.modo #lineas .l-frase, #medida .l-frase { margin-bottom: .1em; }
+body.modo #lineas .l-pausa, #medida .l-pausa { height: .3em; }
 .espejo #lineas, .espejo #siguiente { transform: scaleX(-1); }
 .l-frase { margin: 0 0 .22em; text-wrap: balance; }
 .l-pausa { height: .55em; }
@@ -142,12 +147,15 @@ body.cuenta::after { border-color: var(--ambar); }
 /* Modo prompter (tecla F): cristal de 1024×600 con la cámara detrás, arriba en el centro */
 body.modo #p-video, body.modo #p-etiqueta, body.modo #p-leyenda, body.modo #siguiente,
 body.modo #p-simulado, body.modo #p-estado:empty { display: none; }
-body.modo #vista-prompter .barra { font-size: 22px; padding: .3em 1em; gap: 1em; }
+body.modo #vista-prompter .barra { font-size: 22px; padding: 0 1em; gap: 1em; height: 60px; box-sizing: border-box; }
+body.modo #miniatura { width: 86px; height: 50px; }
 body.modo #rec { order: -1; font-size: 1.6em; min-width: 5.2em; }
 body.modo #rec b { width: 1.3em; height: 1.3em; }
 body.modo #p-toma { font-size: 1.15em; }
-body.modo #texto { padding: .4em 2vw 0; }
-body.modo #lineas { max-width: min(760px, 78vw); margin: 0 auto; text-align: center; }
+body.modo #texto { padding: 6px 1vw 0; }
+body.modo #lineas { max-width: min(1000px, 98vw); margin: 0 auto; text-align: center; }
+/* El aviso de «revisar» no le quita alto al texto en el cristal: va encima, abajo a la derecha. */
+body.modo #revisar { position: fixed; right: 0; bottom: 0; max-width: 60vw; background: rgba(0, 0, 0, .85); border: 1px solid #4a3a00; z-index: 5; }
 body.modo .l-accion { justify-content: center; }
 body.modo #cuenta { right: auto; left: 50%; bottom: 50%; transform: translate(-50%, 50%); width: 60vh; height: 60vh; font-size: 44vh; opacity: .93; }
 
@@ -248,7 +256,7 @@ body.modo #vista-prompter .barra > .chapa { letter-spacing: 0; padding: 0 .3em; 
 /* Caja invisible donde se mide cada toma con la columna del cristal (modo F) para repartirla en trozos. */
 #medida {
   position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none;
-  line-height: 1.22; font-weight: 600; text-align: center;
+  font-weight: 600; text-align: center;
 }
 #medida .l-accion { justify-content: center; }
 .e-parcial { color: var(--ambar); font-weight: 700; }

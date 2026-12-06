@@ -95,3 +95,14 @@ porque es una sola frase.
   assert.equal(r.length, 3);
   assert.deepEqual(describirReparto(t, aLineas(vis, r)).map((x) => x.frases), [[0, 1], [1, 5], [5, 6]]);
 });
+
+test('cada pantalla se llena: el mínimo de trozos posible, y parejos', () => {
+  // 10 párrafos de una frase (10 px cada uno, 5 px de pausa entre ellos): en 45 px caben 3 por pantalla.
+  const [t] = parsearGuion(`=== TOMA 1 · A · cámara ===\n${Array.from({ length: 10 }, (_, i) => `Frase número ${i + 1}.`).join('\n\n')}\n`);
+  const vis = lineasVisibles(t.lineas);
+  const r = repartir(vis, cajasDe(vis), 45);
+  assert.equal(r.length, 4);   // ⌈10 / 3⌉
+  const frases = describirReparto(t, aLineas(vis, r)).map((x) => x.frases[1] - x.frases[0]);
+  assert.deepEqual([...frases].sort(), [2, 2, 3, 3]);
+  for (const [a, b] of r) assert.ok(cajasDe(vis)[b - 1].bottom - cajasDe(vis)[a].top <= 45);
+});

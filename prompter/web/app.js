@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const TAM_MIN = 26, TAM_MAX = 140, TAM_PASO = 4, TAM_INICIAL = 54;
 // Trozos: cada toma se parte en lo que cabe entero en una pantalla del cristal (1024×600 en modo F), medido siempre
 // con esta geometría fija (no con la ventana de cada momento) y con la letra elegida, nunca por debajo de TAM_MIN_TROZO.
-const CRISTAL = { columna: 760, alto: 600, franja: 60, margen: 8, reserva: 30 };
+const CRISTAL = { columna: 1000, alto: 600, franja: 60, margen: 6, reserva: 2 };
 const ALTO_TROZO = CRISTAL.alto - CRISTAL.franja - CRISTAL.margen - CRISTAL.reserva;
 const TAM_MIN_TROZO = 40;
 let T = null;   // trozos.mjs (se comparte con el servidor)

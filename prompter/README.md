@@ -66,7 +66,7 @@ El tamaño de letra, el espejo, el modo y si se ven el medidor y la miniatura se
 Una toma que no cabe entera en una pantalla del cristal se graba **por trozos** que sí caben ([contrato §1b](../docs/CONTRATO.md)). Cada trozo se graba como una unidad: Espacio graba o para, → lo da por bueno y pasa al siguiente trozo, ← repite ese trozo. La franja dice «toma N/M · trozo k/K · intento i»; la toma es «buena» cuando lo son todos sus trozos (mientras, en el tablero, «a medias · 2/3 trozos»). Las tomas que caben son un solo trozo y van como siempre.
 
 - Se corta entre párrafos y, si no queda otra, entre frases; nunca a mitad de frase. Los trozos salen parejos.
-- Se mide con la columna del modo F en el cristal de 1024×600 y la letra elegida (+ −), nunca por debajo de 40 px: no se encoge la letra para meter más. Cambiar la letra rehace el reparto de las tomas que aún no tienen ningún trozo grabado; las que sí, conservan el suyo (`toma-NN/trozos.json`).
+- Se mide con la columna del modo F en el cristal de 1024×600 (1000 px de ancho, todo el alto bajo la franja; letra semi-condensada e interlineado justo) y la letra elegida (+ −), nunca por debajo de 40 px: no se encoge la letra para meter más. Cada pantalla se llena antes de pasar a la siguiente: sale el mínimo de trozos y, con ese número, repartidos parejos. Cambiar la letra rehace el reparto de las tomas que aún no tienen ningún trozo grabado; las que sí, conservan el suyo (`toma-NN/trozos.json`).
 - El veredicto del PC es por trozo: «revisar» o «falsa» dicen qué trozo (`toma 4 · trozo 2/3: falta …`) y **V** lleva a ese trozo.
 - Si en otra ventana más pequeña un trozo no cabe, la letra baja sola hasta un mínimo y, si aun así no cabe, se reparte en páginas (↓).
 - En las tomas cuya demo ya está grabada (piezas con `clip` en el montaje, o «solo cámara») no se enseñan las acciones (`▸ abrir:`, `teclear:`, «copiar»), tampoco en el aviso de la siguiente.
@@ -82,7 +82,7 @@ En la franja de arriba, siempre (también entre tomas y desde que arranca el gra
   - **rojo**, por encima de −6 dBFS: cerca de saturar. Si la raya se queda en rojo a menudo, baja la ganancia del micro.
 - **MICRO SIN SEÑAL** (rojo, parpadea): no llegan niveles del grabador, o se está grabando y el micro lleva 3 s por debajo de −60 dBFS, o lleva 3 s en silencio digital (por debajo de −90: transmisor apagado o sin enlace) aunque no se grabe. **SIN MICRO**: el grabador no tiene micrófono preparado.
 
-A la derecha, debajo de la franja (en el margen que deja la columna de texto, sin taparla), un **cuadrado pequeño con la imagen de la cámara** para comprobar el encuadre. Se ve **como un espejo**; la grabación no se invierte. Es el centro de la imagen recortado en cuadrado (la cámara graba 16:9). Si está activado el espejo del texto (E), la miniatura no se invierte, porque ya lo hace el cristal.
+En la franja, junto al medidor, una **imagen pequeña de la cámara** (16:9) para comprobar el encuadre; así el texto tiene todo el ancho de la pantalla. Se ve **como un espejo**; la grabación no se invierte. Si está activado el espejo del texto (E), la miniatura no se invierte, porque ya lo hace el cristal.
 
 Los dos datos salen del grabador, que ya tiene abiertos la cámara y el micro: el navegador no pide permiso de cámara ni compite por los dispositivos. La miniatura es un JPEG de 256×144 a unos 7 fotogramas por segundo, y el grabador solo la hace mientras hay una página mirándola (con K oculta, se apaga). Medido en el M2 con la Facecam a 4K: +0,5 % de CPU del grabador, 0 fotogramas perdidos.
 
