@@ -47,6 +47,8 @@ export const OPCIONES_POR_DEFECTO = {
 } as const;
 
 /** Una pieza que queda con menos de esto no se pinta. */
+/** Hueco máximo entre dos piezas a pantalla completa que se rellena alargando la primera. */
+const HUECO_PANTALLA_S = 1;
 const MINIMO_PIEZA_S = 0.4;
 /** Lo que dura una pieza sin duración cuando otra del mismo carril entra a la vez. */
 const PIEZA_POR_DEFECTO_S = 4;
@@ -453,6 +455,19 @@ const construirSegmento = (
   const baseEn = (f: number): Composicion => composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano});
   for (const p of piezas) {
     p.composicion = composicionDePieza(p, especialesHoja(p, piezasHoja)?.plano, baseEn(p.desde));
+  }
+  // Un glosario que cae encima de una pieza a pantalla completa va como tarjeta sobre ella, no a medio cuadro.
+  for (const g of piezas.filter((p) => p.escena === 'glosario' && p.composicion === 'dividido')) {
+    const encima = piezas.some((p) => p !== g && p.composicion === 'pantalla' && p.desde < g.desde + g.duracion && g.desde < p.desde + p.duracion);
+    if (encima) g.composicion = null;
+  }
+  // Dos piezas a pantalla completa separadas por un hueco corto: la primera aguanta hasta la segunda,
+  // para que no asome el fondo un instante entre ambas.
+  const aPantalla = piezas.filter((p) => p.composicion === 'pantalla').sort((x, y) => x.desde - y.desde);
+  for (let k = 0; k + 1 < aPantalla.length; k++) {
+    const a = aPantalla[k];
+    const hueco = aPantalla[k + 1].desde - (a.desde + a.duracion);
+    if (hueco > 0 && hueco <= Math.round(HUECO_PANTALLA_S * fps)) a.duracion += hueco;
   }
   const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);

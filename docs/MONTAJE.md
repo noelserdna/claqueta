@@ -379,7 +379,7 @@ La forma estructurada de decir qué se enseña. El texto libre (de dónde sale, 
 | `tapar` | Regiones que se tapan, con `desde`/`hasta` en **segundos del fichero** (en una imagen, desde que entra la pieza). Sin `hasta`, o si pasa del final del tramo, hasta que sale la pieza. `que` resuelve el `tapar` de texto de la toma. |
 | `nota` | Texto libre; no se usa. |
 
-Cuando el tramo se acaba antes que la pieza, el último fotograma se queda quieto hasta que la pieza sale (no se vuelve al fondo). Mientras el clip va a ×1,5 o más, sale la pastilla «▶▶ ×N» arriba en el centro. La pieza dura lo que diga la hoja (`duracion_s`, `sale_en_frase` o hasta la siguiente de su carril), no lo que dure el clip.
+Cuando el tramo se acaba antes que la pieza, el último fotograma se queda quieto hasta que la pieza sale (no se vuelve al fondo). Mientras el clip va a ×1,5 o más, sale la pastilla «▶▶ ×N» arriba en el centro. La pieza dura lo que diga la hoja (`duracion_s`, `sale_en_frase` o hasta la siguiente de su carril), no lo que dure el clip. Si entre dos piezas a pantalla completa queda un hueco de un segundo o menos, la primera aguanta hasta la segunda (no asoma el fondo un instante). Un glosario que cae encima de una pieza a pantalla va como tarjeta sobre ella, no a medio cuadro, y si hay un aviso arriba la pastilla de ritmo baja para no pisarlo.
 
 El `clip` se puede completar desde `regiones/<vídeo>.json` (`piezas.<id>.clip`: recorte, tapar…), que se mezcla sobre el de la hoja.
 

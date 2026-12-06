@@ -152,4 +152,34 @@ describe('solapes', () => {
     expect(s.piezas.map((p) => p.id)).toEqual([1, 2]);
     expect(s.piezas[1].desde).toBe(s.piezas[0].desde + 90);
   });
+
+  it('dos piezas a pantalla con un hueco corto entre ellas: la primera aguanta hasta la segunda', () => {
+    const t = toma({
+      grabar_pantalla: false,
+      piezas: [
+        pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 3}, entra_en_frase: 'uno dos', duracion_s: 1}),
+        pieza({id: 2, clip: {fichero: 'recursos/v/clip.mov', desde: 3, hasta: 6}, entra_en_frase: 'tres cuatro cinco seis', duracion_s: 3}),
+      ],
+    });
+    const s = plan(t, soloCamara({recursos: {'1': SRC, '2': SRC}})).segmentos[0];
+    const [a, b] = s.piezas;
+    expect(b.desde - a.desde).toBeLessThan(60);
+    expect(a.desde + a.duracion).toBe(b.desde);
+    expect((s.composicion ?? []).every((c) => c.composicion === 'pantalla' || c.desde + c.duracion <= a.desde || c.desde >= b.desde + b.duracion)).toBe(true);
+  });
+
+  it('un glosario encima de una pieza a pantalla va como tarjeta, no a medio cuadro', () => {
+    const t = toma({
+      grabar_pantalla: false,
+      piezas: [
+        pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 6}, entra_en_frase: 'uno dos', duracion_s: 6}),
+        pieza({id: 2, tipo: 'glosario', texto: 'Término\ndefinición', glosario_n: 3, entra_en_frase: 'tres cuatro cinco seis'}),
+        pieza({id: 3, tipo: 'glosario', texto: 'Otro\ndefinición', glosario_n: 4, entra_en_frase: 'siete ocho nueve diez'}),
+      ],
+    });
+    const s = plan(t, soloCamara()).segmentos[0];
+    const [, g1, g2] = s.piezas;
+    expect(g1.composicion).toBeNull();
+    expect(g2.composicion).toBe('dividido');
+  });
 });
