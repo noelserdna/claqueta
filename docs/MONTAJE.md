@@ -105,7 +105,7 @@ Cualquier otro campo se conserva y se ignora.
 | `tabla` | slide | Pantalla completa. Tabla Markdown: `a \| b \| c` por fila, con o sin barras en los extremos y con o sin la fila `---`. La primera fila es la cabecera. Las líneas sin barra de antes son título; las de después, pie. |
 | `analogia` | slide | Tarjeta centrada con el texto sobre el fondo oscurecido (título + líneas). |
 | `rotulo_inferior` | rótulo | Placa abajo a la izquierda. La primera línea, fuerte; las demás, más pequeñas. |
-| `glosario` | glosario | Ficha arriba a la derecha con «Glosario · n.º N». El texto es `TÉRMINO: definición`; una línea `Glosario · n.º N` dentro del texto se descarta. |
+| `glosario` | glosario | Término grande en el hueco del plano dividido, o ficha arriba a la derecha sobre la captura (§3), con «Glosario · n.º N». El texto es `TÉRMINO: definición` o el TÉRMINO en la primera línea y la definición en la segunda; la marca `Glosario · n.º N` se quita y lo que traiga detrás es definición. |
 | `aviso` | aviso | Banda con un signo de admiración, arriba a la izquierda. |
 | `captura_señalada` | slide | Escena de pantalla (§6): la grabación de la toma o el recurso, con zoom, marcas y tapar, en el plano `pantalla`. Sin fuente: marcador solo en maqueta. |
 | `inserto` | slide | Igual, pero si `recurso` cita un fichero de código se prefiere la escena de código (§6.3). |
@@ -123,7 +123,7 @@ Lo hace `construirPlan(montaje, tomas, opciones)` (`montador/src/plan/`), una fu
 5. **Entrada de cada pieza** = fotograma en que empieza su frase `entra_en_frase`. Si la frase no existe, entra al inicio y el plan avisa.
 6. **Salida de cada pieza** = `duracion_s`; si no trae, hasta la siguiente pieza de su carril o el final de la toma. Ninguna pieza pasa del final de su toma.
 7. **Carriles y solapes.** Hay cinco carriles encima del fondo: `slide` (pantalla completa), `rotulo`, `glosario`, `aviso` y `marcador`. Carriles distintos conviven. Dentro de un carril **la pieza nueva sustituye** a la que estaba. Dos piezas del mismo carril que entran en la misma frase se ponen en fila. Lo que quede con menos de 0,4 s se descarta, con aviso.
-8. **Slides antes de la voz.** Una `slide` con `entra_en_frase: null` cuya nota `montaje` contenga «portada» o «antes» no se superpone: **alarga** la línea de tiempo por delante de la toma (`duracion_s`, o 3 s). La voz y los clips empiezan cuando acaba.
+8. **Portadas («antes de la voz»).** Una `slide` con `entra_en_frase: null` cuya nota `montaje` contenga «portada» o «antes» abre la toma (`duracion_s`, o 3 s; varias, en fila) **encima de la voz**, en plano dividido con el presentador hablando. No alarga la línea de tiempo: el vídeo nunca se queda sin presentador (antes se añadían segundos sin cámara y la tarjeta salía vacía).
 9. **Maqueta.** Una toma sin `tiempos.json` dura `duracion_estimada_s`; las frases se reparten en proporción a su número de palabras, y las palabras dentro de la frase, a sus letras.
 
 El plan se guarda en JSON al lado del MP4 (`<salida>.plan.json`). Cada segmento trae su recorte, sus clips, sus frases y sus piezas con `desde` y `duracion` en fotogramas del segmento, y `t_s` (segundo del vídeo final) para leerlo de un vistazo. `avisos` recoge lo que no cuadra; `notas`, lo que queda por hacer a mano.
@@ -155,14 +155,17 @@ Se elige solo, por pieza, mientras la pieza está en pantalla:
 - toma de cámara sin piezas → `camara`; toma de pantalla/demo sin piezas → `pantalla`;
 - `captura_señalada`, `inserto` y cualquier recurso → `pantalla`;
 - `slide`, `tabla`, `analogia`, código → `dividido`; una `slide` con alguna línea (después del título) de la forma `49 % · etiqueta` → `dato`;
-- `glosario` → `dividido` sobre cámara; sobre pantalla va como ficha arriba a la derecha sin cambiar el plano;
+- `glosario` → si cuando entra se ve la captura (plano `pantalla`), **ficha** arriba a la derecha sobre ella, solo mientras se vea la captura; si no, **grande** en el hueco del plano dividido, solo hasta que vuelva la captura. Si de eso queda menos de 1,5 s pasa al tramo siguiente, y si no hay ninguno no se monta (nota en el plan). Nunca queda a caballo entre los dos;
+- el **hueco del contenido es de una sola pieza**: un glosario que entra mientras se ve una slide, tabla, analogía o dato la **interrumpe** y la slide vuelve después (la segunda parte lleva el id `<id>~2`); los trozos de menos de 1,5 s se quitan. El código no se parte: el glosario espera a que acabe;
 - rótulo, aviso y marcador no cambian el plano.
 
 `plano` en la pieza (en la hoja o en `regiones/`) lo fuerza. Entre planos **no hay cortes**: la tarjeta crece o encoge desde donde estaba (`planos.transicion` fotogramas, curva suave) y el contenido aparece debajo.
 
 En una slide, lo que vaya entre asteriscos (`Validar *mensajes*`) sale en el color de énfasis.
 
-Zonas fijas del cuadro: logo (si el tema lo trae) arriba a la derecha, glosario debajo, avisos y marcadores arriba a la izquierda, indicador de acelerado arriba en el centro, rótulo abajo a la izquierda, subtítulos (`--subtitulos`) abajo en el centro, apartados de la tarjeta.
+Zonas del cuadro (`src/escenas/cajas.ts`, lo mismo para pintar y para verificar): logo (si el tema lo trae) arriba a la derecha, ficha de glosario debajo, avisos y marcadores arriba a la izquierda, indicador de acelerado arriba en el centro, rótulo abajo a la izquierda, subtítulos (`--subtitulos`) abajo en el centro. Ninguna de ellas pisa al presentador: el rótulo, el aviso y la ficha se apartan de la tarjeta en todas las posiciones por las que pasa mientras se ven (con la tarjeta abajo a la izquierda, el rótulo va a su derecha; en el plano dividido, el rótulo se acorta hasta la tarjeta) y, con la cámara a pantalla completa, de la cara (zona central `[0.36, 0.04, 0.28, 0.62]`). Si a la vez que una pieza del hueco sale un rótulo o un aviso, el hueco pierde esa franja; lo que no quepa en su hueco se pinta más pequeño (mismo ancho, misma partición en líneas). El texto se mide con los anchos de letra de la tipografía del tema (Poppins, sacados de sus ficheros; otra tipografía, con un ancho medio holgado).
+
+Al salir del plano pantalla, la captura se desvanece **quieta en el último fotograma** de su pieza, con lo tapado: no asoma el hueco vacío de la toma («Pantalla · sin grabar» solo sale en maqueta).
 
 ## 4. El tema: `<proyecto>/tema.json`
 
@@ -283,6 +286,7 @@ node bin/claqueta-montar.mjs 15-1.3.70 --proyecto ~/curso --maqueta --estudio
 - `--repos <carpeta>`: dónde están clonados los repositorios que citan las piezas de código (`repo@ref:ruta`); se lee con `git show`, sin tocar la copia de trabajo.
 - `--tema otro.json` usa otro tema; `--tema no`, el de Claqueta.
 - `--concurrencia` es 4 como mucho. `--escala 0.5` renderiza a 960×540 para una prueba rápida.
+- Antes de renderizar se **verifica el plan** (§9); con errores no renderiza (`--sin-verificar` para hacerlo igual). Con `--solo-plan` también verifica y sale con error si los hay.
 - `node bin/claqueta-montar.mjs --ayuda` lista todas las opciones.
 - Tests del cálculo: `npm test`.
 
@@ -379,7 +383,7 @@ La forma estructurada de decir qué se enseña. El texto libre (de dónde sale, 
 | `tapar` | Regiones que se tapan, con `desde`/`hasta` en **segundos del fichero** (en una imagen, desde que entra la pieza). Sin `hasta`, o si pasa del final del tramo, hasta que sale la pieza. `que` resuelve el `tapar` de texto de la toma. |
 | `nota` | Texto libre; no se usa. |
 
-Cuando el tramo se acaba antes que la pieza, el último fotograma se queda quieto hasta que la pieza sale (no se vuelve al fondo). Mientras el clip va a ×1,5 o más, sale la pastilla «▶▶ ×N» arriba en el centro. La pieza dura lo que diga la hoja (`duracion_s`, `sale_en_frase` o hasta la siguiente de su carril), no lo que dure el clip. Si entre dos piezas a pantalla completa queda un hueco de un segundo o menos, la primera aguanta hasta la segunda (no asoma el fondo un instante). Un glosario que cae encima de una pieza a pantalla va como tarjeta sobre ella, no a medio cuadro, y si hay un aviso arriba la pastilla de ritmo baja para no pisarlo.
+Cuando el tramo se acaba antes que la pieza, el último fotograma se queda quieto hasta que la pieza sale (no se vuelve al fondo). Mientras el clip va a ×1,5 o más, sale la pastilla «▶▶ ×N» arriba en el centro. La pieza dura lo que diga la hoja (`duracion_s`, `sale_en_frase` o hasta la siguiente de su carril), no lo que dure el clip. Si entre dos piezas a pantalla completa queda un hueco de un segundo o menos, la primera aguanta hasta la segunda (no asoma el fondo un instante). Un glosario que entra sobre una pieza a pantalla va como ficha sobre ella (§3), y si hay un aviso arriba la pastilla de ritmo baja para no pisarlo.
 
 El `clip` se puede completar desde `regiones/<vídeo>.json` (`piezas.<id>.clip`: recorte, tapar…), que se mezcla sobre el de la hoja.
 
@@ -446,3 +450,17 @@ systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.time
 ```
 
 `--simular` dice qué montaría sin montar nada; `--video <id>` mira solo ese vídeo.
+
+## 9. Verificación del plan
+
+`src/escenas/verificar.ts` recorre el vídeo **fotograma a fotograma** con la misma geometría que las escenas (`src/escenas/cajas.ts`: tarjeta del presentador y sus transiciones, hueco del contenido, rótulos, avisos, fichas, pastilla de ritmo, cajas de texto medidas con la tipografía del tema) y comprueba:
+
+| Regla | Error si… |
+|---|---|
+| `camara` | algún fotograma no tiene clip de cámara (salvo tomas grabadas a propósito sin ella: aviso); la tarjeta queda pequeña; un rótulo, aviso, ficha, pastilla o elemento gráfico tapa la tarjeta, o la cara con la cámara a pantalla completa |
+| `solape` | dos cajas de texto se pisan; una pieza del hueco se pinta mientras el plano es otro (p. ej. un glosario grande encima de la captura); una ficha de glosario fuera del plano pantalla |
+| `fuera` | algo se sale de la pantalla, o el contenido de su hueco |
+| `tapar` | un fotograma enseña un segundo del clip que su `tapar` (hoja + regiones) manda tapar y no está tapado; incluye la captura quieta mientras se desvanece |
+| `vacio` | el plano pantalla no tiene nada que enseñar (sale el hueco vacío). Aviso: un plano dividido sin contenido |
+
+Los fotogramas seguidos con el mismo problema salen en una línea (`m:ss.s (+duración) toma N [regla] …`). El resultado queda en el plan (`verificacion`). Las tomas en maqueta sin cámara dan un aviso por toma, no error. Lo que no puede comprobar: que el clip corresponda a lo que se dice y la calidad de lo grabado; eso, mirando el vídeo.

@@ -29,6 +29,19 @@ describe('leerGlosario', () => {
     expect(g.termino).toBe('POWERSHELL');
     expect(g.entradilla).toEqual(['Windows: PowerShell']);
   });
+  it('término en la primera línea y definición en la segunda', () => {
+    expect(leerGlosario('PETICIÓN\nTarea concreta + «sabré que está bien si…»')).toEqual({
+      termino: 'PETICIÓN',
+      definicion: 'Tarea concreta + «sabré que está bien si…»',
+      entradilla: [],
+    });
+    // Aunque la definición traiga dos puntos, el término es la primera línea en mayúsculas.
+    expect(leerGlosario('MODO MANUAL / MODO AUTOMÁTICO\nAutomático: el de arranque · Manual: pregunta').termino).toBe('MODO MANUAL / MODO AUTOMÁTICO');
+    expect(leerGlosario('/rewind\nDeshace lo que el agente editó')).toMatchObject({termino: '/rewind', definicion: 'Deshace lo que el agente editó'});
+  });
+  it('la marca «Glosario · n.º» se quita y lo de detrás es la definición', () => {
+    expect(leerGlosario('EVAL\nGlosario · n.º 109 — un examen con plantilla')).toMatchObject({termino: 'EVAL', definicion: 'un examen con plantilla'});
+  });
   it('sin dos puntos, todo es el término', () => {
     expect(leerGlosario('Contexto').termino).toBe('Contexto');
   });

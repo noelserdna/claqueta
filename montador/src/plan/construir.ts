@@ -1,6 +1,6 @@
 import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
 import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
-import {composicionBase, composicionDePieza, ESQUINAS, tramosDeComposicion} from './composicion';
+import {composicionBase, composicionDePieza, ESQUINAS, repartirCuadro, tramosDeComposicion} from './composicion';
 import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
 import {enRecorte, intervaloTapar, planDeClip, tramoDeClip} from './clip';
 import {construirRitmo, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
@@ -50,6 +50,8 @@ export const OPCIONES_POR_DEFECTO = {
 /** Hueco máximo entre dos piezas a pantalla completa que se rellena alargando la primera. */
 const HUECO_PANTALLA_S = 1;
 const MINIMO_PIEZA_S = 0.4;
+/** Lo mínimo que tiene que quedar de una pieza que se parte o se ajusta para no pisar otra. */
+const MINIMO_TROZO_S = 1.5;
 /** Lo que dura una pieza sin duración cuando otra del mismo carril entra a la vez. */
 const PIEZA_POR_DEFECTO_S = 4;
 /** Tope de lo que se enseña una acción en la animática. */
@@ -161,12 +163,15 @@ const construirSegmento = (
     return true;
   });
   const fotogramasDe = (s: number) => Math.max(1, Math.round(s * fps));
-  let antes = 0;
+  // Las portadas («antes de la voz») abren la toma, una detrás de otra, ya con el presentador hablando: el vídeo
+  // nunca se queda sin él (ESTILO: sale siempre en imagen). No alargan el segmento.
+  const antes = 0;
   const entradasAntes = new Map<number, number>();
+  let colaPortadas = 0;
   piezasHoja.forEach((p, k) => {
     if (!vaAntesDeLaVoz(p)) return;
-    entradasAntes.set(k, antes);
-    antes += fotogramasDe(p.duracion_s && p.duracion_s > 0 ? p.duracion_s : o.duracion_portada_s);
+    entradasAntes.set(k, colaPortadas);
+    colaPortadas += fotogramasDe(p.duracion_s && p.duracion_s > 0 ? p.duracion_s : o.duracion_portada_s);
   });
   const ritmo = construirRitmo(t0, t1, acelerados, fps, antes);
   const cuerpo = Math.max(1, ritmo.reduce((n, r) => n + r.duracion, 0));
@@ -456,11 +461,6 @@ const construirSegmento = (
   for (const p of piezas) {
     p.composicion = composicionDePieza(p, especialesHoja(p, piezasHoja)?.plano, baseEn(p.desde));
   }
-  // Un glosario que cae encima de una pieza a pantalla completa va como tarjeta sobre ella, no a medio cuadro.
-  for (const g of piezas.filter((p) => p.escena === 'glosario' && p.composicion === 'dividido')) {
-    const encima = piezas.some((p) => p !== g && p.composicion === 'pantalla' && p.desde < g.desde + g.duracion && g.desde < p.desde + p.duracion);
-    if (encima) g.composicion = null;
-  }
   // Dos piezas a pantalla completa separadas por un hueco corto: la primera aguanta hasta la segunda,
   // para que no asome el fondo un instante entre ambas.
   const aPantalla = piezas.filter((p) => p.composicion === 'pantalla').sort((x, y) => x.desde - y.desde);
@@ -474,6 +474,10 @@ const construirSegmento = (
       a.duracion += hueco;
     }
   }
+  // El cuadro se reparte: el glosario va de ficha sobre la captura o grande en el hueco, y en el hueco no caben dos.
+  const reparto = repartirCuadro(piezas, (f) => composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano}) === 'pantalla', Math.round(MINIMO_TROZO_S * fps));
+  piezas.splice(0, piezas.length, ...reparto.piezas);
+  notas.push(...reparto.notas);
   const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);
   for (const p of toma.pendientes ?? []) notas.push(`pendiente: ${p}`);

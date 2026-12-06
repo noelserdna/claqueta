@@ -17,8 +17,8 @@ export interface PlanClip {
   congelar_s: number;
   /** Multiplicador global que puso `ajustar` (1 si no hizo falta). */
   ajuste: number;
-  /** Segundo del fichero → fotograma de la pieza. */
-  fotograma: (s: number) => number;
+  /** Segundo del fichero → fotograma de la pieza (redondeado; `Math.floor`/`Math.ceil` para cubrir de más). */
+  fotograma: (s: number, redondeo?: (x: number) => number) => number;
 }
 
 interface Trozo {
@@ -64,7 +64,7 @@ const trozosDe = (a: number, b: number, acelerar: ClipMontaje['acelerar']): Troz
  */
 export const planDeClip = (c: ClipMontaje, duracion: number, fps: number, largo_s?: number | null, imagen = false): PlanClip => {
   if (imagen) {
-    return {tramos: [], reproduce: 0, congelar_s: 0, ajuste: 1, fotograma: (s) => Math.max(0, Math.min(duracion, Math.round(s * fps)))};
+    return {tramos: [], reproduce: 0, congelar_s: 0, ajuste: 1, fotograma: (s, r = Math.round) => Math.max(0, Math.min(duracion, r(s * fps)))};
   }
   const {a, b} = tramoDeClip(c, largo_s);
   const trozos = trozosDe(a, b, c.acelerar).filter((t) => Number.isFinite(t.f));
@@ -87,13 +87,13 @@ export const planDeClip = (c: ClipMontaje, duracion: number, fps: number, largo_
   }
   const reproduce = Math.min(duracion, desde);
   // Segundo del fichero → fotograma: dentro de un trozo, a su ritmo; en un corte, al principio del trozo siguiente.
-  const fotograma = (s: number): number => {
+  const fotograma = (s: number, redondeo: (x: number) => number = Math.round): number => {
     if (s <= a) return 0;
     if (s >= b) return duracion;
     for (const t of tramos) {
       const fin = t.origen_s + (t.duracion / fps) * t.factor;
       if (s < t.origen_s) return t.desde;
-      if (s < fin) return Math.min(duracion, t.desde + Math.round(((s - t.origen_s) / t.factor) * fps));
+      if (s < fin) return Math.min(duracion, t.desde + redondeo(((s - t.origen_s) / t.factor) * fps));
     }
     return reproduce;
   };
@@ -120,9 +120,13 @@ export const desdeRecorte = (r: Region, recorte: Region | null | undefined): Reg
   return [rx + r[0] * rw, ry + r[1] * rh, r[2] * rw, r[3] * rh];
 };
 
-/** Intervalo de un `tapar` del clip en fotogramas de la pieza, o null si no cae dentro. */
+/**
+ * Intervalo de un `tapar` del clip en fotogramas de la pieza, o null si no cae dentro. Redondea hacia fuera: tapa
+ * todo fotograma que enseñe un segundo de [desde, hasta) aunque caiga entre dos (con el clip acelerado, un fotograma
+ * de menos deja ver el dato).
+ */
 export const intervaloTapar = (t: TaparClip, p: PlanClip, duracion: number, b_s: number): [number, number] | null => {
-  const a = typeof t.desde === 'number' ? p.fotograma(t.desde) : 0;
-  const fin = typeof t.hasta === 'number' && t.hasta < b_s ? p.fotograma(t.hasta) : duracion;
+  const a = typeof t.desde === 'number' ? p.fotograma(t.desde, Math.floor) : 0;
+  const fin = typeof t.hasta === 'number' && t.hasta < b_s ? p.fotograma(t.hasta, Math.ceil) : duracion;
   return fin > a ? [a, Math.min(fin, duracion)] : null;
 };

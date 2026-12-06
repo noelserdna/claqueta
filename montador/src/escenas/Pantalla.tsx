@@ -5,6 +5,7 @@ import {Freeze, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVide
 import type {ClipPlan, MarcaPlan, PiezaPlan, Segmento, TaparPlan, TramoRitmo} from '../plan/tipos';
 import {useTema} from './contexto';
 import {contener, encuadreEn, regionEnArea} from './encuadre';
+import {pantallaEn, piezasDePantalla, tapasEn} from './cajas';
 import type {Efecto, Encuadre, Rect} from './encuadre';
 import {conAlfa, contraste, css, mezclar} from './tema';
 import type {Tema} from './tema';
@@ -339,25 +340,33 @@ const MedioDeRecurso: React.FC<{pieza: PiezaPlan}> = ({pieza}) => {
  * - el encuadre (zoom a la región o ken burns) con transiciones suaves;
  * - las regiones tapadas y las marcas de la pieza activa, en coordenadas del área (no engordan con el zoom).
  */
-export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: number}> = ({segmento, area, opacidad}) => {
+export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: number; maqueta?: boolean}> = ({segmento, area, opacidad, maqueta = true}) => {
   const frame = useCurrentFrame();
   const tema = useTema();
   const transicion = Math.round(tema.planos.transicion * 1.2);
-  const piezas = segmento.piezas.filter((p) => p.escena === 'pantalla' && p.pantalla && p.composicion === 'pantalla');
+  const piezas = piezasDePantalla(segmento);
   const cajaToma = contener(segmento.aspecto_pantalla ?? 16 / 9, area.w, area.h);
   const cajaDe = (p: PiezaPlan) => (p.pantalla!.fuente === 'toma' ? cajaToma : contener(p.pantalla!.aspecto, area.w, area.h));
+  // Al salir del plano pantalla, la captura se desvanece quieta en el último fotograma de su pieza (con lo tapado):
+  // nunca asoma el hueco vacío de la toma ni un destello del fondo.
+  const cola = (p: PiezaPlan) => {
+    const fin = p.desde + p.duracion;
+    const siguiente = Math.min(...piezas.filter((q) => q.desde >= fin).map((q) => q.desde), Infinity);
+    return Math.max(0, Math.min(transicion, siguiente - fin));
+  };
   const efectos: Efecto[] = piezas.map((p) => ({
     desde: p.desde,
-    hasta: p.desde + p.duracion,
+    hasta: p.desde + p.duracion + cola(p),
     zoom: p.pantalla!.zoom,
     caja: cajaDe(p),
     kenBurns: !p.pantalla!.zoom,
   }));
   if (opacidad <= 0.001) return null;
   const e: Encuadre = encuadreEn(frame, efectos, area.w, area.h, transicion);
-  const activa = piezas.find((p) => p.desde <= frame && frame < p.desde + p.duracion) ?? null;
+  const vista = pantallaEn(segmento, frame, tema);
+  const activa = vista?.pieza ?? null;
   const caja = activa ? cajaDe(activa) : cajaToma;
-  const tapas = (segmento.tapar ?? []).filter((t) => t.desde <= frame && frame < t.desde + t.duracion);
+  const tapas = tapasEn(segmento, frame, tema);
   const pantalla = segmento.clips.pantalla;
   return (
     <div
@@ -378,19 +387,21 @@ export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: n
         <div style={{position: 'absolute', left: cajaToma.x, top: cajaToma.y, width: cajaToma.w, height: cajaToma.h, background: tema.color.fondo}}>
           {pantalla ? (
             <PistaConRitmo clip={pantalla} ritmo={segmento.ritmo} encaje="fill" nombre="Pantalla" />
-          ) : (
+          ) : maqueta ? (
             <SinPantalla segmento={segmento} />
-          )}
+          ) : null}
         </div>
         {piezas
           .filter((p) => p.pantalla!.fuente === 'recurso' && p.recurso_src)
           .map((p) => {
             const c = cajaDe(p);
             return (
-              <Sequence key={String(p.id)} from={p.desde} durationInFrames={p.duracion} layout="none" name={`Recurso ${p.id}`}>
+              <Sequence key={String(p.id)} from={p.desde} durationInFrames={p.duracion + cola(p)} layout="none" name={`Recurso ${p.id}`}>
                 <div style={{position: 'absolute', left: 0, top: 0, width: area.w, height: area.h, background: tema.color.fondo}}>
                   <div style={{position: 'absolute', left: c.x, top: c.y, width: c.w, height: c.h}}>
-                    <MedioDeRecurso pieza={p} />
+                    <Quieto desde={p.duracion}>
+                      <MedioDeRecurso pieza={p} />
+                    </Quieto>
                   </div>
                 </div>
               </Sequence>
@@ -400,13 +411,19 @@ export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: n
       {tapas.map((t, k) => (
         <Tapa key={k} tapa={t} rect={regionEnArea(t.region, caja, e)} f={frame - t.desde} />
       ))}
-      {activa
+      {activa && vista && !vista.quieta
         ? activa.pantalla!.marcas
-            .filter((m) => m.desde <= frame - activa.desde && frame - activa.desde < m.desde + m.duracion)
-            .map((m, k) => <Marca key={k} marca={m} rect={regionEnArea(m.region, caja, e)} area={area} f={frame - activa.desde - m.desde} />)
+            .filter((m) => m.desde <= vista.f && vista.f < m.desde + m.duracion)
+            .map((m, k) => <Marca key={k} marca={m} rect={regionEnArea(m.region, caja, e)} area={area} f={vista.f - m.desde} />)
         : null}
     </div>
   );
+};
+
+/** A partir del fotograma `desde` (de su secuencia), el contenido se queda quieto en el anterior. */
+const Quieto: React.FC<{desde: number; children: React.ReactNode}> = ({desde, children}) => {
+  const f = useCurrentFrame();
+  return f >= desde ? <Freeze frame={Math.max(0, desde - 1)}>{children}</Freeze> : <>{children}</>;
 };
 
 /** «×4» mientras la pantalla va acelerada. */

@@ -6,12 +6,15 @@ import {useEntradaSalida, useEscalonado} from './animacion';
 import {Codigo} from './Codigo';
 import {useCaja, useEtiqueta, useTema} from './contexto';
 import {LINEA_DATO} from '../plan/composicion';
+import {ANCHO_AVISO, ANCHO_ROTULO} from './cajas';
 import {css, fondoDeMarca} from './tema';
 import type {Tema} from './tema';
 import {encoger, leerGlosario, leerTabla, lineas, recortar} from './texto';
 
 export interface PropsPieza {
   pieza: PiezaPlan;
+  /** Ancho máximo que le deja la disposición (rótulo y aviso, para no llegar a la tarjeta del presentador). */
+  ancho?: number;
 }
 
 const base = (tema: Tema): React.CSSProperties => ({
@@ -86,7 +89,7 @@ export const Pastilla: React.FC<{children: React.ReactNode; tam?: number; estilo
 
 // --- Rótulo inferior ----------------------------------------------------------
 /** Placa abajo a la izquierda. Deja libre la esquina derecha para el círculo de la cámara. */
-export const RotuloInferior: React.FC<PropsPieza> = ({pieza}) => {
+export const RotuloInferior: React.FC<PropsPieza> = ({pieza, ancho}) => {
   const tema = useTema();
   const {opacidad, desplazamiento} = useEntradaSalida(pieza.duracion);
   const [primera = '', ...resto] = lineas(pieza.texto);
@@ -97,7 +100,8 @@ export const RotuloInferior: React.FC<PropsPieza> = ({pieza}) => {
         opacity: opacidad,
         translate: `0px ${desplazamiento}px`,
         display: 'flex',
-        maxWidth: 1340,
+        maxWidth: ancho ?? ANCHO_ROTULO,
+        boxSizing: 'border-box',
         background: tema.color.placa,
         border: `2px solid ${tema.color.linea}`,
         borderRadius: tema.radio.placa,
@@ -449,7 +453,7 @@ const useEscalonadoSeguro = (k: number, duracion: number, frame: number) =>
   );
 
 // --- Aviso ----------------------------------------------------------------------
-export const Aviso: React.FC<PropsPieza> = ({pieza}) => {
+export const Aviso: React.FC<PropsPieza> = ({pieza, ancho}) => {
   const tema = useTema();
   const {opacidad, desplazamiento} = useEntradaSalida(pieza.duracion);
   const c = tema.color.aviso;
@@ -463,7 +467,8 @@ export const Aviso: React.FC<PropsPieza> = ({pieza}) => {
         display: 'flex',
         alignItems: 'center',
         gap: 22,
-        maxWidth: 1080,
+        maxWidth: ancho ?? ANCHO_AVISO,
+        boxSizing: 'border-box',
         background: c.fondo,
         color: c.tinta,
         border: `3px solid ${c.borde}`,

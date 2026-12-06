@@ -64,12 +64,27 @@ export interface GlosarioLeido {
   definicion: string;
 }
 
-/** «TÉRMINO: definición», con líneas sueltas delante y la línea «Glosario · n.º 7» fuera. */
+/** Quita de una línea la marca «Glosario · n.º 7 —» (y deja lo que venga detrás, que suele ser la definición). */
+const sinMarcaGlosario = (l: string): string =>
+  /^glosario\b/i.test(l) ? l.replace(/^glosario\s*[·:]?\s*(n\.?\s*º\s*)?[\d\s·,y]*\s*[—–:·-]?\s*/i, '').trim() : l;
+
+const esMayusculas = (s: string) => s === s.toUpperCase() && /\p{L}/u.test(s);
+
+/**
+ * Término y definición de un glosario. Formatos de las hojas:
+ * - «TÉRMINO: definición», con líneas sueltas delante;
+ * - «TÉRMINO» en la primera línea (en mayúsculas o sin dos puntos) y la definición en la segunda;
+ * - la marca «Glosario · n.º 7 — …» se quita (la pastilla ya lleva el número) y lo que traiga detrás es definición.
+ */
 export const leerGlosario = (texto: string): GlosarioLeido => {
-  const utiles = lineas(texto).filter((l) => !/^glosario\b/i.test(l));
+  const utiles = lineas(texto).map(sinMarcaGlosario).filter(Boolean);
   // Si hay varias líneas con dos puntos, manda la que trae el término en mayúsculas.
   const candidatas = utiles.map((l) => /^([^:]{1,48}):\s+\S/.exec(l)?.[1] ?? null);
-  const enMayusculas = candidatas.findIndex((c) => c !== null && c === c.toUpperCase() && /\p{L}/u.test(c));
+  const enMayusculas = candidatas.findIndex((c) => c !== null && esMayusculas(c));
+  const primeraSola = utiles.length > 0 && candidatas[0] === null && (esMayusculas(utiles[0]) || candidatas.every((c) => c === null));
+  if (enMayusculas < 0 && primeraSola) {
+    return {termino: utiles[0], definicion: utiles[1] ?? '', entradilla: utiles.slice(2)};
+  }
   const k = enMayusculas >= 0 ? enMayusculas : candidatas.findIndex((c) => c !== null);
   if (k < 0) return {entradilla: utiles.slice(1), termino: utiles[0] ?? '', definicion: ''};
   const [, termino, definicion] = /^([^:]+):\s+(.*)$/.exec(utiles[k])!;

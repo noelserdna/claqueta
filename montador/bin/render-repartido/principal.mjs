@@ -60,7 +60,7 @@ const leerArgs = (argv) => {
       continue;
     }
     resto.push(a);
-    const necesitaValor = !['maqueta', 'sin-normalizar', 'estudio', 'solo-plan', 'subtitulos', 'marcadores', 'sin-marcadores', 'ayuda', 'help'].includes(k);
+    const necesitaValor = !['maqueta', 'sin-normalizar', 'sin-verificar', 'estudio', 'solo-plan', 'subtitulos', 'marcadores', 'sin-marcadores', 'ayuda', 'help'].includes(k);
     if (necesitaValor && v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
       v = argv[++i];
       resto.push(v);

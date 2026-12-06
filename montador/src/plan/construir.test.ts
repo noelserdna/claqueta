@@ -140,18 +140,21 @@ describe('piezas', () => {
     expect(p.desde + p.duracion).toBe(300);
   });
 
-  it('una slide «antes de la voz» alarga la línea de tiempo', () => {
+  it('una slide «antes de la voz» abre la toma ya con la voz: no alarga la línea de tiempo (el presentador sale siempre)', () => {
     const portada = pieza({id: 1, tipo: 'slide', duracion_s: 3, montaje: 'Portada: va ANTES de la voz de la toma 1.'});
+    const otra = pieza({id: 3, tipo: 'slide', duracion_s: 2, montaje: 'portada'});
     const rotulo = pieza({id: 2, entra_en_frase: 'uno dos', duracion_s: 1});
-    const plan = construirPlan({tomas: [toma({piezas: [portada, rotulo]}), toma({n: 2})]});
+    const plan = construirPlan({tomas: [toma({piezas: [portada, otra, rotulo]}), toma({n: 2})]});
     const [s1, s2] = plan.segmentos;
-    expect(s1.antes).toBe(90);
-    expect(s1.duracion).toBe(390);
-    expect(s1.piezas[0]).toMatchObject({id: 1, desde: 0, duracion: 90, antes_de_la_voz: true, carril: 'slide'});
-    expect(s1.piezas[1]).toMatchObject({id: 2, desde: 90});
-    expect(s1.frases[0].desde).toBe(90);
-    expect(s2.desde).toBe(390);
-    expect(plan.duracion).toBe(690);
+    expect(s1.antes).toBe(0);
+    expect(s1.duracion).toBe(300);
+    expect(s1.piezas.find((p) => p.id === 1)).toMatchObject({desde: 0, duracion: 90, antes_de_la_voz: true, carril: 'slide'});
+    // Las portadas van en fila.
+    expect(s1.piezas.find((p) => p.id === 3)).toMatchObject({desde: 90, duracion: 60});
+    expect(s1.piezas.find((p) => p.id === 2)).toMatchObject({desde: 0});
+    expect(s1.frases[0].desde).toBe(0);
+    expect(s2.desde).toBe(300);
+    expect(plan.duracion).toBe(600);
   });
 
   it('una slide que entra al inicio pero no es portada no alarga nada', () => {
@@ -262,12 +265,13 @@ describe('tomas grabadas (tiempos.json y toma.json)', () => {
     expect(s.clips.pantalla).toMatchObject({desde: 2, saltar: 0, duracion: 253});
   });
 
-  it('con portada, la voz y los clips empiezan después', () => {
+  it('con portada, la voz y la cámara empiezan con la toma: la portada va encima', () => {
     const portada = pieza({id: 1, tipo: 'slide', duracion_s: 2, montaje: 'portada'});
     const [s] = construirPlan({tomas: [toma({piezas: [portada]})]}, [entrada]).segmentos;
-    expect(s.antes).toBe(60);
-    expect(s.clips.voz?.desde).toBe(60);
-    expect(s.frases[0].desde).toBe(68);
+    expect(s.antes).toBe(0);
+    expect(s.clips.voz?.desde).toBe(0);
+    expect(s.clips.camara?.desde).toBe(0);
+    expect(s.piezas[0]).toMatchObject({desde: 0, duracion: 60, composicion: 'dividido'});
   });
 
   it('si falta el clip del plano, el plan queda como maqueta aunque haya tiempos', () => {
@@ -352,7 +356,8 @@ describe('fondo, acciones e intervalo', () => {
   it('el ejemplo entero', () => {
     const plan = construirPlan(ejemplo, [], {video: '01-demo'});
     expect(plan.video).toBe('01-demo');
-    expect(plan.duracion).toBe((3 + 10 + 10 + 9 + 10) * 30);
+    // La portada de 3 s ya no alarga: va encima de la primera toma.
+    expect(plan.duracion).toBe((10 + 10 + 9 + 10) * 30);
     // Solo avisa de las capturas que aún no tienen ni recurso ni pantalla.
     for (const a of plan.avisos) expect(a).toMatch(/(captura_señalada|inserto)\): no hay recurso/);
     const ultimo = plan.segmentos[3];

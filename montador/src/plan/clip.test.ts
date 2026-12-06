@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {desdeRecorte, enRecorte, planDeClip} from './clip';
+import {desdeRecorte, enRecorte, intervaloTapar, planDeClip} from './clip';
 import {construirPlan} from './construir';
 import {combinarRegiones} from './regiones';
 import type {EntradaToma, Montaje, PiezaMontaje, Tiempos, TomaMontaje} from './tipos';
@@ -47,6 +47,14 @@ const soloCamara = (extra: Partial<EntradaToma> = {}): EntradaToma => ({
 const plan = (t: TomaMontaje, e?: EntradaToma) => construirPlan({tomas: [t]} as Montaje, e ? [e] : [], {fps: FPS});
 
 describe('planDeClip', () => {
+  it('tapar redondea hacia fuera: con el clip acelerado no queda ningún fotograma con el dato a la vista', () => {
+    // ×2,4: el segundo 33,35 cae entre los fotogramas 4 (33,32 s) y 5 (33,4 s); el 4 todavía lo enseña.
+    const pc = planDeClip({fichero: 'x.mov', desde: 33, hasta: 43.8}, 135, FPS);
+    expect(pc.tramos[0].factor).toBe(2.4);
+    expect(intervaloTapar({region: [0, 0, 1, 1], desde: 5.3, hasta: 33.35}, pc, 135, 43.8)).toEqual([0, 5]);
+    expect(intervaloTapar({region: [0, 0, 1, 1], desde: 33.37, hasta: 40}, pc, 135, 43.8)).toEqual([4, 88]);
+  });
+
   it('ajustar: si el tramo no cabe, va más rápido lo justo; si sobra pieza, ×1 y se congela', () => {
     const largo = planDeClip({fichero: 'x.mov', desde: 10, hasta: 40}, 300, FPS);
     expect(largo.ajuste).toBe(3);

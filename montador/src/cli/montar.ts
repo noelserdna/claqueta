@@ -7,6 +7,7 @@ import {parseArgs} from 'node:util';
 import {combinarRegiones, construirPlan} from '../plan';
 import type {Montaje, Plan, Regiones} from '../plan';
 import {resolverTema} from '../escenas/tema';
+import {resumenVerificacion, verificarPlan} from '../escenas/verificar';
 import type {TemaProyecto} from '../escenas/tema';
 import {colorearCodigo} from './codigo';
 import {carpetaDelVideo, descubrir} from './descubrir';
@@ -42,6 +43,8 @@ const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
   --escala <n>            1 = 1920×1080; 0.5 para una prueba rápida
   --crf <n>               calidad H.264 (18; más alto = más pequeño)
   --sin-normalizar        no pasa el audio a −16 LUFS al acabar
+  --sin-verificar         renderiza aunque la verificación del plan encuentre errores (presentador tapado o
+                          fuera, textos que se pisan, cosas fuera de pantalla, zonas sin tapar)
 `;
 
 const fallo = (mensaje: string): never => {
@@ -100,6 +103,7 @@ const main = async () => {
       escala: {type: 'string'},
       crf: {type: 'string'},
       'sin-normalizar': {type: 'boolean', default: false},
+      'sin-verificar': {type: 'boolean', default: false},
       ayuda: {type: 'boolean', short: 'h', default: false},
       help: {type: 'boolean', default: false},
     },
@@ -185,6 +189,12 @@ const main = async () => {
     return fallo('Falta algún clip o la voz de alguna toma (mira los avisos). Con --maqueta se monta igual, con animática.');
   }
 
+  // 2b. Verificar el plan antes de renderizar: presentador siempre en imagen, textos sin pisarse, nada fuera de la
+  //     pantalla y lo que hay que tapar, tapado todo el rato que se ve.
+  const incidencias = verificarPlan(plan, temaResuelto, {hoja: montaje});
+  const errores = incidencias.filter((i) => i.nivel === 'error').length;
+  plan.verificacion = {errores, avisos: incidencias.length - errores, incidencias};
+
   // 3. Guardar el plan, a la vista.
   const salida = resolve(o.salida ?? join('out', `${video}${plan.maqueta ? '-maqueta' : ''}.mp4`));
   const rutaPlan = salida.replace(/\.[^.]+$/, '') + '.plan.json';
@@ -192,7 +202,11 @@ const main = async () => {
   mkdirSync(trabajo, {recursive: true});
   writeFileSync(rutaPlan, JSON.stringify(plan, null, 2));
   resumen(plan);
+  console.log(`\n${resumenVerificacion(incidencias)}`);
   console.log(`\nPlan: ${rutaPlan}`);
+  if (errores && !o['sin-verificar']) {
+    return fallo(`La verificación del plan encontró ${errores} error(es) (arriba). Corrige la hoja o las regiones; --sin-verificar renderiza igual.`);
+  }
   if (o['solo-plan']) return;
 
   // 3b. Aspecto: el tema lo pone el proyecto.

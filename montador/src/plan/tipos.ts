@@ -521,4 +521,10 @@ export interface Plan {
   subtitulos: boolean;
   segmentos: Segmento[];
   avisos: string[];
+  /** Resultado de la verificación antes de renderizar (escenas/verificar.ts). */
+  verificacion?: {
+    errores: number;
+    avisos: number;
+    incidencias: Array<{nivel: 'error' | 'aviso'; regla: string; toma: number; t_s: number; dura_s: number; mensaje: string}>;
+  };
 }
