@@ -136,8 +136,8 @@ for (const video of videos) {
     join(P, 'regiones', `${video}.json`),
     join(P, 'tema.json'),
     ...buenos.flatMap(([, b]) => b.ficheros),
-    ...dirsBuenos.map((d) => join(d, 'camara.proxy.mp4')),
   ];
+  // Los proxies no cuentan como cambio: un proxy nuevo de un vídeo ya montado no pide volver a montarlo (sale igual).
   const ultima = Math.max(...entradas.map(mtime));
   if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado
   log(`${video}: todas las tomas listas; montando…`);
