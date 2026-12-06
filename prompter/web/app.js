@@ -461,9 +461,10 @@ function pintarCabecera() {
   $('p-intento').textContent = prefs.modo ? '' : `intento ${intento}`;
   $('p-plano').textContent = t.plano !== 'cámara' && t.graba_pantalla === false ? `${t.plano} · solo cámara (la demo ya está grabada)` : t.plano;
   const e = $('p-estado');
-  const marca = u.estado !== 'buena' || !u.veredicto ? '' : u.veredicto === 'ok' ? ' ✓' : ` · ${u.veredicto}`;
+  const nota = u.veredicto === 'revisar' || u.veredicto === 'falsa';
+  const marca = u.estado !== 'buena' || !u.veredicto ? '' : u.veredicto === 'ok' ? ' ✓' : nota ? ' ✓ · nota' : ` · ${u.veredicto}`;
   e.textContent = u.estado === 'sin grabar' ? '' : u.estado + (u.incompleta ? ' (incompleta)' : '') + marca;
-  e.className = `chapa ${u.estado}${marca && u.veredicto !== 'ok' ? ` v-${u.veredicto}` : ''}`;
+  e.className = `chapa ${u.estado}${marca && u.veredicto !== 'ok' ? (nota ? ' v-nota' : ` v-${u.veredicto}`) : ''}`;
   e.title = u.diff_resumen ?? '';
   pintarRevisar();
   $('p-pagina').textContent = paginas > 1 ? `página ${pagina + 1}/${paginas} ${pagina < paginas - 1 ? '↓' : '↑'}` : '';
@@ -502,9 +503,9 @@ function pintarRevisar() {
   caja.hidden = !lista.length;
   if (!lista.length) return;
   const t = lista[0];
-  caja.className = t.veredicto;
+  caja.className = t.veredicto === 'error' ? 'error' : 'nota';
   const que = t.K > 1 ? `toma ${t.n} · trozo ${t.k}/${t.K}` : `toma ${t.n}`;
-  caja.replaceChildren(`${que}: ${t.diff_resumen ?? (t.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarla')}${lista.length > 1 ? `  (y ${lista.length - 1} más)` : ''}`);
+  caja.replaceChildren(`${que}: ${t.diff_resumen ?? 'nota del procesador (solo informa)'}${lista.length > 1 ? `  (y ${lista.length - 1} más)` : ''}`);
   const k = document.createElement('kbd'); k.textContent = 'V';
   caja.append(k, t.veredicto === 'error' ? ' ir a ella (en el tablero, N la reenvía)' : t.K > 1 ? ' volver a ese trozo' : ' volver a ella');
 }
@@ -767,7 +768,9 @@ function pintarTablero() {
     celda((t.estado === 'parcial' ? 'a medias' : t.estado) + (t.incompleta ? ' (incompleta)' : '') + enTrozos, t.estado === 'sin grabar' ? 'e-sin' : `e-${t.estado}`);
     celda(String(t.intentos));
     celda(mmss(t.duracion_s));
-    const v = celda(t.veredicto === 'ok' ? '✓' : t.veredicto === 'error' ? 'sin procesar · N reenvía' : (t.veredicto ?? '—'), t.veredicto ? `v-${t.veredicto}` : 'e-sin');
+    // El veredicto solo informa: lo marcado como bueno es bueno; «revisar»/«falsa» son una nota discreta, no un rojo.
+    const nota = t.veredicto === 'revisar' || t.veredicto === 'falsa';
+    const v = celda(t.veredicto === 'ok' ? '✓' : t.veredicto === 'error' ? 'sin procesar · N reenvía' : nota ? '✓ · nota' : (t.veredicto ?? '—'), nota ? 'v-nota' : t.veredicto ? `v-${t.veredicto}` : 'e-sin');
     if (t.diff_resumen && t.veredicto !== 'ok') {
       const d = document.createElement('div'); d.className = 'diff';
       d.textContent = t.diff_resumen;

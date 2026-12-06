@@ -52,7 +52,7 @@ Para probar sin contenido propio: `./claqueta --simulado` con el proyecto `ejemp
 | K | ocultar o mostrar la miniatura de la cámara |
 | + / − | tamaño de letra |
 | C | copiar el siguiente `>> teclear:` de la pantalla |
-| V | volver a la toma que el PC pide revisar |
+| V | volver a una toma con nota del PC (sugerencia: lo marcado como bueno ya vale) |
 | W | elegir la ventana que se graba |
 | T | tablero del vídeo (↑ ↓ e Intro para saltar a una toma; S enviar clips; L liberar espacio; N reenviar al PC) |
 | A | ajustes |
@@ -67,7 +67,7 @@ Una toma que no cabe entera en una pantalla del cristal se graba **por trozos** 
 
 - Se corta entre párrafos y, si no queda otra, entre frases; nunca a mitad de frase. Los trozos salen parejos.
 - Se mide con la columna del modo F en el cristal de 1024×600 (1000 px de ancho, todo el alto bajo la franja; letra semi-condensada e interlineado justo) y la letra elegida (+ −), nunca por debajo de 40 px: no se encoge la letra para meter más. Cada pantalla se llena antes de pasar a la siguiente: sale el mínimo de trozos y, con ese número, repartidos parejos. Cambiar la letra rehace el reparto de las tomas que aún no tienen ningún trozo grabado; las que sí, conservan el suyo (`toma-NN/trozos.json`).
-- El veredicto del PC es por trozo: «revisar» o «falsa» dicen qué trozo (`toma 4 · trozo 2/3: falta …`) y **V** lleva a ese trozo.
+- El veredicto del PC es por trozo y **solo informa**: lo que marcas como bueno es bueno y se monta igual. Si el PC deja una nota, dice qué trozo (`toma 4 · trozo 2/3: …`) y **V** lleva a ese trozo, por si quieres repetirlo; no hace falta.
 - Si en otra ventana más pequeña un trozo no cabe, la letra baja sola hasta un mínimo y, si aun así no cabe, se reparte en páginas (↓).
 - En las tomas cuya demo ya está grabada (piezas con `clip` en el montaje, o «solo cámara») no se enseñan las acciones (`▸ abrir:`, `teclear:`, «copiar»), tampoco en el aviso de la siguiente.
 
@@ -108,8 +108,8 @@ Pedal de tres botones (cualquiera que envíe teclas; se programa con la aplicaci
 Todo va en segundo plano y nunca frena la grabación. Si no hay conexión se sigue grabando y se pone al día después. El estado sale discreto en la cabecera: `✓ al día`, `↑ 3 pendientes`, `sin conexión con el PC`.
 
 - **Al marcar «buena»** se sube solo la carpeta de esa toma a `<pc>/entrada/<vídeo>/toma-NN-intento-K/` (`voz-16k.wav` y, lo último, `toma.json`). Las ya subidas se anotan en `<compartida>/.sincro.json` y no se vuelven a mandar.
-- **Veredictos**: mientras haya tomas subidas sin respuesta se baja `hecho/` cada 4 s. «ok» no molesta (✓ en el tablero); «revisar» o «falsa» de una toma ya pasada sale en una franja abajo («toma 4: falta “y nadie le miraba”») y **V** lleva a ella. Si el PC deja `error.json`, la toma sale como «el PC no pudo procesar la toma» y **N** en el tablero la reenvía.
-- **Clips** (los vídeos): se suben las tomas buenas a `<pc>/clips/<vídeo>/toma-NN/intento-K/` al salir del vídeo (Esc), al cerrar (Ctrl-C) o con **S** en el tablero. Con `--partial` y límite de ancho de banda (Ajustes, 20 000 KB/s por defecto), y solo cuando no se graba: si empieza una toma, la subida se corta y sigue después. Cada intento se da por subido cuando los tamaños coinciden en el PC.
+- **Veredictos**: mientras haya tomas subidas sin respuesta se baja `hecho/` cada 4 s. «ok» no molesta (✓ en el tablero). «revisar» o «falsa» son solo una nota discreta (en el tablero, «✓ · nota» en gris; abajo, una franja gris con lo que vio el PC) y **V** lleva a esa toma si quieres mirarla. Improvisar no es un fallo: el PC compara por contenido; «falsa» queda para fallos técnicos (sin voz). Si el PC deja `error.json`, la toma sale como «el PC no pudo procesar la toma» y **N** en el tablero la reenvía.
+- **Clips** (los vídeos): se suben **solos, en segundo plano**, en cuanto una toma o un trozo queda «buena» y no se está grabando, a `<pc>/clips/<vídeo>/toma-NN/[trozo-T/]intento-K/`; así el montaje automático no espera a que cierres el vídeo. También al salir del vídeo (Esc), al cerrar (Ctrl-C) o con **S** en el tablero. `clips_auto: false` (Ajustes) vuelve a lo de antes: solo Esc, Ctrl-C o S. Con `--partial` y límite de ancho de banda (Ajustes, 20 000 KB/s por defecto), y solo cuando no se graba: si empieza una toma, la subida se corta y sigue después. Cada intento se da por subido cuando los tamaños coinciden en el PC.
 
 `voz-16k.wav` (mono, 16 kHz) se genera con `ffmpeg` si está en el PATH; si no, es una copia de `voz.wav` y queda anotado en `toma.json`.
 

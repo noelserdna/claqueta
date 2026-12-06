@@ -19,6 +19,7 @@ const FICHEROS_CLIP = (f) => f.endsWith('.mov') || f === 'voz.wav';
  * @param {() => number} o.bwlimit            KB/s para los clips (0 = sin límite)
  * @param {() => Array<{video,toma,trozo,intento,dir,ficha}>} o.buenas   intentos buenos en disco (trozo: null si la toma va entera)
  * @param {(dir:string, clips:object) => void} o.marcarClips       anota el resultado en toma.json
+ * @param {() => boolean} [o.clipsAuto]           subir los clips solos en segundo plano (por defecto, sí)
  * @param {() => void} o.alCambiar
  * @param {(...a:any[]) => void} o.log
  */
@@ -258,7 +259,17 @@ export function crearSincro(o) {
     pasada(true).catch(() => {});
   }
 
-  const reloj = setInterval(() => { pasada().catch(() => {}); }, 4000);
+  // Clips en segundo plano: en cuanto hay una toma (o un trozo) buena sin subir y no se graba, se sube sola, con el
+  // límite de ancho de banda; si empieza una grabación se corta y sigue al parar. (`o.clipsAuto()` false: solo con S/Esc.)
+  let tClipsAuto = 0;
+  function clipsSolos() {
+    if (cerrado || clipsEnCurso || o.grabando() || !(o.clipsAuto?.() ?? true)) return;
+    if (Date.now() < Math.max(proximoIntento, tClipsAuto)) return;
+    if (!o.buenas().some((b) => !b.ficha.clips?.verificado)) return;
+    tClipsAuto = Date.now() + 20_000;
+    enviarClips().catch(() => {});
+  }
+  const reloj = setInterval(() => { pasada().catch(() => {}); clipsSolos(); }, 4000);
   reloj.unref();
   recontar();
   pasada(true).catch(() => {});
@@ -266,7 +277,7 @@ export function crearSincro(o) {
   return {
     estado,
     /** Hay algo nuevo que subir (se acaba de marcar una toma buena). */
-    avisar() { recontar(); pasada(true).catch(() => {}); },
+    avisar() { recontar(); pasada(true).catch(() => {}); setTimeout(clipsSolos, 3000).unref(); },
     recontar, enviarClips, pausar, reanudar, liberar, reenviar,
     clipsPendientes: () => o.buenas().filter((b) => !b.ficha.clips?.verificado).length,
     cerrar() { cerrado = true; clearInterval(reloj); procClips?.kill('SIGTERM'); },

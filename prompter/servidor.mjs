@@ -91,6 +91,7 @@ const CONFIG_BASE = {
   auto_avance: false,                   // al parar, marcar buena y pasar a la siguiente
   borrar_descartadas: true,             // al salir del vídeo, borrar los ficheros de los intentos descartados
   bwlimit_kbps: 20000,                  // límite de subida de clips (KB/s; 0 = sin límite)
+  clips_auto: true,                     // subir los clips solos en segundo plano al dar una toma o un trozo por bueno
 };
 let config = { ...CONFIG_BASE, ...(leerJSON(FICHERO_CONFIG) ?? {}) };
 
@@ -103,7 +104,7 @@ function guardarConfig(nueva) {
     c[clave] = entero ? Math.round(n) : n;
   };
   for (const k of ['camara', 'micro', 'ventana_app', 'ventana_titulo']) if (k in nueva) c[k] = nueva[k] ? String(nueva[k]) : null;
-  for (const k of ['auto_avance', 'borrar_descartadas']) if (k in nueva) c[k] = nueva[k] === true;
+  for (const k of ['auto_avance', 'borrar_descartadas', 'clips_auto']) if (k in nueva) c[k] = nueva[k] === true;
   numero('fps', 1, 240, false);
   numero('cuenta_atras_s', 0, 30, true);
   numero('bwlimit_kbps', 0, 1_000_000, true);
@@ -318,7 +319,7 @@ function resumenToma(video, n, toma = tomaDe(video, n)) {
     incompleta: trozos.some((t) => t.incompleta),
     veredicto: todas ? veredictoConjunto(trozos.map((t) => t.veredicto)) : (peor?.veredicto ?? null),
     diff: null,
-    diff_resumen: peor ? `trozo ${peor.k}: ${peor.diff_resumen ?? (peor.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarlo')}` : null,
+    diff_resumen: peor ? `trozo ${peor.k}: ${peor.diff_resumen ?? (peor.veredicto === 'error' ? 'sin procesar' : 'nota del procesador (solo informa)')}` : null,
     clips: !todas ? null : clips.includes('pendiente') ? 'pendiente' : clips.every((c) => c === 'liberado') ? 'liberado' : 'subido',
     siguiente_intento: null,
     trozos_buenos: buenas.length,
@@ -1160,6 +1161,7 @@ servidor.listen(PUERTO, args.red ? '0.0.0.0' : '127.0.0.1', () => {
       pc: PC, compartida: COMPARTIDA, log,
       grabando: () => Boolean(sesion?.grabando),
       bwlimit: () => config.bwlimit_kbps,
+      clipsAuto: () => config.clips_auto !== false,
       buenas: buenasEnDisco,
       marcarClips: (dir, clips) => {
         const ficha = leerJSON(path.join(dir, 'toma.json'));
