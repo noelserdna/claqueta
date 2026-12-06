@@ -567,7 +567,7 @@ const construirSegmento = (
   notas.push(...anticiparTransiciones(composicion, piezas, o.transicion ?? TRANSICION_PLANOS));
   // 10. Toma grabada por trozos: el corte de cámara entre trozos se disimula.
   const cortesTrozos = reales
-    ? disimularCortes(entrada?.cortes ?? [], fotograma, antes, duracion, composicion, clips.camara, o.transicion ?? TRANSICION_PLANOS, fps, cortesPausa)
+    ? disimularCortes(entrada?.cortes ?? [], fotograma, antes, duracion, composicion, clips.camara, o.transicion ?? TRANSICION_PLANOS, fps, cortesPausa, piezas)
     : [];
   const deTrozo = cortesTrozos.filter((c) => c.por !== 'pausa');
   if (deTrozo.length) {
@@ -626,6 +626,7 @@ export const disimularCortes = (
   transicion: number,
   fps: number,
   pausas_s: number[] = [],
+  piezas: Array<Pick<PiezaPlan, 'desde' | 'duracion' | 'composicion'>> = [],
 ): CorteTrozo[] => {
   const salida: CorteTrozo[] = [];
   let zoom = false;
@@ -648,10 +649,17 @@ export const disimularCortes = (
     const k2 = k >= 0 ? -1 : composicion.findIndex((tr, j) => mueve(j) && tr.desde > c && tr.desde - c <= Math.round(ADELANTAR_PLANO_S * fps));
     if (k2 > 0) {
       const objetivo = Math.max(composicion[k2 - 1].desde + 1, c - Math.round(transicion / 3));
-      const delta = composicion[k2].desde - objetivo;
+      const viejo = composicion[k2].desde;
+      const delta = viejo - objetivo;
       composicion[k2 - 1].duracion -= delta;
       composicion[k2].desde = objetivo;
       composicion[k2].duracion += delta;
+      // Lo que salía con el cambio (slide, captura…) sale ahora con él: si no, quedaría en pantalla con el plano
+      // nuevo, bajo la tarjeta que ya se mueve.
+      for (const p of piezas) {
+        const fin = p.desde + p.duracion;
+        if (p.composicion && p.desde < objetivo && fin > objetivo && fin <= viejo) p.duracion = objetivo - p.desde;
+      }
     }
     if (k >= 0 || k2 > 0) {
       zoom = false;

@@ -171,3 +171,22 @@ describe('descubrir en disco', () => {
     }
   });
 });
+
+describe('corte de pausa que adelanta un cambio de plano', () => {
+  it('la slide que salía con el cambio sale con él: no queda bajo la tarjeta en movimiento', async () => {
+    const {disimularCortes} = await import('./construir');
+    // dividido (slide 9.6, 772→1222) y luego cámara; corte de pausa en 1208: el cambio se adelanta a 1202.
+    const composicion = [
+      {desde: 0, duracion: 772, composicion: 'pantalla' as const, pieza: null, esquina: 'abajo-derecha' as const},
+      {desde: 772, duracion: 450, composicion: 'dividido' as const, pieza: '9.6', esquina: 'abajo-derecha' as const},
+      {desde: 1222, duracion: 258, composicion: 'camara' as const, pieza: null, esquina: 'abajo-derecha' as const},
+    ];
+    const slide = {desde: 772, duracion: 450, composicion: 'dividido' as const};
+    const rotulo = {desde: 1100, duracion: 200, composicion: null};
+    const cortes = disimularCortes([], (t) => Math.round(t * 30), 0, 1480, composicion, null, 18, 30, [1208 / 30], [slide, rotulo]);
+    expect(cortes).toEqual([{desde: 1208, disimulo: 'plano', por: 'pausa'}]);
+    expect(composicion[2].desde).toBe(1202);
+    expect(slide.desde + slide.duracion).toBe(1202);
+    expect(rotulo.duracion).toBe(200);
+  });
+});
