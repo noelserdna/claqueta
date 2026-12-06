@@ -157,7 +157,7 @@ describe('solapes', () => {
     const t = toma({
       grabar_pantalla: false,
       piezas: [
-        pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 3}, entra_en_frase: 'uno dos', duracion_s: 1}),
+        pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 3, tapar: [{que: 'nombre', region: [0, 0.9, 0.1, 0.1]}]}, entra_en_frase: 'uno dos', duracion_s: 1}),
         pieza({id: 2, clip: {fichero: 'recursos/v/clip.mov', desde: 3, hasta: 6}, entra_en_frase: 'tres cuatro cinco seis', duracion_s: 3}),
       ],
     });
@@ -165,6 +165,8 @@ describe('solapes', () => {
     const [a, b] = s.piezas;
     expect(b.desde - a.desde).toBeLessThan(60);
     expect(a.desde + a.duracion).toBe(b.desde);
+    expect((s.tapar ?? []).filter((x) => x.desde === a.desde).length).toBeGreaterThan(0);
+    expect((s.tapar ?? []).filter((x) => x.desde === a.desde).every((x) => x.desde + x.duracion === b.desde)).toBe(true);
     expect((s.composicion ?? []).every((c) => c.composicion === 'pantalla' || c.desde + c.duracion <= a.desde || c.desde >= b.desde + b.duracion)).toBe(true);
   });
 

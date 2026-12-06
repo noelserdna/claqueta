@@ -467,7 +467,12 @@ const construirSegmento = (
   for (let k = 0; k + 1 < aPantalla.length; k++) {
     const a = aPantalla[k];
     const hueco = aPantalla[k + 1].desde - (a.desde + a.duracion);
-    if (hueco > 0 && hueco <= Math.round(HUECO_PANTALLA_S * fps)) a.duracion += hueco;
+    if (hueco > 0 && hueco <= Math.round(HUECO_PANTALLA_S * fps)) {
+      // Lo que se tapaba hasta el final de la pieza se sigue tapando mientras aguanta.
+      const fin = a.desde + a.duracion;
+      for (const t of tapar) if (t.desde >= a.desde && t.desde < fin && t.desde + t.duracion === fin) t.duracion += hueco;
+      a.duracion += hueco;
+    }
   }
   const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);
