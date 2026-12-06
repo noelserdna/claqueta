@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Monta solo los vídeos que ya están completos: todas las tomas de la hoja con su intento bueno en clips/ y su tiempos.json
-// en hecho/. Si el MP4 ya existe y nada ha cambiado desde entonces, no hace nada. Pensado para un temporizador (systemd).
+// en hecho/ (o, si se grabaron por trozos, todos sus trozos buenos con su tiempos.json). Si el MP4 ya existe y nada ha cambiado desde entonces, no hace nada. Pensado para un temporizador (systemd).
 //
 //   node bin/claqueta-montar-listos.mjs --proyecto ~/claqueta/proyectos/mi-proyecto --cola ~/claqueta/cola --salida ~/claqueta/salida
 //        [--video 01-1.1.20] [--escala 1] [--simular] [--repartido]
@@ -59,12 +59,48 @@ const intentoBueno = (video, n) => {
   return null;
 };
 
+const numeros = (dir, re) => (existsSync(dir) ? readdirSync(dir).map((x) => re.exec(x)?.[1]).filter(Boolean).map(Number).sort((a, b) => b - a) : []);
+/**
+ * Toma grabada por trozos (toma-NN/trozo-T/intento-K): lista si el último reparto tiene todos sus trozos «buena» con
+ * tiempos.json. Devuelve los ficheros de los que depende, o null.
+ */
+const trozosBuenos = (video, n) => {
+  const dir = join(COLA, 'clips', video, `toma-${dos(n)}`);
+  const porReparto = new Map();
+  for (const k of numeros(dir, /^trozo-(\d+)$/)) {
+    for (const i of numeros(join(dir, `trozo-${k}`), /^intento-(\d+)$/)) {
+      const ficha = leer(join(dir, `trozo-${k}`, `intento-${i}`, 'toma.json'));
+      if (ficha?.estado !== 'buena' || !ficha.trozo) continue;
+      const r = porReparto.get(ficha.trozo.reparto) ?? {de: ficha.trozo.de, reloj: '', trozos: new Map()};
+      if (!r.trozos.has(k)) r.trozos.set(k, {i, dir: join(dir, `trozo-${k}`, `intento-${i}`)});
+      if ((ficha.inicio_reloj ?? '') > r.reloj) r.reloj = ficha.inicio_reloj ?? '';
+      porReparto.set(ficha.trozo.reparto, r);
+    }
+  }
+  const completos = [...porReparto.values()].filter((r) => r.de > 1 && [...Array(r.de).keys()].every((j) => r.trozos.has(j + 1)));
+  if (!completos.length) return null;
+  const r = completos.sort((a, b) => (a.reloj < b.reloj ? 1 : -1))[0];
+  const ficheros = [];
+  for (let k = 1; k <= r.de; k++) {
+    const {i, dir: d} = r.trozos.get(k);
+    const tiempos = join(COLA, 'hecho', video, `toma-${dos(n)}-trozo-${k}-intento-${i}`, 'tiempos.json');
+    if (!existsSync(tiempos)) return null;
+    ficheros.push(tiempos, join(d, 'toma.json'));
+  }
+  return {ficheros};
+};
+
 const videos = o.video ? [o.video] : readdirSync(join(P, 'montaje')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
 let fallos = 0;
 for (const video of videos) {
   const hoja = leer(join(P, 'montaje', `${video}.json`));
   if (!hoja?.tomas?.length) continue;
-  const buenos = hoja.tomas.map((t) => [t.n, intentoBueno(video, t.n)]);
+  const buenos = hoja.tomas.map((t) => {
+    const b = trozosBuenos(video, t.n);
+    if (b) return [t.n, b];
+    const e = intentoBueno(video, t.n);
+    return [t.n, e && {ficheros: [e.tiempos, join(e.dir, 'toma.json')]}];
+  });
   const faltan = buenos.filter(([, b]) => !b).map(([n]) => n);
   if (faltan.length === hoja.tomas.length) continue; // ni empezado
   if (faltan.length) {
@@ -76,7 +112,7 @@ for (const video of videos) {
     join(P, 'montaje', `${video}.json`),
     join(P, 'regiones', `${video}.json`),
     join(P, 'tema.json'),
-    ...buenos.flatMap(([, b]) => [b.tiempos, join(b.dir, 'toma.json')]),
+    ...buenos.flatMap(([, b]) => b.ficheros),
   ];
   const ultima = Math.max(...entradas.map(mtime));
   if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado

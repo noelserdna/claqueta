@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { analizarGuion } from './guion.mjs';
+import { describirReparto, veredictoConjunto } from './trozos.mjs';
 import { crearSincro } from './sincro.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -133,47 +134,121 @@ function guionDe(id) {
 }
 /** ¿Se graba la pantalla en esta toma? No en plano «cámara», ni si la hoja de montaje dice `"grabar_pantalla": false`
  *  (lo de pantalla sale de clips ya grabados: se graba solo cámara y voz y no se pide ventana). */
-const cacheMontajes = new Map(); // id → {mtimeMs, tomas: Map<n, grabar_pantalla>}
-function grabaPantalla(video, toma) {
-  if (toma.plano === 'cámara') return false;
+const cacheMontajes = new Map(); // id → {mtimeMs, tomas: Map<n, {grabar_pantalla, con_clip}>}
+function hojaDeToma(video, n) {
   const fichero = path.join(PROYECTO, 'montaje', `${video}.json`);
   let st;
-  try { st = fs.statSync(fichero); } catch { return true; }
+  try { st = fs.statSync(fichero); } catch { return null; }
   let c = cacheMontajes.get(video);
   if (!c || c.mtimeMs !== st.mtimeMs) {
     const hoja = leerJSON(fichero);
-    c = { mtimeMs: st.mtimeMs, tomas: new Map((hoja?.tomas ?? []).map((t) => [Number(t.n), t.grabar_pantalla])) };
+    c = {
+      mtimeMs: st.mtimeMs,
+      tomas: new Map((hoja?.tomas ?? []).map((t) => [Number(t.n), {
+        grabar_pantalla: t.grabar_pantalla,
+        con_clip: (t.piezas ?? []).some((p) => p?.clip && (typeof p.clip !== 'object' || p.clip.fichero)),
+      }])),
+    };
     cacheMontajes.set(video, c);
   }
-  return c.tomas.get(toma.n) !== false;
+  return c.tomas.get(Number(n)) ?? null;
+}
+function grabaPantalla(video, toma) {
+  if (toma.plano === 'cámara') return false;
+  return hojaDeToma(video, toma.n)?.grabar_pantalla !== false;
+}
+/** La demo de esta toma ya está grabada (piezas con `clip`, o se graba solo con cámara): el prompter no enseña las acciones. */
+function ocultarAcciones(video, toma) {
+  const h = hojaDeToma(video, toma.n);
+  return Boolean(h && (h.con_clip || (toma.plano !== 'cámara' && h.grabar_pantalla === false)));
 }
 function tomaDe(video, n) {
   const toma = guionDe(video).tomas.find((t) => t.n === Number(n));
   if (!toma) throw new ErrorHTTP(404, `el vídeo «${video}» no tiene toma ${n}`);
   return toma;
 }
+// Una toma que cabe en una pantalla se graba entera: toma-NN/intento-K (como siempre). Una que no cabe se graba
+// por trozos: toma-NN/trozo-T/intento-K. En todo lo que sigue, `tz` es el trozo (1…) o null para la toma entera.
 const dirToma = (video, n) => path.join(TOMAS, video, `toma-${dos(n)}`);
-const dirIntento = (video, n, k) => path.join(dirToma(video, n), `intento-${k}`);
-const nombreCola = (n, k) => `toma-${dos(n)}-intento-${k}`;
+const dirUnidad = (video, n, tz) => (tz ? path.join(dirToma(video, n), `trozo-${tz}`) : dirToma(video, n));
+const dirIntento = (video, n, tz, k) => path.join(dirUnidad(video, n, tz), `intento-${k}`);
+const nombreCola = (n, tz, k) => `toma-${dos(n)}${tz ? `-trozo-${tz}` : ''}-intento-${k}`;
+const RE_COLA = /^toma-(\d+)(?:-trozo-(\d+))?-intento-(\d+)$/;
 
-/** Intentos que hay en disco de una toma, ordenados; cada uno con su ficha (o null). */
-function intentosDe(video, n) {
+/** Intentos que hay en disco de una toma (o de uno de sus trozos), ordenados; cada uno con su ficha (o null). */
+function intentosDe(video, n, tz = null) {
   let nombres = [];
-  try { nombres = fs.readdirSync(dirToma(video, n)); } catch { return []; }
+  try { nombres = fs.readdirSync(dirUnidad(video, n, tz)); } catch { return []; }
   return nombres.map((x) => /^intento-(\d+)$/.exec(x)).filter(Boolean)
-    .map((m) => ({ k: Number(m[1]), dir: dirIntento(video, n, Number(m[1])) }))
+    .map((m) => ({ k: Number(m[1]), tz, dir: dirIntento(video, n, tz, Number(m[1])) }))
     .sort((a, b) => a.k - b.k)
     .map((i) => ({ ...i, ficha: leerJSON(path.join(i.dir, 'toma.json')) }));
 }
-const siguienteIntento = (video, n) => (intentosDe(video, n).at(-1)?.k ?? 0) + 1;
+const siguienteIntento = (video, n, tz = null) => (intentosDe(video, n, tz).at(-1)?.k ?? 0) + 1;
+/** Trozos con carpeta en disco (de este reparto o de otro anterior). */
+function trozosEnDisco(video, n) {
+  let nombres = [];
+  try { nombres = fs.readdirSync(dirToma(video, n)); } catch { return []; }
+  return nombres.map((x) => /^trozo-(\d+)$/.exec(x)).filter(Boolean).map((m) => Number(m[1])).sort((a, b) => a - b);
+}
+/** Todos los intentos de una toma: enteros y de todos sus trozos. */
+const todosLosIntentos = (video, n) => [...intentosDe(video, n), ...trozosEnDisco(video, n).flatMap((tz) => intentosDe(video, n, tz))];
+
+// ───────────────────────── reparto en trozos ─────────────────────────
+// La página mide cada toma en la columna del cristal (1024×600, modo F) con el tamaño de letra elegido y propone
+// en qué líneas se corta (POST /api/repartos). El reparto se guarda con la toma (toma-NN/trozos.json) al grabar el
+// primer trozo: desde entonces manda ese, aunque cambie la letra. Si cambia el guion, vale el nuevo.
+const sha256 = (frases) => crypto.createHash('sha256').update(frases.join('\n'), 'utf8').digest('hex');
+const huellaLineas = (toma) => crypto.createHash('sha256').update(JSON.stringify(toma.lineas), 'utf8').digest('hex');
+const idReparto = (huella, rangos) => crypto.createHash('sha256').update(`${huella}:${JSON.stringify(rangos)}`).digest('hex').slice(0, 12);
+const propuestos = new Map(); // «vídeo:n» → {huella, rangos, tam}
+
+/** Reparto que vale ahora para una toma: {id, de, fijo, origen, tam, trozos:[{k, lineas, frases, palabras}]}. */
+function repartoDe(video, toma) {
+  const huella = huellaLineas(toma);
+  const entera = () => ({ id: null, de: 1, fijo: false, origen: 'entera', tam: null, trozos: [{ k: 1, lineas: [0, toma.lineas.length], frases: [0, toma.texto.length], palabras: null }] });
+  const probar = (rangos, origen, fijo, tam) => {
+    try {
+      const trozos = describirReparto(toma, rangos);
+      if (trozos.length < 2) return entera();
+      return { id: idReparto(huella, rangos), de: trozos.length, fijo, origen, tam: tam ?? null, trozos };
+    } catch { return null; }
+  };
+  const g = leerJSON(path.join(dirToma(video, toma.n), 'trozos.json'));
+  if (g?.huella_lineas === huella) {
+    const r = probar(g.trozos?.map((t) => t.lineas), 'guardado', true, g.tam);
+    if (r) return r;
+  }
+  const p = propuestos.get(`${video}:${toma.n}`);
+  if (p?.huella === huella) {
+    const r = probar(p.rangos, 'pantalla', false, p.tam);
+    if (r) return r;
+  }
+  return entera();
+}
+/** Fija el reparto de una toma (al grabar su primer trozo). El que hubiera de un guion anterior se guarda aparte. */
+function fijarReparto(video, toma, rep) {
+  if (rep.fijo || rep.de < 2) return;
+  const fichero = path.join(dirToma(video, toma.n), 'trozos.json');
+  fs.mkdirSync(path.dirname(fichero), { recursive: true });
+  const viejo = leerJSON(fichero);
+  if (viejo?.id && viejo.id !== rep.id) { try { fs.renameSync(fichero, path.join(path.dirname(fichero), `trozos-${viejo.id}.json`)); } catch { /* da igual */ } }
+  escribirJSON(fichero, {
+    version: 1, video, toma: toma.n, id: rep.id, huella_lineas: huellaLineas(toma), texto_sha256: sha256(toma.texto),
+    tam: rep.tam, fijado: relojISO(), trozos: rep.trozos,
+  });
+  rep.fijo = true;
+  rep.origen = 'guardado';
+  log(`reparto de ${video} toma ${toma.n} fijado: ${rep.de} trozos (${rep.id})`);
+}
 
 function textoError(e) {
   const m = e?.mensaje ?? e?.error ?? e?.message ?? '';
   return `el PC no pudo procesar la toma${m ? `: ${String(m).slice(0, 160)}` : ''}`;
 }
-function veredictoDe(video, n, k) {
+function veredictoDe(video, n, tz, k) {
   if (!COMPARTIDA) return null;
-  const dir = path.join(COMPARTIDA, 'hecho', video, nombreCola(n, k));
+  const dir = path.join(COMPARTIDA, 'hecho', video, nombreCola(n, tz, k));
   const t = leerJSON(path.join(dir, 'tiempos.json'));
   if (t) return { veredicto: t.veredicto ?? null, diff: t.diff ?? null };
   // El procesador deja error.json cuando no ha podido con la toma.
@@ -197,13 +272,14 @@ function resumenDiff(diff) {
   return frases.slice(0, 2).join(' · ') + (frases.length > 2 ? ` · y ${frases.length - 2} más` : '');
 }
 
-/** Estado de una toma para el tablero. */
-function resumenToma(video, n) {
-  const intentos = intentosDe(video, n);
+/** Estado de una toma entera o de uno de sus trozos (solo cuentan los intentos de ese reparto). */
+function resumenUnidad(video, n, tz = null, idRep = null) {
+  const todos = intentosDe(video, n, tz);
+  const intentos = tz ? todos.filter((i) => !i.ficha || i.ficha.trozo?.reparto === idRep) : todos;
   const conFicha = intentos.filter((i) => i.ficha);
   const buena = conFicha.findLast((i) => i.ficha.estado === 'buena');
   const ref = buena ?? conFicha.at(-1) ?? null;
-  const v = ref ? veredictoDe(video, n, ref.k) : null;
+  const v = ref ? veredictoDe(video, n, tz, ref.k) : null;
   return {
     estado: ref ? ref.ficha.estado : 'sin grabar',
     intentos: intentos.length,
@@ -214,7 +290,39 @@ function resumenToma(video, n) {
     diff: v?.diff ?? null,
     diff_resumen: v?.error ?? resumenDiff(v?.diff),
     clips: !buena ? null : buena.ficha.clips?.liberado ? 'liberado' : buena.ficha.clips?.verificado ? 'subido' : 'pendiente',
-    siguiente_intento: (intentos.at(-1)?.k ?? 0) + 1,
+    siguiente_intento: (todos.at(-1)?.k ?? 0) + 1,
+  };
+}
+
+/**
+ * Estado de una toma para el tablero. Grabada por trozos, es «buena» cuando lo son todos; mientras, «parcial».
+ * Una toma grabada entera antes de partirla en trozos sigue valiendo (compatibilidad).
+ */
+function resumenToma(video, n, toma = tomaDe(video, n)) {
+  const rep = repartoDe(video, toma);
+  const entera = resumenUnidad(video, n);
+  if (rep.de === 1) return { ...entera, reparto: { ...rep, trozos: [{ ...rep.trozos[0], ...entera }] } };
+  const trozos = rep.trozos.map((t) => ({ ...t, ...resumenUnidad(video, n, t.k, rep.id) }));
+  const buenas = trozos.filter((t) => t.estado === 'buena');
+  const todas = buenas.length === trozos.length;
+  const reparto = { ...rep, trozos };
+  if (!todas && entera.estado === 'buena') return { ...entera, reparto, trozos_buenos: buenas.length };
+  const peor = trozos.filter((t) => t.estado === 'buena' && t.veredicto && t.veredicto !== 'ok')
+    .sort((a, b) => ['revisar', 'falsa', 'error'].indexOf(b.veredicto) - ['revisar', 'falsa', 'error'].indexOf(a.veredicto))[0];
+  const clips = buenas.map((t) => t.clips);
+  return {
+    estado: todas ? 'buena' : trozos.some((t) => t.intentos) ? 'parcial' : (entera.intentos ? entera.estado : 'sin grabar'),
+    intentos: trozos.reduce((s, t) => s + t.intentos, 0) + entera.intentos,
+    intento: null,
+    duracion_s: buenas.length ? Math.round(buenas.reduce((s, t) => s + (t.duracion_s ?? 0), 0) * 10) / 10 : null,
+    incompleta: trozos.some((t) => t.incompleta),
+    veredicto: todas ? veredictoConjunto(trozos.map((t) => t.veredicto)) : (peor?.veredicto ?? null),
+    diff: null,
+    diff_resumen: peor ? `trozo ${peor.k}: ${peor.diff_resumen ?? (peor.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarlo')}` : null,
+    clips: !todas ? null : clips.includes('pendiente') ? 'pendiente' : clips.every((c) => c === 'liberado') ? 'liberado' : 'subido',
+    siguiente_intento: null,
+    trozos_buenos: buenas.length,
+    reparto,
   };
 }
 
@@ -229,7 +337,7 @@ function buenasEnDisco() {
     if (!fs.existsSync(path.join(TOMAS, video))) continue;
     let tomas = [];
     try { tomas = guionDe(video).tomas; } catch { continue; }
-    for (const t of tomas) for (const i of intentosDe(video, t.n)) if (i.ficha?.estado === 'buena') lista.push({ video, toma: t.n, intento: i.k, dir: i.dir, ficha: i.ficha });
+    for (const t of tomas) for (const i of todosLosIntentos(video, t.n)) if (i.ficha?.estado === 'buena') lista.push({ video, toma: t.n, trozo: i.tz, intento: i.k, dir: i.dir, ficha: i.ficha });
   }
   return lista;
 }
@@ -238,7 +346,7 @@ function limpiarDescartadas(video) {
   const r = { intentos: 0, bytes: 0 };
   if (!config.borrar_descartadas || sesion?.grabando) return r;
   for (const t of guionDe(video).tomas) {
-    for (const i of intentosDe(video, t.n)) {
+    for (const i of todosLosIntentos(video, t.n)) {
       if (i.ficha?.estado !== 'descartada' || i.ficha.borrada) continue;
       for (const f of fs.readdirSync(i.dir, { withFileTypes: true })) {
         if (!f.isFile() || f.name === 'toma.json') continue;
@@ -264,7 +372,7 @@ function listaVideos() {
   return idsVideos().map((id) => {
     try {
       const g = guionDe(id);
-      const buenas = g.tomas.filter((t) => resumenToma(id, t.n).estado === 'buena').length;
+      const buenas = g.tomas.filter((t) => resumenToma(id, t.n, t).estado === 'buena').length;
       return { id, titulo: tituloDe(id), tomas: g.tomas.length, buenas, avisos: g.avisos.length };
     } catch (e) {
       return { id, tomas: 0, buenas: 0, avisos: 1, error: e.message };
@@ -278,7 +386,7 @@ function detalleVideo(id) {
     titulo: tituloDe(id),
     avisos: g.avisos,
     hoja: fs.existsSync(path.join(PROYECTO, 'hojas-grabacion', `${id}.md`)),
-    tomas: g.tomas.map((t) => ({ ...t, graba_pantalla: grabaPantalla(id, t), ...resumenToma(id, t.n) })),
+    tomas: g.tomas.map((t) => ({ ...t, graba_pantalla: grabaPantalla(id, t), ocultar_acciones: ocultarAcciones(id, t), ...resumenToma(id, t.n, t) })),
   };
 }
 
@@ -315,7 +423,7 @@ function pedirMiniatura(forzar = false) {
 const avisar = (mensaje, nivel = 'aviso') => { log(`[${nivel}] ${mensaje}`); emitir('aviso', { nivel, mensaje }); };
 
 // ───────────────────────── estado de la sesión ─────────────────────────
-let sesion = null;   // { video, toma, intento, grabando, inicio_ms }
+let sesion = null;   // { video, toma, trozo, trozos, reparto, intento, grabando, inicio_ms }
 let enCurso = null;  // { dir, ficha, t0 } mientras se graba
 let fallo = null;    // { codigo, mensaje, ayuda } visible en pantalla hasta que se reintenta
 let D = null;              // dispositivos que dice el grabador: { camaras, micros }
@@ -542,15 +650,28 @@ function suceso(s) {
 }
 
 // ───────────────────────── grabación ─────────────────────────
-const sha256 = (frases) => crypto.createHash('sha256').update(frases.join('\n'), 'utf8').digest('hex');
+
+/** Trozo de la sesión como unidad en disco: null si la toma va entera. */
+const unidad = (s = sesion) => (s && s.trozos > 1 ? s.trozo : null);
+/** El primer trozo que aún no es bueno (1 si lo son todos o la toma va entera). */
+function primerPendiente(video, toma) {
+  const r = resumenToma(video, toma.n, toma);
+  if (r.reparto.de < 2 || r.estado === 'buena') return 1;
+  return r.reparto.trozos.find((t) => t.estado !== 'buena')?.k ?? 1;
+}
 
 let turnoEntrar = 0;
-async function entrar(video, n) {
+async function entrar(video, n, trozo = null) {
   const toma = tomaDe(video, n);
   if (sesion?.grabando) throw new ErrorHTTP(409, 'se está grabando: para antes de cambiar de toma');
   const turno = ++turnoEntrar;
   const pantalla = grabaPantalla(video, toma);
-  sesion = { video, toma: toma.n, plano: toma.plano, pantalla, intento: siguienteIntento(video, toma.n), grabando: false, inicio_ms: null };
+  const rep = repartoDe(video, toma);
+  const k = Math.min(rep.de, Math.max(1, Number(trozo) || primerPendiente(video, toma)));
+  const tz = rep.de > 1 ? k : null;
+  const mismo = sesion && sesion.video === video && sesion.toma === toma.n;
+  sesion = { video, toma: toma.n, trozo: k, trozos: rep.de, reparto: rep.id, plano: toma.plano, pantalla, intento: siguienteIntento(video, toma.n, tz), grabando: false, inicio_ms: null };
+  if (mismo && G.preparado && !(pantalla && !ventanaSesion)) { emitirEstado(); return sesion; } // otro trozo de la misma toma: ya está preparado
   if (!pantalla) pideVentana = false;
   else if (G.listo) {
     // La ventana se busca cada vez por app y título: el id cambia y la ventana puede haberse cerrado.
@@ -571,8 +692,15 @@ async function grabar() {
   if (!G.listo) throw new ErrorHTTP(503, 'el grabador no está listo');
   const { video } = sesion;
   const toma = tomaDe(video, sesion.toma);
-  const k = siguienteIntento(video, toma.n);
-  const dir = dirIntento(video, toma.n, k);
+  // El reparto puede haber cambiado (letra, guion) desde que se entró: vale el de ahora.
+  const rep = repartoDe(video, toma);
+  if (rep.id !== sesion.reparto || rep.de !== sesion.trozos) {
+    sesion.reparto = rep.id; sesion.trozos = rep.de; sesion.trozo = Math.min(sesion.trozo ?? 1, rep.de);
+  }
+  const tz = unidad();
+  const trozo = tz ? rep.trozos[tz - 1] : null;
+  const k = siguienteIntento(video, toma.n, tz);
+  const dir = dirIntento(video, toma.n, tz, k);
   sesion.intento = k;
   sesion.grabando = true; // reserva: evita dos «grabar» a la vez
   sincro?.pausar();
@@ -588,6 +716,7 @@ async function grabar() {
     if (pantalla && !p.ventana) { falta.push('la ventana'); pideVentana = true; }
     if (falta.length) throw new ErrorHTTP(409, `no se puede grabar: falta ${falta.join(' y ')}`);
     const pistas = [p.camara && 'camara', pantalla && 'pantalla', 'voz'].filter(Boolean);
+    if (trozo) fijarReparto(video, toma, rep);
     fs.mkdirSync(dir, { recursive: true });
     ev = await pedir({ cmd: 'grabar', dir, pistas }, 'grabando', 5000);
   } catch (e) {
@@ -598,11 +727,15 @@ async function grabar() {
     throw e;
   }
   const t0 = Date.now();
+  // Un trozo lleva solo su parte del texto (lo que el procesador alinea) y dónde cae en la toma.
+  const texto = trozo ? toma.texto.slice(trozo.frases[0], trozo.frases[1]) : toma.texto;
   const ficha = {
     version: 1,
     video, toma: toma.n, intento: k,
+    ...(trozo ? { trozo: { k: trozo.k, de: rep.de, reparto: rep.id, lineas: trozo.lineas, frases: trozo.frases, palabras: trozo.palabras } } : {}),
     plano: toma.plano, etiqueta: toma.etiqueta,
-    texto: toma.texto, texto_sha256: sha256(toma.texto),
+    texto, texto_sha256: sha256(texto),
+    ...(trozo ? { toma_texto_sha256: sha256(toma.texto) } : {}),
     estado: 'grabada',
     inicio_reloj: ev?.inicio_reloj ?? relojISO(new Date(t0)),
     duracion_s: null,
@@ -613,10 +746,10 @@ async function grabar() {
   escribirJSON(path.join(dir, 'toma.json'), ficha);
   enCurso = { dir, ficha, t0 };
   sesion.inicio_ms = t0;
-  log(`grabando ${video} toma ${toma.n} intento ${k}`);
+  log(`grabando ${video} toma ${toma.n}${tz ? ` trozo ${tz}/${rep.de}` : ''} intento ${k}`);
   emitirEstado();
   emitir('video', { video });
-  return { video, toma: toma.n, intento: k, dir };
+  return { video, toma: toma.n, trozo: tz, intento: k, dir };
 }
 
 /** Cierra la toma en curso con lo que devuelve «parado» (o sin ello, si el grabador falló). */
@@ -636,7 +769,7 @@ function finalizar(parado, nota) {
     }
   }
   escribirJSON(path.join(dir, 'toma.json'), ficha);
-  log(`parado ${ficha.video} toma ${ficha.toma} intento ${ficha.intento}: ${ficha.duracion_s} s${parado ? '' : ' (incompleta)'}`);
+  log(`parado ${ficha.video} toma ${ficha.toma}${ficha.trozo ? ` trozo ${ficha.trozo.k}/${ficha.trozo.de}` : ''} intento ${ficha.intento}: ${ficha.duracion_s} s${parado ? '' : ' (incompleta)'}`);
   if (sesion) { sesion.grabando = false; sesion.inicio_ms = null; }
   emitirEstado();
   emitir('video', { video: ficha.video });
@@ -665,40 +798,78 @@ function cambiarEstado(intento, estado) {
 async function intentoPendiente() {
   if (!sesion) throw new ErrorHTTP(409, 'no se ha entrado en ninguna toma');
   if (sesion.grabando) await parar();
-  const i = intentosDe(sesion.video, sesion.toma).findLast((x) => x.ficha?.estado === 'grabada');
-  if (!i) throw new ErrorHTTP(409, 'esta toma no tiene ningún intento grabado pendiente de decidir');
+  const i = intentosDe(sesion.video, sesion.toma, unidad()).findLast((x) => x.ficha?.estado === 'grabada');
+  if (!i) throw new ErrorHTTP(409, `${unidad() ? 'este trozo' : 'esta toma'} no tiene ningún intento grabado pendiente de decidir`);
   return i;
 }
 
 async function buena() {
   const i = await intentoPendiente();
-  const { video, toma } = sesion;
-  // Solo un intento bueno por toma: el anterior, si lo había, queda descartado.
-  for (const otro of intentosDe(video, toma)) if (otro.k !== i.k && otro.ficha?.estado === 'buena') cambiarEstado(otro, 'descartada');
+  const { video, toma, trozo, trozos } = sesion;
+  const tz = unidad();
+  // Solo un intento bueno por toma (o por trozo): el anterior, si lo había, queda descartado.
+  for (const otro of intentosDe(video, toma, tz)) if (otro.k !== i.k && otro.ficha?.estado === 'buena') cambiarEstado(otro, 'descartada');
   const ficha = cambiarEstado(i, 'buena');
-  log(`buena ${video} toma ${toma} intento ${i.k}`);
+  log(`buena ${video} toma ${toma}${tz ? ` trozo ${tz}/${trozos}` : ''} intento ${i.k}`);
+  const actual = tomaDe(video, toma);
+  if (tz && resumenToma(video, toma, actual).reparto.trozos.every((t) => t.estado === 'buena')) {
+    // Toma completa por trozos: la que hubiera grabada entera de antes deja de ser la buena.
+    for (const vieja of intentosDe(video, toma)) if (vieja.ficha?.estado === 'buena') cambiarEstado(vieja, 'descartada');
+  }
   sincro?.recontar();
   if (COMPARTIDA) {
-    encolar(i.dir, ficha).catch((e) => avisar(`No se pudo dejar la toma ${toma} en la carpeta compartida: ${e.message}`, 'error'));
+    encolar(i.dir, ficha).catch((e) => avisar(`No se pudo dejar la toma ${toma}${tz ? ` (trozo ${tz})` : ''} en la carpeta compartida: ${e.message}`, 'error'));
   }
-  const tomas = guionDe(video).tomas;
-  const sig = tomas[tomas.findIndex((t) => t.n === toma) + 1] ?? null;
-  if (sig) await entrar(video, sig.n);
-  else { sesion.intento = siguienteIntento(video, toma); emitirEstado(); }
+  // Siguiente: el trozo siguiente de esta toma o, si era el último, la toma siguiente.
+  let sig = null, sigTrozo = null;
+  if (tz && trozo < trozos) { sig = toma; sigTrozo = trozo + 1; } else {
+    const tomas = guionDe(video).tomas;
+    const t = tomas[tomas.findIndex((x) => x.n === toma) + 1] ?? null;
+    if (t) { sig = t.n; sigTrozo = primerPendiente(video, t); }
+  }
+  if (sig !== null) await entrar(video, sig, sigTrozo);
+  else { sesion.intento = siguienteIntento(video, toma, tz); emitirEstado(); }
   emitir('video', { video });
-  return { video, toma, intento: i.k, estado: 'buena', siguiente: sig?.n ?? null, cola: COMPARTIDA ? 'en curso' : 'sin carpeta compartida' };
+  return { video, toma, trozo: tz, intento: i.k, estado: 'buena', siguiente: sig, siguiente_trozo: sigTrozo, cola: COMPARTIDA ? 'en curso' : 'sin carpeta compartida' };
 }
 
 async function repetir() {
   const i = await intentoPendiente();
   const { video, toma } = sesion;
+  const tz = unidad();
   cambiarEstado(i, 'descartada');
-  sesion.intento = siguienteIntento(video, toma);
-  log(`repetir ${video} toma ${toma}: intento ${i.k} descartado`);
+  sesion.intento = siguienteIntento(video, toma, tz);
+  log(`repetir ${video} toma ${toma}${tz ? ` trozo ${tz}` : ''}: intento ${i.k} descartado`);
   if (!G.preparado) preparar();
   emitirEstado();
   emitir('video', { video });
-  return { video, toma, intento: i.k, estado: 'descartada', siguiente_intento: sesion.intento };
+  return { video, toma, trozo: tz, intento: i.k, estado: 'descartada', siguiente_intento: sesion.intento };
+}
+
+/** La página manda el reparto que ha medido para cada toma (rangos de líneas). Las tomas con reparto fijado no cambian. */
+function recibirRepartos(video, tam, repartos) {
+  const g = guionDe(video);
+  if (!repartos || typeof repartos !== 'object') throw new ErrorHTTP(400, 'falta «repartos»');
+  const malos = [];
+  for (const [n, rangos] of Object.entries(repartos)) {
+    const toma = g.tomas.find((t) => t.n === Number(n));
+    if (!toma) continue;
+    try {
+      if (rangos.length > 1) describirReparto(toma, rangos);
+      propuestos.set(`${video}:${toma.n}`, { huella: huellaLineas(toma), rangos: rangos.length > 1 ? rangos : [[0, toma.lineas.length]], tam: Number(tam) || null });
+    } catch (e) { malos.push(`toma ${n}: ${e.message}`); }
+  }
+  if (malos.length) log(`repartos de ${video} no válidos: ${malos.join(' · ')}`);
+  // Si la sesión está en este vídeo, se ajusta al reparto nuevo (sin cambiar de toma).
+  if (sesion?.video === video && !sesion.grabando) {
+    const rep = repartoDe(video, tomaDe(video, sesion.toma));
+    if (rep.id !== sesion.reparto) {
+      sesion.reparto = rep.id; sesion.trozos = rep.de; sesion.trozo = Math.min(sesion.trozo ?? 1, rep.de);
+      sesion.intento = siguienteIntento(video, sesion.toma, unidad());
+      emitirEstado();
+    }
+  }
+  return { ...detalleVideo(video), malos };
 }
 
 // ───────────────────────── cola hacia el procesador ─────────────────────────
@@ -716,7 +887,8 @@ function ffmpeg16k(origen, destino) {
 async function encolar(dir, ficha) {
   const voz = path.join(dir, 'voz.wav');
   if (!fs.existsSync(voz)) throw new Error('el intento no tiene voz.wav');
-  const destino = path.join(COMPARTIDA, 'entrada', ficha.video, nombreCola(ficha.toma, ficha.intento));
+  const tz = ficha.trozo?.de > 1 ? ficha.trozo.k : null;
+  const destino = path.join(COMPARTIDA, 'entrada', ficha.video, nombreCola(ficha.toma, tz, ficha.intento));
   await fsp.mkdir(destino, { recursive: true });
   const wav = path.join(destino, 'voz-16k.wav');
   let voz16k = { fichero: 'voz-16k.wav', hz: 16000, origen: 'ffmpeg' };
@@ -736,8 +908,8 @@ async function encolar(dir, ficha) {
   const conVoz = { ...actual, voz_16k: voz16k };
   escribirJSON(path.join(dir, 'toma.json'), conVoz);
   escribirJSON(path.join(destino, 'toma.json'), conVoz);
-  log(`cola: ${ficha.video}/${nombreCola(ficha.toma, ficha.intento)} (${voz16k.origen})`);
-  emitir('cola', { video: ficha.video, toma: ficha.toma, intento: ficha.intento, voz_16k: voz16k });
+  log(`cola: ${ficha.video}/${nombreCola(ficha.toma, tz, ficha.intento)} (${voz16k.origen})`);
+  emitir('cola', { video: ficha.video, toma: ficha.toma, trozo: tz, intento: ficha.intento, voz_16k: voz16k });
   sincro?.avisar();
   if (voz16k.origen === 'copia') avisar(`Toma ${ficha.toma}: ${voz16k.nota}`);
 }
@@ -755,7 +927,7 @@ function sondearVeredictos(silencio = false) {
     let carpetas = [];
     try { carpetas = fs.readdirSync(path.join(hecho, video)); } catch { continue; }
     for (const c of carpetas) {
-      const m = /^toma-(\d+)-intento-(\d+)$/.exec(c);
+      const m = RE_COLA.exec(c);
       if (!m) continue;
       let fichero = path.join(hecho, video, c, 'tiempos.json');
       let mtimeMs;
@@ -767,24 +939,24 @@ function sondearVeredictos(silencio = false) {
       const t = leerJSON(fichero);
       if (!t) continue; // a medio escribir: se reintenta en el siguiente sondeo
       veredictosVistos.set(fichero, mtimeMs);
-      const [toma, intento] = [Number(m[1]), Number(m[2])];
+      const [toma, tz, intento] = [Number(m[1]), m[2] ? Number(m[2]) : null, Number(m[3])];
       if (fichero.endsWith('error.json')) {
         if (!silencio) {
-          log(`el PC no pudo procesar ${video} toma ${toma} intento ${intento}: ${textoError(t)}`);
-          emitir('veredicto', { video, toma, intento, veredicto: 'error', resumen: textoError(t) });
+          log(`el PC no pudo procesar ${video} toma ${toma}${tz ? ` trozo ${tz}` : ''} intento ${intento}: ${textoError(t)}`);
+          emitir('veredicto', { video, toma, trozo: tz, intento, veredicto: 'error', resumen: textoError(t) });
           emitir('video', { video });
           sincro?.recontar();
         }
         continue;
       }
-      const fichaRuta = path.join(dirIntento(video, toma, intento), 'toma.json');
+      const fichaRuta = path.join(dirIntento(video, toma, tz, intento), 'toma.json');
       const ficha = leerJSON(fichaRuta);
       if (ficha && ficha.veredicto !== (t.veredicto ?? null)) {
         try { escribirJSON(fichaRuta, { ...ficha, veredicto: t.veredicto ?? null }); } catch { /* solo lectura */ }
       }
       if (!silencio) {
-        log(`veredicto ${video} toma ${toma} intento ${intento}: ${t.veredicto}`);
-        emitir('veredicto', { video, toma, intento, veredicto: t.veredicto ?? null, resumen: resumenDiff(t.diff) });
+        log(`veredicto ${video} toma ${toma}${tz ? ` trozo ${tz}` : ''} intento ${intento}: ${t.veredicto}`);
+        emitir('veredicto', { video, toma, trozo: tz, intento, veredicto: t.veredicto ?? null, resumen: resumenDiff(t.diff) });
         sincro?.recontar();
         emitir('video', { video });
       }
@@ -799,6 +971,7 @@ const ESTATICOS = {
   '/estilo.css': ['estilo.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
 };
+const MODULOS = { '/trozos.mjs': path.join(AQUI, 'trozos.mjs') };
 
 function json(res, estado, obj) {
   const cuerpo = JSON.stringify(obj);
@@ -878,6 +1051,10 @@ async function atender(req, res) {
       res.writeHead(200, { 'content-type': tipo, 'cache-control': 'no-store' });
       return res.end(cuerpo);
     }
+    if (MODULOS[ruta]) {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(await fsp.readFile(MODULOS[ruta]));
+    }
     if (ruta === '/api/estado') return json(res, 200, estadoPublico());
     if (ruta === '/api/videos') return json(res, 200, listaVideos());
     if (ruta === '/api/dispositivos') return json(res, 200, await dispositivos());
@@ -915,7 +1092,8 @@ async function atender(req, res) {
   if (req.method === 'POST') {
     const cuerpo = await leerCuerpo(req);
     switch (ruta) {
-      case '/api/entrar': return json(res, 200, await entrar(cuerpo.video, cuerpo.toma));
+      case '/api/entrar': return json(res, 200, await entrar(cuerpo.video, cuerpo.toma, cuerpo.trozo));
+      case '/api/repartos': return json(res, 200, recibirRepartos(cuerpo.video, cuerpo.tam, cuerpo.repartos));
       case '/api/grabar': return json(res, 200, await grabar());
       case '/api/parar': return json(res, 200, await parar());
       case '/api/buena': return json(res, 200, await buena());
@@ -937,11 +1115,15 @@ async function atender(req, res) {
       case '/api/reenviar': {
         if (!sincro) throw new ErrorHTTP(409, 'no se ha arrancado con --pc');
         const t = tomaDe(cuerpo.video, cuerpo.toma);
-        const r = resumenToma(cuerpo.video, t.n);
-        if (r.estado !== 'buena') throw new ErrorHTTP(409, 'solo se reenvían tomas buenas');
-        try { await sincro.reenviar(`${cuerpo.video}/${nombreCola(t.n, r.intento)}`); } catch (e) { throw new ErrorHTTP(502, e.message); }
+        const r = resumenToma(cuerpo.video, t.n, t);
+        // Grabada por trozos: los trozos buenos que el PC no pudo procesar (o el que se pida).
+        const unidades = r.reparto.de > 1 && r.intento === null
+          ? r.reparto.trozos.filter((x) => x.estado === 'buena' && (cuerpo.trozo ? x.k === Number(cuerpo.trozo) : x.veredicto === 'error')).map((x) => [x.k, x.intento])
+          : (r.estado === 'buena' ? [[null, r.intento]] : []);
+        if (!unidades.length) throw new ErrorHTTP(409, 'solo se reenvían tomas (o trozos) buenas que el PC no pudo procesar');
+        try { for (const [tz, k] of unidades) await sincro.reenviar(`${cuerpo.video}/${nombreCola(t.n, tz, k)}`); } catch (e) { throw new ErrorHTTP(502, e.message); }
         emitir('video', { video: cuerpo.video });
-        return json(res, 200, { video: cuerpo.video, toma: t.n, intento: r.intento, reenviada: true });
+        return json(res, 200, { video: cuerpo.video, toma: t.n, trozos: unidades.map(([tz]) => tz), reenviada: true });
       }
       default: throw new ErrorHTTP(404, 'no existe');
     }

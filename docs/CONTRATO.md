@@ -15,14 +15,25 @@ proyecto/
 Texto plano UTF-8.
 - `=== TOMA 7 · Bloque 3 (2/4) · demo ===` abre una toma. Campos separados por ` · `: número, etiqueta libre (puede contener ` · `), y el último es el **plano**: `cámara` (también vale `camara`, sin tilde), `pantalla` o `demo`.
 - Cada línea es una frase que se lee. Línea en blanco = pausa.
-- `>> texto` = acción que hace el presentador (no se lee). Si es `>> teclear: …`, lo que sigue a `teclear:` se puede copiar.
+- `>> texto` = acción que hace el presentador (no se lee). Si es `>> teclear: …`, lo que sigue a `teclear:` se puede copiar. Una línea que empiece por `▸` (como se pintan las acciones) también es una acción.
 - `(( texto ))` = nota de lo que se dice según salga en directo.
 - `--- TEXTO ---` = cabecera de variante; el texto es libre (`--- SI sale A ---`, `--- SI sale B (da error) ---`, `--- COMÚN ---`, `--- SIGUE ---`…). Lo que va debajo, hasta la cabecera siguiente, es esa variante.
 - MAYÚSCULAS = palabra acentuada.
 
-El prompter lee también, si existe, `montaje/NN-código.json` para una cosa: una toma con `"grabar_pantalla": false` se graba solo con cámara y voz aunque su plano sea `pantalla` o `demo` (la pantalla sale de clips ya grabados; no se pide ventana).
+El prompter lee también, si existe, `montaje/NN-código.json` para dos cosas:
+- una toma con `"grabar_pantalla": false` se graba solo con cámara y voz aunque su plano sea `pantalla` o `demo` (la pantalla sale de clips ya grabados; no se pide ventana);
+- en una toma cuya demo ya está grabada (alguna pieza con `clip`, o «solo cámara» por lo anterior) el prompter **no enseña las acciones** (`>>`, `▸`, «teclear» y su «copiar»), ni en la toma ni en el aviso de la siguiente.
 
 El **texto hablado** de una toma = sus líneas, sin las `>> `, sin las `(( ))` y sin las cabeceras de variante.
+
+## 1b. Trozos: lo que cabe en una pantalla
+
+Una toma que no cabe entera en una pantalla del cristal se graba **por trozos**; cada trozo es una unidad de grabación (sus intentos, su «buena», su veredicto). La toma es buena cuando lo son todos sus trozos. Una toma que cabe es un solo trozo y se graba como siempre (sin carpeta `trozo-T`).
+
+- **Dónde se corta**: entre párrafos (línea en blanco o cabecera de variante) y, si no queda otra, entre frases (la línea anterior acaba en `.` `?` `!` `…`, con comillas o paréntesis de cierre). Nunca a mitad de frase. Entre los repartos posibles: el que deja menos trozos y, con esos, el más parejo y con más cortes entre párrafos.
+- **Con qué se mide**: la página mide cada toma en la columna del modo F del cristal (760 px de ancho, 600 − franja − márgenes = 504 px de alto), con la letra elegida (nunca por debajo de 40 px; no se encoge para meter más). La medida no depende de la ventana de cada momento.
+- **Estable**: el mismo texto con la misma letra da los mismos trozos. Al grabar el primer trozo, el reparto se guarda con la toma (`toma-NN/trozos.json`) y desde entonces manda ese, aunque cambie la letra. Si cambia el guion de la toma, vale uno nuevo (el viejo queda como `trozos-<id>.json`, y sus intentos, en disco, sin contar).
+- **Rango de cada trozo** (todos `[desde, hasta)`, contados en la toma): `lineas` (índices de las líneas del guion de la toma), `frases` (índices de su texto hablado) y `palabras` (índices de las palabras de ese texto, separadas por espacios). Un reparto se identifica con `reparto` (12 cifras hexadecimales).
 
 ## 2. Carpeta de tomas (salida del grabador)
 
@@ -32,6 +43,8 @@ tomas/<vídeo>/toma-07/intento-2/
   pantalla.mov    # si el plano es pantalla o demo
   voz.wav         # micrófono, PCM 48 kHz mono, 24 bit
   toma.json       # ficha
+tomas/<vídeo>/toma-08/trozos.json            # toma grabada por trozos: el reparto (§1b)
+tomas/<vídeo>/toma-08/trozo-2/intento-1/…    # lo mismo que arriba, por trozo
 ```
 `<vídeo>` = nombre del .txt sin extensión (p. ej. `15-1.3.70`). Números con dos cifras.
 
@@ -56,6 +69,13 @@ tomas/<vídeo>/toma-07/intento-2/
 ```
 `inicio_s` de cada pista es su desfase respecto al instante cero común de la toma (reloj del sistema). Con eso el montador las alinea.
 
+En un **trozo**, `texto` es solo el de ese trozo (lo que dice ese intento y lo que se alinea) y la ficha lleva además:
+```json
+"trozo": { "k": 2, "de": 3, "reparto": "1128a01b8ea1", "lineas": [3, 5], "frases": [2, 4], "palabras": [20, 41] },
+"toma_texto_sha256": "…"
+```
+`toma-NN/trozos.json`: `{ "version": 1, "id", "huella_lineas", "texto_sha256", "tam", "fijado", "trozos": [{ "k", "lineas", "frases", "palabras" }] }`.
+
 ## 3. Carpeta compartida (cola hacia el procesador)
 
 ```
@@ -64,6 +84,7 @@ compartida/
   hecho/<vídeo>/toma-07-intento-2/tiempos.json                 # la deja el procesador
   clips/<vídeo>/toma-07/intento-2/…                            # copia de los clips buenos, al cerrar sesión
 ```
+Un trozo va igual, con `-trozo-T` en el nombre de la cola (`toma-08-trozo-2-intento-1`) y `trozo-T/` en la ruta de los clips (`clips/<vídeo>/toma-08/trozo-2/intento-1/`).
 Siempre se escribe con nombre `.tmp` y se renombra al acabar.
 
 ## 4. Prompter ↔ grabador
@@ -104,9 +125,9 @@ Sucesos:
 | Tecla | Acción |
 |---|---|
 | Espacio | grabar / parar |
-| B o → | buena y siguiente toma |
-| R o ← | repetir (descarta el intento y prepara el siguiente) |
-| ↑ / ↓ | toma anterior / siguiente sin grabar |
+| B o → | buena y siguiente (el trozo siguiente o, si era el último, la toma siguiente) |
+| R o ← | repetir ese trozo (descarta el intento y prepara el siguiente) |
+| ↑ / ↓ | trozo o toma anterior / siguiente sin grabar |
 | E | espejo |
 | M | ocultar / mostrar el medidor del micro |
 | K | ocultar / mostrar la miniatura de la cámara |
@@ -134,7 +155,7 @@ Un pedal o mando que envíe teclas se configura para mandar estas.
   "herramientas": { "asr": "…", "alineador": "…" }
 }
 ```
-- `frases[i]` corresponde a `toma.json.texto[i]` (mismo orden, mismo texto).
+- `frases[i]` corresponde a `toma.json.texto[i]` (mismo orden, mismo texto). En un trozo, las de su `texto` (numeradas desde 0); `trozo` se copia tal cual de `toma.json`, para saber dónde cae en la toma.
 - Los tiempos son segundos desde el inicio de `voz.wav`. Para pasar a una pista de vídeo: `t + pistas.voz.inicio_s − pistas.<pista>.inicio_s`.
 - `veredicto`: `ok` si se dijo el guion (WER ≤ 0,08 y sin frase entera omitida), `falsa` si WER > 0,4 o falta más de la mitad, `revisar` en medio. Umbrales en `procesador/config.toml`.
 
@@ -149,3 +170,9 @@ Sin `--pc`, la carpeta se puede compartir con cualquier otro sistema (Syncthing,
 ## 8. Proyecto de montaje (entrada del montador)
 
 El montador recibe por vídeo: `montaje/NN-código.json` (del proyecto), los `tiempos.json` de las tomas buenas y los clips. Formato de `montaje/*.json`: ver `docs/MONTAJE.md`.
+
+Una toma grabada por trozos se **compone** con los trozos buenos del último reparto completo, en orden (si falta alguno, vale la toma entera de antes, si la hay):
+- cada trozo se recorta de su voz: por dentro, de 0,25 s antes de la primera palabra a 0,3 s después de la última; por fuera (principio de la toma y final) entero, que ya lo recorta el montaje normal;
+- los tiempos de frases y palabras se desplazan a la toma compuesta, y el veredicto es el peor de los trozos;
+- cada pista (cámara, pantalla, voz) es una sucesión de ficheros (`partes`, sin recodificar), cada uno con su desfase; el audio se funde 2 fotogramas en cada unión;
+- el corte de cámara entre trozos se disimula: si la tarjeta del presentador se mueve cerca (cambio de plano, entra una pieza o una captura), el corte cae dentro del movimiento (si el cambio llega hasta 0,7 s después, se adelanta); si no, el corte va con un zoom de la cámara (×1,12, y en el corte siguiente vuelve).

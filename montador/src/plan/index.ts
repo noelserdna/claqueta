@@ -9,3 +9,4 @@ export {anticiparTransiciones, mueveTarjeta, COMPOSICIONES, composicionDePieza, 
 export {aRegion, combinarRegiones, marcasDe, taparSinRegion, TIPOS_MARCA} from './regiones';
 export {construirRitmo, factorDe, fotogramaEnRitmo, resolverAcelerar, segundoEnRitmo} from './ritmo';
 export {ACELERAR_CLIP, desdeRecorte, enRecorte, intervaloTapar, planDeClip, tramoDeClip, VELOCIDAD_MAXIMA} from './clip';
+export {AIRE_ANTES_S, AIRE_DESPUES_S, componerTrozos, parteEn} from './trozos';

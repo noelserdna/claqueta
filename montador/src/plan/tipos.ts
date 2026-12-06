@@ -244,6 +244,31 @@ export interface Tiempos {
   veredicto?: string;
   voz: {inicio: number; fin: number};
   frases: FraseTiempos[];
+  /** Si la toma se grabó por trozos: dónde cae este trozo en la toma (lo copia el procesador de toma.json). */
+  trozo?: TrozoFicha | null;
+}
+
+/** Contrato §1b: un trozo de una toma grabada por trozos (rangos [desde, hasta) de la toma). */
+export interface TrozoFicha {
+  k: number;
+  de: number;
+  reparto?: string;
+  lineas?: [number, number];
+  frases: [number, number];
+  palabras?: [number, number] | null;
+}
+
+/**
+ * Un trozo de fichero dentro de una toma compuesta (grabada por trozos): de `desde_s` a `hasta_s` de la toma
+ * (reloj de la voz compuesta) suena o se ve `src`, en el segundo `t + desfase_s` del fichero.
+ */
+export interface ParteClip {
+  src: string;
+  desde_s: number;
+  hasta_s: number;
+  desfase_s: number;
+  /** Zoom de la cámara en esta parte (1 = sin zoom): disimula el corte entre trozos. */
+  escala?: number;
 }
 
 /** Lo que el montador sabe de una toma grabada. Todo es opcional: lo que falte se maqueta. */
@@ -253,6 +278,10 @@ export interface EntradaToma {
   ficha?: FichaToma | null;
   /** Rutas (relativas a la carpeta pública del render) de los ficheros que existen. */
   clips?: {camara?: string | null; pantalla?: string | null; voz?: string | null};
+  /** Toma grabada por trozos: cada pista es una sucesión de ficheros (los trozos buenos, en orden). */
+  partes?: {camara?: ParteClip[] | null; pantalla?: ParteClip[] | null; voz?: ParteClip[] | null};
+  /** Toma grabada por trozos: segundos de la toma compuesta en que se pasa de un trozo al siguiente. */
+  cortes?: number[];
   /** Recursos de pieza ya resueltos: id de pieza → ruta de imagen o vídeo. */
   recursos?: Record<string, string>;
   /** Código de pieza ya leído: id de pieza → texto (y su segunda versión, si la hay). */
@@ -448,6 +477,15 @@ export interface ClipPlan {
   saltar: number;
   /** Segundo del fichero = segundo de la toma (reloj de la voz) + desfase_s. */
   desfase_s?: number;
+  /** Toma grabada por trozos: el clip son varios ficheros seguidos (`src` es el primero). */
+  partes?: ParteClip[];
+}
+
+/** Paso de un trozo grabado al siguiente, en fotogramas del segmento, y cómo se disimula el corte de cámara. */
+export interface CorteTrozo {
+  desde: number;
+  /** `zoom`: cambio de encuadre (punch-in o vuelta); `plano`: coincide con un cambio de plano o la entrada de una pieza. */
+  disimulo: 'zoom' | 'plano';
 }
 
 /** Tramo de la línea de tiempo con un ritmo: `duracion` fotogramas desde `origen_s` de la toma, a ×`factor`. */
@@ -497,6 +535,8 @@ export interface Segmento {
   acciones: AccionPlan[];
   /** Ritmo de las pistas (acelerar): tramos seguidos que cubren el cuerpo del segmento. Sin acelerar, uno a ×1. */
   ritmo?: TramoRitmo[];
+  /** Toma grabada por trozos: dónde se pasa de uno a otro. */
+  cortes?: CorteTrozo[];
   /** Regiones de la pantalla que se tapan, en fotogramas del segmento. */
   tapar?: TaparPlan[];
   /** Ancho / alto de pantalla.mov. */

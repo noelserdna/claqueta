@@ -17,7 +17,7 @@ const FICHEROS_CLIP = (f) => f.endsWith('.mov') || f === 'voz.wav';
  * @param {string} o.compartida   carpeta compartida local
  * @param {() => boolean} o.grabando
  * @param {() => number} o.bwlimit            KB/s para los clips (0 = sin límite)
- * @param {() => Array<{video,toma,intento,dir,ficha}>} o.buenas   intentos buenos en disco
+ * @param {() => Array<{video,toma,trozo,intento,dir,ficha}>} o.buenas   intentos buenos en disco (trozo: null si la toma va entera)
  * @param {(dir:string, clips:object) => void} o.marcarClips       anota el resultado en toma.json
  * @param {() => void} o.alCambiar
  * @param {(...a:any[]) => void} o.log
@@ -167,7 +167,7 @@ export function crearSincro(o) {
     if (r.codigo !== 0) throw new Error(r.error || 'no se pudo comprobar en el PC');
     return Object.fromEntries(r.salida.split('\n').map((l) => /^-\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s.*\s(\S+)$/.exec(l)).filter(Boolean).map((x) => [x[2], Number(x[1])]));
   }
-  const relClips = (b) => `clips/${b.video}/toma-${String(b.toma).padStart(2, '0')}/intento-${b.intento}`;
+  const relClips = (b) => `clips/${b.video}/toma-${String(b.toma).padStart(2, '0')}${b.trozo ? `/trozo-${b.trozo}` : ''}/intento-${b.intento}`;
 
   /** ¿Están en el PC, con el mismo tamaño, todos los clips que hay en local? */
   async function verificar(b) {
@@ -188,7 +188,7 @@ export function crearSincro(o) {
         if (cola.length) await conectar();
         for (const b of cola) {
           if (o.grabando() || cerrado) { cambiar({ clips_pausado: !cerrado, clips_subiendo: null }); return; }
-          cambiar({ clips_subiendo: { video: b.video, toma: b.toma, intento: b.intento }, clips_pausado: false });
+          cambiar({ clips_subiendo: { video: b.video, toma: b.toma, trozo: b.trozo ?? null, intento: b.intento }, clips_pausado: false });
           const rel = relClips(b);
           const mk = await sh(`mkdir -p ${q(remota(rel))}`);
           if (mk.codigo !== 0) throw new Error(mk.error);
@@ -202,7 +202,7 @@ export function crearSincro(o) {
           const v = await verificar(b);
           if (!v.iguales) throw Object.assign(new Error(`los tamaños de ${rel} no coinciden en el PC`), { conConexion: true });
           o.marcarClips(b.dir, { verificado: new Date().toISOString(), destino: `${o.pc}/${rel}`, ficheros: v.locales });
-          o.log(`sincro: clips de ${b.video} toma ${b.toma} intento ${b.intento} en el PC y verificados`);
+          o.log(`sincro: clips de ${b.video} toma ${b.toma}${b.trozo ? ` trozo ${b.trozo}` : ''} intento ${b.intento} en el PC y verificados`);
           recontar();
         }
         quiereClips = false;

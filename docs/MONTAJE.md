@@ -6,6 +6,7 @@ El montador (`montador/`) convierte un vídeo grabado por tomas en un MP4 de 192
 |---|---|---|
 | Hoja de montaje | `<proyecto>/montaje/<vídeo>.json` | quien prepara el contenido |
 | Clips de cada toma | `<tomas>/<vídeo>/toma-NN/intento-K/` (contrato §2) | el grabador |
+| Tomas grabadas por trozos | `<tomas>/<vídeo>/toma-NN/trozo-T/intento-K/` y `hecho/<vídeo>/toma-NN-trozo-T-intento-K/`: se componen en una toma uniendo los trozos buenos (contrato §8) | el grabador y el procesador |
 | Tiempos de cada toma | `<hecho>/<vídeo>/toma-NN-intento-K/tiempos.json` (contrato §6) | el procesador |
 | Tema (opcional) | `<proyecto>/tema.json` | quien lleva la identidad visual |
 

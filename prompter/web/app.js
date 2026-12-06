@@ -3,6 +3,13 @@
 
 const $ = (id) => document.getElementById(id);
 const TAM_MIN = 26, TAM_MAX = 140, TAM_PASO = 4, TAM_INICIAL = 54;
+// Trozos: cada toma se parte en lo que cabe entero en una pantalla del cristal (1024×600 en modo F), medido siempre
+// con esta geometría fija (no con la ventana de cada momento) y con la letra elegida, nunca por debajo de TAM_MIN_TROZO.
+const CRISTAL = { columna: 760, alto: 600, franja: 60, margen: 8, reserva: 30 };
+const ALTO_TROZO = CRISTAL.alto - CRISTAL.franja - CRISTAL.margen - CRISTAL.reserva;
+const TAM_MIN_TROZO = 40;
+let T = null;   // trozos.mjs (se comparte con el servidor)
+const moduloTrozos = import('/trozos.mjs').then((m) => { T = m; return m; });
 
 // ───────── preferencias locales (tamaño de letra y espejo) ─────────
 const prefs = { tam: TAM_INICIAL, espejo: false, modo: false, medidor: true, camara: true };
@@ -25,6 +32,8 @@ let videos = [];
 let selLista = 0;
 let video = null;        // detalle del vídeo abierto
 let idx = 0;             // índice de la toma en pantalla
+let tz = 1;              // trozo de la toma en pantalla (1…)
+let tamEnviado = null;   // tamaño de letra con el que se midieron los repartos
 let pagina = 0;
 let paginas = 1;
 let cuenta = null;       // cuenta atrás en marcha: {quedan, timer}
@@ -40,6 +49,10 @@ let confirmaLiberar = 0;
 
 const grabando = () => Boolean(estado?.sesion?.grabando);
 const toma = () => video?.tomas[idx] ?? null;
+/** Trozos de una toma (uno solo si va entera). */
+const numTrozos = (t = toma()) => t?.reparto?.de ?? 1;
+const trozoDe = (t = toma(), k = tz) => t?.reparto?.trozos?.[k - 1] ?? null;
+const primerTrozoPendiente = (t) => (t?.estado === 'buena' ? 1 : (t?.reparto?.trozos?.find((x) => x.estado !== 'buena')?.k ?? 1));
 
 // ───────── red ─────────
 async function api(ruta, cuerpo) {
@@ -276,33 +289,107 @@ async function abrirVideo(id) {
   try { video = await api(`/api/videos/${encodeURIComponent(id)}`); } catch (e) { return avisar(e.message, 'error'); }
   if (!video.tomas.length) return avisar('Este guion no tiene tomas.', 'error');
   mostrar('prompter');
+  await enviarRepartos();
   const primera = video.tomas.findIndex((t) => t.estado !== 'buena');
-  irA(primera < 0 ? 0 : primera, true);
+  const i = primera < 0 ? 0 : primera;
+  irA(i, primerTrozoPendiente(video.tomas[i]), true);
 }
 async function recargarVideo() {
   if (!video) return;
   try {
     const n = toma()?.n;
-    const nuevo = await api(`/api/videos/${encodeURIComponent(video.id)}`);
+    const firma = (v) => JSON.stringify(v.tomas.map((t) => [t.lineas, t.ocultar_acciones, t.reparto?.id]));
+    let nuevo = await api(`/api/videos/${encodeURIComponent(video.id)}`);
     const guionCambiado = JSON.stringify(nuevo.tomas.map((t) => t.lineas)) !== JSON.stringify(video.tomas.map((t) => t.lineas));
+    if (guionCambiado) nuevo = (await medirYEnviar(nuevo)) ?? nuevo;
+    const cambiado = firma(nuevo) !== firma(video);
     video = nuevo;
     const i = video.tomas.findIndex((t) => t.n === n);
     idx = i < 0 ? Math.min(idx, video.tomas.length - 1) : i;
-    if (guionCambiado) pintarToma(); else pintarCabecera();
+    tz = Math.min(tz, numTrozos());
+    if (cambiado) pintarToma(); else pintarCabecera();
     if (!$('tablero').hidden) pintarTablero();
   } catch (e) { avisar(e.message, 'error'); }
+}
+
+// ───────── reparto en trozos ─────────
+/** Una línea del guion como se pinta en el prompter. */
+function lineaDOM(l) {
+  const d = document.createElement('div');
+  d.className = `l-${l.tipo}`;
+  if (l.tipo === 'frase') trozosDeFrase(d, l.texto);
+  else if (l.tipo === 'nota') d.textContent = `(${l.texto})`;
+  else if (l.tipo === 'variante') d.textContent = l.texto;
+  else if (l.tipo === 'accion') {
+    if (typeof l.copiar === 'string') {
+      const s = document.createElement('span'); s.textContent = 'teclear: ';
+      const c = document.createElement('code'); c.textContent = l.texto.replace(/^teclear:\s*/i, '');
+      s.append(c);
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'copiar';
+      b.addEventListener('click', () => { copiar(l.copiar, d); b.blur(); });
+      d.dataset.copiar = l.copiar;
+      d.append(s, b);
+    } else {
+      const s = document.createElement('span'); s.textContent = l.texto;
+      d.append(s);
+    }
+  }
+  return d;
+}
+/** Rangos de líneas [a, b) en que se parte una toma para que cada trozo quepa en el cristal. */
+function medirReparto(t, tam) {
+  const vis = T.lineasVisibles(t.lineas, t.ocultar_acciones);
+  if (!vis.length) return [[0, t.lineas.length]];
+  const caja = $('medida');
+  caja.style.width = `${CRISTAL.columna}px`;
+  caja.style.fontSize = `${tam}px`;
+  caja.replaceChildren(...vis.map((x) => lineaDOM(x.l)));
+  const cajas = [...caja.children].map((h) => ({ top: h.offsetTop, bottom: h.offsetTop + h.offsetHeight }));
+  caja.replaceChildren();
+  return T.aLineas(vis, T.repartir(vis, cajas, ALTO_TROZO));
+}
+/** Mide todas las tomas de un vídeo y manda el reparto al servidor; devuelve el vídeo con los repartos que valen. */
+async function medirYEnviar(v) {
+  await moduloTrozos;
+  try { await document.fonts?.ready; } catch { /* sin API de fuentes */ }
+  const tam = Math.max(prefs.tam, TAM_MIN_TROZO);
+  const repartos = {};
+  for (const t of v.tomas) repartos[t.n] = medirReparto(t, tam);
+  try {
+    const r = await api('/api/repartos', { video: v.id, tam, repartos });
+    tamEnviado = tam;
+    if (r?.malos?.length) avisar(`Reparto en trozos no válido: ${r.malos.join(' · ')}`, 'error');
+    return r;
+  } catch (e) { avisar(e.message, 'error'); return null; }
+}
+async function enviarRepartos() {
+  if (!video) return;
+  const r = await medirYEnviar(video);
+  if (r && video && r.id === video.id) video = r;
+}
+let temporizadorReparto = null;
+/** Al cambiar la letra, se vuelve a repartir (las tomas con trozos ya grabados conservan el suyo). */
+function repartirOtraVez() {
+  clearTimeout(temporizadorReparto);
+  temporizadorReparto = setTimeout(async () => {
+    if (!video || Math.max(prefs.tam, TAM_MIN_TROZO) === tamEnviado || grabando() || cuenta) return;
+    await enviarRepartos();
+    tz = Math.min(tz, numTrozos());
+    pintarToma();
+    api('/api/entrar', { video: video.id, toma: toma().n, trozo: tz }).catch((e) => avisar(e.message, 'error'));
+  }, 400);
 }
 function refrescar() {
   if (vista === 'lista') cargarLista(); else recargarVideo();
 }
 
 // ───────── vista de prompter ─────────
-function irA(i, forzar = false) {
+function irA(i, k = 1, forzar = false) {
   if (!video || i < 0 || i >= video.tomas.length) return;
   if (!forzar && (grabando() || cuenta)) return;
-  idx = i; pagina = 0; copiaSig = 0;
+  idx = i; tz = Math.min(Math.max(1, k), numTrozos(video.tomas[i])); pagina = 0; copiaSig = 0;
   pintarToma();
-  api('/api/entrar', { video: video.id, toma: toma().n }).catch((e) => avisar(e.message, 'error'));
+  api('/api/entrar', { video: video.id, toma: toma().n, trozo: tz }).catch((e) => avisar(e.message, 'error'));
 }
 
 function trozosDeFrase(p, texto) {
@@ -316,42 +403,29 @@ function trozosDeFrase(p, texto) {
   }
 }
 
+/** Líneas que se ven de un trozo (sin acciones si la demo ya está grabada). */
+function lineasDelTrozo(t, k) {
+  const [a, b] = trozoDe(t, k)?.lineas ?? [0, t.lineas.length];
+  return (T ? T.lineasVisibles(t.lineas.slice(a, b), t.ocultar_acciones) : t.lineas.slice(a, b).map((l) => ({ l })))
+    .map((x) => x.l).filter((l) => !(t.ocultar_acciones && l.tipo === 'accion'));
+}
+
 function pintarToma() {
   const t = toma();
   const caja = $('lineas');
   caja.replaceChildren();
   if (!t) return;
-  for (const l of t.lineas) {
-    const d = document.createElement('div');
-    d.className = `l-${l.tipo}`;
-    if (l.tipo === 'frase') trozosDeFrase(d, l.texto);
-    else if (l.tipo === 'nota') d.textContent = `(${l.texto})`;
-    else if (l.tipo === 'variante') d.textContent = l.texto;
-    else if (l.tipo === 'accion') {
-      if (typeof l.copiar === 'string') {
-        const s = document.createElement('span'); s.textContent = 'teclear: ';
-        const c = document.createElement('code'); c.textContent = l.texto.replace(/^teclear:\s*/i, '');
-        s.append(c);
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = 'copiar';
-        b.addEventListener('click', () => { copiar(l.copiar, d); b.blur(); });
-        d.dataset.copiar = l.copiar;
-        d.append(s, b);
-      } else {
-        const s = document.createElement('span'); s.textContent = l.texto;
-        d.append(s);
-      }
-    }
-    caja.append(d);
-  }
-  // Toma siguiente, atenuada.
-  const sig = video.tomas[idx + 1];
+  for (const l of lineasDelTrozo(t, tz)) caja.append(lineaDOM(l));
+  // Lo siguiente (el trozo siguiente de esta toma o la toma siguiente), atenuado.
+  const sig = tz < numTrozos(t) ? t : video.tomas[idx + 1];
+  const kSig = sig === t ? tz + 1 : 1;
   const zona = $('siguiente');
   zona.replaceChildren();
   if (sig) {
     const cab = document.createElement('div'); cab.className = 'cab';
-    cab.textContent = `Siguiente · toma ${sig.n} · ${sig.etiqueta} · ${sig.plano}`;
+    cab.textContent = sig === t ? `Siguiente · trozo ${kSig}/${numTrozos(t)} de esta toma` : `Siguiente · toma ${sig.n} · ${sig.etiqueta} · ${sig.plano}${numTrozos(sig) > 1 ? ` · ${numTrozos(sig)} trozos` : ''}`;
     zona.append(cab);
-    for (const l of sig.lineas.filter((x) => x.tipo === 'frase' || x.tipo === 'accion').slice(0, 4)) {
+    for (const l of lineasDelTrozo(sig, kSig).filter((x) => x.tipo === 'frase' || x.tipo === 'accion').slice(0, 4)) {
       const p = document.createElement('p');
       p.textContent = l.tipo === 'accion' ? `▸ ${l.texto}` : l.texto;
       zona.append(p);
@@ -375,17 +449,22 @@ function pintarCabecera() {
   const t = toma();
   if (!t) return;
   $('p-video').textContent = video.id;
-  $('p-toma').textContent = prefs.modo ? `toma ${idx + 1}/${video.tomas.length} · intento ${mia0() ? estado.sesion.intento : t.siguiente_intento}` : `toma ${idx + 1} de ${video.tomas.length}`;
+  const K = numTrozos(t);
+  // Lo que se graba ahora: la toma entera o el trozo.
+  const u = K > 1 ? { ...trozoDe(t), etiqueta: null } : t;
+  const intento = mia0() ? estado.sesion.intento : (u.siguiente_intento ?? t.siguiente_intento);
+  const trozo = K > 1 ? `trozo ${tz}/${K}` : '';
+  $('p-toma').textContent = prefs.modo
+    ? `toma ${idx + 1}/${video.tomas.length}${trozo ? ` · ${trozo}` : ''} · intento ${intento}`
+    : `toma ${idx + 1} de ${video.tomas.length}${trozo ? ` · ${trozo}` : ''}`;
   $('p-etiqueta').textContent = t.n === idx + 1 ? t.etiqueta : `nº ${t.n} · ${t.etiqueta}`;
-  const s = estado?.sesion;
-  const mia = s && s.video === video.id && s.toma === t.n;
-  $('p-intento').textContent = prefs.modo ? '' : `intento ${mia ? s.intento : t.siguiente_intento}`;
+  $('p-intento').textContent = prefs.modo ? '' : `intento ${intento}`;
   $('p-plano').textContent = t.plano !== 'cámara' && t.graba_pantalla === false ? `${t.plano} · solo cámara (la demo ya está grabada)` : t.plano;
   const e = $('p-estado');
-  const marca = t.estado !== 'buena' || !t.veredicto ? '' : t.veredicto === 'ok' ? ' ✓' : ` · ${t.veredicto}`;
-  e.textContent = t.estado === 'sin grabar' ? '' : t.estado + (t.incompleta ? ' (incompleta)' : '') + marca;
-  e.className = `chapa ${t.estado}${marca && t.veredicto !== 'ok' ? ` v-${t.veredicto}` : ''}`;
-  e.title = t.diff_resumen ?? '';
+  const marca = u.estado !== 'buena' || !u.veredicto ? '' : u.veredicto === 'ok' ? ' ✓' : ` · ${u.veredicto}`;
+  e.textContent = u.estado === 'sin grabar' ? '' : u.estado + (u.incompleta ? ' (incompleta)' : '') + marca;
+  e.className = `chapa ${u.estado}${marca && u.veredicto !== 'ok' ? ` v-${u.veredicto}` : ''}`;
+  e.title = u.diff_resumen ?? '';
   pintarRevisar();
   $('p-pagina').textContent = paginas > 1 ? `página ${pagina + 1}/${paginas} ${pagina < paginas - 1 ? '↓' : '↑'}` : '';
   const rec = $('rec');
@@ -401,13 +480,21 @@ function pintarCabecera() {
 }
 function mia0() {
   const s = estado?.sesion;
-  return Boolean(s && video && s.video === video.id && s.toma === toma()?.n);
+  return Boolean(s && video && s.video === video.id && s.toma === toma()?.n && (s.trozo ?? 1) === tz);
 }
-/** Tomas buenas que el procesador pide revisar: aviso discreto, con vuelta a la toma con V. */
+/** Tomas (o trozos) buenos que el procesador pide revisar: aviso discreto, con vuelta a ese trozo con V. */
 function porRevisar() {
   if (!video) return [];
-  return video.tomas.filter((t, i) => t.estado === 'buena' && ['revisar', 'falsa', 'error'].includes(t.veredicto)
-    && i !== idx && !revisadas.has(`${t.n}:${t.intento}`));
+  const lista = [];
+  video.tomas.forEach((t, i) => {
+    const unidades = numTrozos(t) > 1 && t.intento === null ? t.reparto.trozos : [{ ...t, k: 1 }];
+    for (const u of unidades) {
+      if (u.estado !== 'buena' || !['revisar', 'falsa', 'error'].includes(u.veredicto)) continue;
+      if ((i === idx && u.k === tz) || revisadas.has(`${t.n}:${u.k}:${u.intento}`)) continue;
+      lista.push({ i, n: t.n, k: u.k, K: numTrozos(t) > 1 && t.intento === null ? numTrozos(t) : 1, intento: u.intento, veredicto: u.veredicto, diff_resumen: u.diff_resumen });
+    }
+  });
+  return lista;
 }
 function pintarRevisar() {
   const caja = $('revisar');
@@ -416,15 +503,16 @@ function pintarRevisar() {
   if (!lista.length) return;
   const t = lista[0];
   caja.className = t.veredicto;
-  caja.replaceChildren(`toma ${t.n}: ${t.diff_resumen ?? (t.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarla')}${lista.length > 1 ? `  (y ${lista.length - 1} más)` : ''}`);
+  const que = t.K > 1 ? `toma ${t.n} · trozo ${t.k}/${t.K}` : `toma ${t.n}`;
+  caja.replaceChildren(`${que}: ${t.diff_resumen ?? (t.veredicto === 'falsa' ? 'no coincide con el guion' : 'conviene revisarla')}${lista.length > 1 ? `  (y ${lista.length - 1} más)` : ''}`);
   const k = document.createElement('kbd'); k.textContent = 'V';
-  caja.append(k, t.veredicto === 'error' ? ' ir a ella (en el tablero, N la reenvía)' : ' volver a ella');
+  caja.append(k, t.veredicto === 'error' ? ' ir a ella (en el tablero, N la reenvía)' : t.K > 1 ? ' volver a ese trozo' : ' volver a ella');
 }
 function volverARevisar() {
   const t = porRevisar()[0];
   if (!t || grabando() || cuenta) return;
-  revisadas.add(`${t.n}:${t.intento}`);
-  irA(video.tomas.findIndex((x) => x.n === t.n));
+  revisadas.add(`${t.n}:${t.k}:${t.intento}`);
+  irA(t.i, t.k);
 }
 function cambiarModo() {
   prefs.modo = !prefs.modo;
@@ -551,7 +639,7 @@ async function buena() {
     return abrirTablero();
   }
   const i = video.tomas.findIndex((t) => t.n === r.siguiente);
-  if (i >= 0) { idx = i; pagina = 0; copiaSig = 0; pintarToma(); }
+  if (i >= 0) { idx = i; tz = Math.min(r.siguiente_trozo ?? 1, numTrozos()); pagina = 0; copiaSig = 0; pintarToma(); }
 }
 async function repetir() {
   if (cuenta) return;
@@ -565,14 +653,17 @@ function cambiarTam(d) {
   prefs.tam = Math.min(TAM_MAX, Math.max(TAM_MIN, prefs.tam + d));
   guardarPrefs();
   ajustar(true);
+  repartirOtraVez();
 }
 function abajo() {
   if (pagina < paginas - 1) { pagina += 1; return mostrarPagina(); }
-  irA(idx + 1);
+  if (tz < numTrozos()) return irA(idx, tz + 1);
+  irA(idx + 1, 1);
 }
 function arriba() {
   if (pagina > 0) { pagina -= 1; return mostrarPagina(); }
-  irA(idx - 1);
+  if (tz > 1) return irA(idx, tz - 1);
+  if (idx > 0) irA(idx - 1, numTrozos(video.tomas[idx - 1]));
 }
 
 // ───────── tablero ─────────
@@ -671,7 +762,9 @@ function pintarTablero() {
     celda(String(t.n));
     celda(t.etiqueta);
     celda(t.plano);
-    celda(t.estado + (t.incompleta ? ' (incompleta)' : ''), t.estado === 'sin grabar' ? 'e-sin' : `e-${t.estado}`);
+    const K = numTrozos(t);
+    const enTrozos = K > 1 && (t.intento === null || t.estado !== 'buena') ? ` · ${t.trozos_buenos ?? 0}/${K} trozos` : (K > 1 ? ' (entera)' : '');
+    celda((t.estado === 'parcial' ? 'a medias' : t.estado) + (t.incompleta ? ' (incompleta)' : '') + enTrozos, t.estado === 'sin grabar' ? 'e-sin' : `e-${t.estado}`);
     celda(String(t.intentos));
     celda(mmss(t.duracion_s));
     const v = celda(t.veredicto === 'ok' ? '✓' : t.veredicto === 'error' ? 'sin procesar · N reenvía' : (t.veredicto ?? '—'), t.veredicto ? `v-${t.veredicto}` : 'e-sin');
@@ -682,7 +775,7 @@ function pintarTablero() {
       v.append(d);
     }
     celda({ pendiente: estado?.sincro ? '↑ por subir' : '—', subido: 'en el PC ✓', liberado: 'solo en el PC' }[t.clips] ?? '', t.clips ? `c-${t.clips}` : '');
-    tr.addEventListener('click', () => { cerrarTablero(); irA(i); });
+    tr.addEventListener('click', () => { cerrarTablero(); irA(i, primerTrozoPendiente(t)); });
     cuerpo.append(tr);
   });
   cuerpo.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
@@ -774,7 +867,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 'Escape' || k === 't') { hecho(); cerrarTablero(); }
     else if (k === 'ArrowDown') { hecho(); selTablero = Math.min(video.tomas.length - 1, selTablero + 1); pintarTablero(); }
     else if (k === 'ArrowUp') { hecho(); selTablero = Math.max(0, selTablero - 1); pintarTablero(); }
-    else if (k === 'Enter') { hecho(); cerrarTablero(); irA(selTablero); }
+    else if (k === 'Enter') { hecho(); cerrarTablero(); irA(selTablero, primerTrozoPendiente(video.tomas[selTablero])); }
     else if (k === 's' && estado?.sincro) { hecho(); if (!e.repeat) enviarClips(); }
     else if (k === 'n' && estado?.sincro) { hecho(); if (!e.repeat) reenviar(); }
     else if (k === 'l' && estado?.sincro) { hecho(); if (!e.repeat) liberarEspacio(); }

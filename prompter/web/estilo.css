@@ -244,3 +244,12 @@ body.modo #vista-prompter .barra > .js-sincro:not(.sin-conexion) { display: none
 body.modo #vista-prompter .barra { padding-left: .5em; padding-right: .5em; }
 body.modo #p-tiempo { min-width: 2.6em; }
 body.modo #vista-prompter .barra > .chapa { letter-spacing: 0; padding: 0 .3em; }
+
+/* Caja invisible donde se mide cada toma con la columna del cristal (modo F) para repartirla en trozos. */
+#medida {
+  position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none;
+  line-height: 1.22; font-weight: 600; text-align: center;
+}
+#medida .l-accion { justify-content: center; }
+.e-parcial { color: var(--ambar); font-weight: 700; }
+.chapa.parcial { color: var(--ambar); border-color: var(--ambar); }

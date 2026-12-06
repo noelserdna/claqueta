@@ -21,9 +21,63 @@ const ritmoDe = (clip: ClipPlan, ritmo: TramoRitmo[] | undefined, fps: number): 
   return {ritmo: [{desde: clip.desde, duracion: clip.duracion, origen_s: 0, factor: 1}], desfase: clip.saltar / fps};
 };
 
+/** Fotogramas de fundido del audio en la unión entre dos trozos grabados. */
+const FUNDIDO_TROZOS = 2;
+
+/** Un trozo de pista ya colocado: fotogramas del segmento [desde, desde + duracion) y de qué fichero salen. */
+export interface TrozoPista {
+  desde: number;
+  duracion: number;
+  src: string;
+  /** Fotograma del fichero en que empieza. */
+  saltar: number;
+  factor: number;
+  escala: number;
+  /** Fundido de entrada / salida del audio (unión entre trozos grabados). */
+  entra: boolean;
+  sale: boolean;
+}
+
+/**
+ * Cómo se reproduce un clip a lo largo del segmento: un trozo por tramo de ritmo y, si la toma se grabó por trozos
+ * (`partes`), además uno por cada fichero. Se exporta para poder comprobarlo sin renderizar.
+ */
+export const trozosDePista = (clip: ClipPlan, r: TramoRitmo[] | undefined, fps: number, audio = false): TrozoPista[] => {
+  const partes = clip.partes?.length ? clip.partes : null;
+  const {ritmo, desfase} = partes
+    ? {ritmo: r?.length ? r : [{desde: clip.desde, duracion: clip.duracion, origen_s: clip.saltar / fps - (clip.desfase_s ?? 0), factor: 1}], desfase: 0}
+    : ritmoDe(clip, r, fps);
+  const salida: TrozoPista[] = [];
+  for (const t of ritmo) {
+    const a = Math.max(t.desde, clip.desde);
+    const b = Math.min(t.desde + t.duracion, clip.desde + clip.duracion);
+    if (b <= a || (audio && t.factor !== 1)) continue;
+    // Segundo de la toma (reloj de la voz) en el fotograma f del segmento.
+    const segundoEn = (f: number) => t.origen_s + ((f - t.desde) * t.factor) / fps;
+    if (!partes) {
+      const segundo = Math.max(0, segundoEn(a) + desfase);
+      salida.push({desde: a, duracion: b - a, src: clip.src, saltar: Math.round(segundo * fps), factor: t.factor, escala: 1, entra: false, sale: false});
+      continue;
+    }
+    const fotogramaDe = (s: number) => t.desde + Math.ceil(((s - t.origen_s) * fps) / t.factor - 1e-6);
+    partes.forEach((p, j) => {
+      const pa = j === 0 ? -Infinity : fotogramaDe(p.desde_s);
+      const pb = j === partes.length - 1 ? Infinity : fotogramaDe(p.hasta_s);
+      const x = Math.max(a, pa);
+      const y = Math.min(b, pb);
+      if (y <= x) return;
+      const segundo = Math.max(0, segundoEn(x) + p.desfase_s);
+      salida.push({desde: x, duracion: y - x, src: p.src, saltar: Math.round(segundo * fps), factor: t.factor, escala: p.escala ?? 1, entra: x === pa, sale: y === pb});
+    });
+  }
+  return salida;
+};
+
 /**
  * Un clip de la toma al ritmo del segmento: un trozo por tramo, a ×factor en los acelerados.
  * El audio solo suena en los tramos a ×1. Se coloca en fotogramas del segmento (el padre empieza en 0).
+ * Si la toma se grabó por trozos, cada fichero va en su sitio; la cámara puede llevar un zoom por trozo y el
+ * audio se funde dos fotogramas en cada unión.
  */
 export const PistaConRitmo: React.FC<{
   clip: ClipPlan;
@@ -32,23 +86,22 @@ export const PistaConRitmo: React.FC<{
   estilo?: React.CSSProperties;
   encaje?: 'cover' | 'contain' | 'fill';
   nombre: string;
-}> = ({clip, ritmo: r, audio, estilo, encaje = 'cover', nombre}) => {
+}> = ({clip, ritmo, audio, estilo, encaje = 'cover', nombre}) => {
   const {fps} = useVideoConfig();
-  const {ritmo, desfase} = ritmoDe(clip, r, fps);
   return (
     <>
-      {ritmo.map((t, k) => {
-        const a = Math.max(t.desde, clip.desde);
-        const b = Math.min(t.desde + t.duracion, clip.desde + clip.duracion);
-        if (b <= a || (audio && t.factor !== 1)) return null;
-        const segundo = Math.max(0, t.origen_s + ((a - t.desde) * t.factor) / fps + desfase);
-        const comun = {src: url(clip.src), trimBefore: Math.round(segundo * fps)};
+      {trozosDePista(clip, ritmo, fps, audio).map((t, k) => {
+        const comun = {src: url(t.src), trimBefore: t.saltar};
+        const volumen = t.entra || t.sale
+          ? (f: number) => Math.min(1, t.entra ? (f + 1) / (FUNDIDO_TROZOS + 1) : 1, t.sale ? (t.duracion - f) / (FUNDIDO_TROZOS + 1) : 1)
+          : undefined;
+        const zoom: React.CSSProperties = t.escala !== 1 ? {transform: `scale(${t.escala})`, transformOrigin: '50% 38%'} : {};
         return (
-          <Sequence key={k} from={a} durationInFrames={b - a} layout="none" name={`${nombre}${t.factor !== 1 ? ` ×${t.factor}` : ''}`}>
+          <Sequence key={k} from={t.desde} durationInFrames={t.duracion} layout="none" name={`${nombre}${t.factor !== 1 ? ` ×${t.factor}` : ''}${clip.partes ? ` · ${t.src.split('/').slice(-3, -1).join('/')}` : ''}`}>
             {audio ? (
-              <Audio {...comun} />
+              <Audio {...comun} {...(volumen ? {volume: volumen} : {})} />
             ) : (
-              <Video {...comun} playbackRate={t.factor} muted objectFit={encaje} style={{width: '100%', height: '100%', ...estilo}} />
+              <Video {...comun} playbackRate={t.factor} muted objectFit={encaje} style={{width: '100%', height: '100%', ...estilo, ...zoom}} />
             )}
           </Sequence>
         );

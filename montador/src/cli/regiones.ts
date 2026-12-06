@@ -3,7 +3,7 @@
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
-import {combinarRegiones, construirPlan, segundoEnRitmo} from '../plan';
+import {combinarRegiones, construirPlan, parteEn, segundoEnRitmo} from '../plan';
 import type {Montaje, PiezaMontaje, Region, Regiones} from '../plan';
 import {desdeRecorte} from '../plan/clip';
 import type {PropsRejilla} from '../escenas/Rejilla';
@@ -98,8 +98,10 @@ const main = async () => {
     if (p.pantalla!.fuente === 'toma') {
       const clip = s.clips.pantalla!;
       const t = s.ritmo ? segundoEnRitmo(s.ritmo, f, plan.fps) : (f - clip.desde + clip.saltar) / plan.fps;
-      segundo = Math.max(0, t + (clip.desfase_s ?? 0));
-      src = clip.src;
+      // Toma grabada por trozos: el fichero del trozo que se ve en ese momento.
+      const parte = clip.partes?.length ? parteEn(clip.partes, t) : null;
+      segundo = Math.max(0, t + (parte ? parte.desfase_s : (clip.desfase_s ?? 0)));
+      src = parte ? parte.src : clip.src;
     } else {
       src = p.recurso_src!;
       const d = f - p.desde;

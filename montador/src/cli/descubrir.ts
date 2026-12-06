@@ -2,8 +2,8 @@
 import {spawnSync} from 'node:child_process';
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
 import {basename, join} from 'node:path';
-import {citaDeCodigo, esImagen, esVideo, lenguajeDe} from '../plan';
-import type {CodigoLeido, EntradaToma, FichaToma, Montaje, PiezaMontaje, Tiempos} from '../plan';
+import {citaDeCodigo, componerTrozos, esImagen, esVideo, lenguajeDe} from '../plan';
+import type {CodigoLeido, EntradaToma, FichaToma, Montaje, PiezaMontaje, Tiempos, TrozoFicha} from '../plan';
 
 const leerJson = <T>(ruta: string): T | null => {
   try {
@@ -31,6 +31,48 @@ const intentosDe = (carpeta: string, patron: RegExp): number[] =>
         .map(Number)
         .sort((a, b) => b - a)
     : [];
+
+type FichaConEstado = FichaToma & {estado?: string; trozo?: TrozoFicha | null; inicio_reloj?: string};
+
+/**
+ * Toma grabada por trozos (contrato §1b): `toma-NN/trozo-T/intento-K`. Vale el último reparto que tenga todos sus
+ * trozos con un intento «buena»; de cada trozo, ese intento. Devuelve null si no hay trozos completos.
+ */
+const trozosBuenos = (
+  carpetaToma: string,
+  n: number,
+  tiemposVideo: string | null,
+): {trozos: Array<{k: number; intento: number; ficha: FichaConEstado; tiempos: Tiempos | null}>; falta: string | null} | null => {
+  if (!existsSync(carpetaToma)) return null;
+  const ks = intentosDe(carpetaToma, /^trozo-(\d+)$/);
+  if (!ks.length) return null;
+  // reparto → trozo → intento bueno (el último)
+  const porReparto = new Map<string, {de: number; reloj: string; trozos: Map<number, {intento: number; ficha: FichaConEstado}>}>();
+  for (const k of ks) {
+    for (const i of intentosDe(join(carpetaToma, `trozo-${k}`), /^intento-(\d+)$/)) {
+      const f = leerJson<FichaConEstado>(join(carpetaToma, `trozo-${k}`, `intento-${i}`, 'toma.json'));
+      if (f?.estado !== 'buena' || !f.trozo) continue;
+      const id = f.trozo.reparto ?? '?';
+      const r = porReparto.get(id) ?? {de: f.trozo.de, reloj: '', trozos: new Map()};
+      if (!r.trozos.has(k)) r.trozos.set(k, {intento: i, ficha: f});
+      if ((f.inicio_reloj ?? '') > r.reloj) r.reloj = f.inicio_reloj ?? '';
+      porReparto.set(id, r);
+    }
+  }
+  const completos = [...porReparto.values()].filter((r) => r.de > 1 && Array.from({length: r.de}, (_, j) => j + 1).every((k) => r.trozos.has(k)));
+  if (!completos.length) {
+    const mejor = [...porReparto.values()].sort((a, b) => b.trozos.size - a.trozos.size)[0];
+    return mejor ? {trozos: [], falta: `toma ${n}: grabada por trozos, con ${mejor.trozos.size} de ${mejor.de} buenos`} : null;
+  }
+  const r = completos.sort((a, b) => (a.reloj < b.reloj ? 1 : -1))[0];
+  const trozos = Array.from({length: r.de}, (_, j) => {
+    const {intento, ficha} = r.trozos.get(j + 1)!;
+    const tiempos = tiemposVideo ? leerJson<Tiempos>(join(tiemposVideo, `toma-${dos(n)}-trozo-${j + 1}-intento-${intento}`, 'tiempos.json')) : null;
+    return {k: j + 1, intento, ficha, tiempos};
+  });
+  const sin = trozos.filter((t) => !t.tiempos).map((t) => t.k);
+  return {trozos, falta: sin.length ? `toma ${n}: los trozos ${sin.join(', ')} no tienen tiempos.json` : null};
+};
 
 export interface Hallazgo {
   entradas: EntradaToma[];
@@ -154,6 +196,27 @@ export const descubrir = (
       if (codigo) (entrada.codigos ??= {})[String(p.id)] = codigo;
     }
     const carpetaToma = tomasVideo ? join(tomasVideo, `toma-${dos(toma.n)}`) : null;
+
+    // Grabada por trozos: se compone uniendo los trozos buenos en orden (manda sobre una toma entera más antigua).
+    const porTrozos = carpetaToma ? trozosBuenos(carpetaToma, toma.n, tiemposVideo) : null;
+    if (porTrozos?.trozos.length && !porTrozos.falta) {
+      const c = componerTrozos(
+        toma.n,
+        porTrozos.trozos.map((t) => ({k: t.k, carpeta: `${prefijo}/toma-${dos(toma.n)}/trozo-${t.k}/intento-${t.intento}`, ficha: t.ficha, tiempos: t.tiempos!})),
+      );
+      avisos.push(...c.avisos);
+      entrada.tiempos = c.tiempos;
+      entrada.ficha = c.ficha;
+      entrada.clips = c.clips;
+      entrada.partes = c.partes;
+      entrada.cortes = c.cortes;
+      const pantalla = c.partes.pantalla?.[0];
+      const pista = c.ficha.pistas?.pantalla;
+      if (pantalla && !(pista?.ancho && pista.alto)) enDisco[pantalla.src] = join(tomasVideo!, pantalla.src.slice(prefijo.length + 1));
+      return entrada;
+    }
+    if (porTrozos?.falta) avisos.push(porTrozos.falta);
+
     const grabados = carpetaToma ? intentosDe(carpetaToma, /^intento-(\d+)$/) : [];
     const conTiempos = tiemposVideo
       ? intentosDe(tiemposVideo, new RegExp(`^toma-${dos(toma.n)}-intento-(\\d+)$`)).filter((i) =>

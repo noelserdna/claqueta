@@ -219,6 +219,7 @@ def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
         "video": ficha.get("video"),
         "toma": ficha.get("toma"),
         "intento": ficha.get("intento"),
+        **({"trozo": ficha["trozo"]} if isinstance(ficha.get("trozo"), dict) else {}),
         "duracion_s": round(duracion, 3),
         "veredicto": ver,
         "wer": comp.wer,
@@ -254,17 +255,25 @@ def leer_toma(carpeta: str | Path):
     return cargar_audio(buscar_audio(carpeta)), ficha
 
 
+def con_trozo(tiempos: dict, ficha: dict) -> dict:
+    """Una toma grabada por trozos llega trozo a trozo: su `texto` es solo el de ese trozo (lo que se alinea) y
+    `trozo` dice dónde cae en la toma (frases, palabras y líneas). Se copia tal cual a tiempos.json."""
+    if isinstance(ficha.get("trozo"), dict):
+        tiempos["trozo"] = ficha["trozo"]
+    return tiempos
+
+
 def procesar_carpeta(carpeta: str | Path, motores: Motores, remoto=None) -> dict:
-    """La toma entera. Con `remoto` (AsrColab) lista, se intenta allí; si falla, aquí."""
+    """La toma (o un trozo de ella). Con `remoto` (AsrColab) lista, se intenta allí; si falla, aquí."""
     audio, ficha = leer_toma(carpeta)
     if remoto is not None:
         tiempos = remoto.intentar(audio, ficha)
         if tiempos is not None:
-            return tiempos
+            return con_trozo(tiempos, ficha)
     with motores.cerrojo:
         tiempos = procesar_audio(audio, ficha, motores)
     tiempos["proceso"]["donde"] = "local"
-    return tiempos
+    return con_trozo(tiempos, ficha)
 
 
 def escribir_json(destino: str | Path, datos: dict) -> None:

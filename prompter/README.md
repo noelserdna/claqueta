@@ -43,9 +43,9 @@ Para probar sin contenido propio: `./claqueta --simulado` con el proyecto `ejemp
 | Tecla | Acción |
 |---|---|
 | Espacio | grabar / parar (durante la cuenta atrás, la cancela) |
-| → o B | buena y toma siguiente (si se está grabando, para antes) |
-| ← o R | repetir: descarta el intento y prepara el siguiente |
-| ↑ / ↓ | toma anterior / siguiente sin grabar; si la toma ocupa varias páginas, pasa de página |
+| → o B | buena y siguiente: el trozo siguiente o, si era el último, la toma siguiente (si se está grabando, para antes) |
+| ← o R | repetir ese trozo: descarta el intento y prepara el siguiente |
+| ↑ / ↓ | trozo o toma anterior / siguiente sin grabar (si no cabe en la ventana, antes pasa de página) |
 | F | modo prompter a pantalla completa (para el cristal) |
 | E | espejo (solo el texto) |
 | M | ocultar o mostrar el medidor del micro (el aviso de «sin señal» sale igual) |
@@ -61,7 +61,15 @@ Para probar sin contenido propio: `./claqueta --simulado` con el proyecto `ejemp
 
 El tamaño de letra, el espejo, el modo y si se ven el medidor y la miniatura se recuerdan en el navegador. Los ajustes de grabación, en `<tomas>/claqueta.config.json`.
 
-La toma se ve siempre entera: si no cabe, la letra baja sola hasta un mínimo y, si aun así no cabe, se reparte en páginas (↓).
+## Trozos: una pantalla cada vez
+
+Una toma que no cabe entera en una pantalla del cristal se graba **por trozos** que sí caben ([contrato §1b](../docs/CONTRATO.md)). Cada trozo se graba como una unidad: Espacio graba o para, → lo da por bueno y pasa al siguiente trozo, ← repite ese trozo. La franja dice «toma N/M · trozo k/K · intento i»; la toma es «buena» cuando lo son todos sus trozos (mientras, en el tablero, «a medias · 2/3 trozos»). Las tomas que caben son un solo trozo y van como siempre.
+
+- Se corta entre párrafos y, si no queda otra, entre frases; nunca a mitad de frase. Los trozos salen parejos.
+- Se mide con la columna del modo F en el cristal de 1024×600 y la letra elegida (+ −), nunca por debajo de 40 px: no se encoge la letra para meter más. Cambiar la letra rehace el reparto de las tomas que aún no tienen ningún trozo grabado; las que sí, conservan el suyo (`toma-NN/trozos.json`).
+- El veredicto del PC es por trozo: «revisar» o «falsa» dicen qué trozo (`toma 4 · trozo 2/3: falta …`) y **V** lleva a ese trozo.
+- Si en otra ventana más pequeña un trozo no cabe, la letra baja sola hasta un mínimo y, si aun así no cabe, se reparte en páginas (↓).
+- En las tomas cuya demo ya está grabada (piezas con `clip` en el montaje, o «solo cámara») no se enseñan las acciones (`▸ abrir:`, `teclear:`, «copiar»), tampoco en el aviso de la siguiente.
 
 ## Medidor del micro y miniatura de la cámara
 
@@ -125,7 +133,8 @@ Navegador → servidor con `fetch` (POST con cuerpo JSON); servidor → navegado
 | `GET /api/dispositivos` · `/api/ventanas` | lo que dice el grabador |
 | `GET /api/sucesos` | SSE: `estado`, `nivel` (`db` y `pico`, dBFS), `video`, `veredicto`, `cola`, `aviso` |
 | `GET /api/camara.mjpg` | miniatura de la cámara en MJPEG (`multipart/x-mixed-replace`); mientras haya alguien conectado, el grabador la produce |
-| `POST /api/entrar` `{video, toma}` | entra en una toma, busca la ventana y manda `preparar` |
+| `POST /api/repartos` `{video, tam, repartos: {n: [[a, b], …]}}` | la página manda el reparto en trozos que ha medido (rangos de líneas); devuelve el vídeo |
+| `POST /api/entrar` `{video, toma, trozo?}` | entra en una toma (y trozo; si no, el primero pendiente), busca la ventana y manda `preparar` |
 | `POST /api/grabar` · `/api/parar` | graba en `intento-K` · para y escribe `toma.json` |
 | `POST /api/buena` · `/api/repetir` | «buena» + cola + toma siguiente · «descartada» + intento siguiente |
 | `POST /api/ventana` `{id}` | elige la ventana a grabar |
@@ -142,7 +151,7 @@ Navegador → servidor con `fetch` (POST con cuerpo JSON); servidor → navegado
 
 ## Parser y tests
 
-`guion.mjs` convierte un `.txt` en `[{n, etiqueta, plano, lineas:[{tipo, texto}], texto:[…]}]` (`parsearGuion`) y da avisos de formato (`analizarGuion`).
+`guion.mjs` convierte un `.txt` en `[{n, etiqueta, plano, lineas:[{tipo, texto}], texto:[…]}]` (`parsearGuion`) y da avisos de formato (`analizarGuion`). `trozos.mjs` (lo usan el servidor y la página) decide dónde se puede cortar y reparte una toma en trozos.
 
 ```sh
 node --test prompter/tests/*.test.mjs

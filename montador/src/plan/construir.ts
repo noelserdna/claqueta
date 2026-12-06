@@ -1,6 +1,6 @@
 import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
 import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
-import {anticiparTransiciones, composicionBase, composicionDePieza, ESQUINAS, repartirCuadro, tramosDeComposicion} from './composicion';
+import {anticiparTransiciones, composicionBase, composicionDePieza, ESQUINAS, mueveTarjeta, repartirCuadro, tramosDeComposicion} from './composicion';
 import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
 import {enRecorte, intervaloTapar, planDeClip, tramoDeClip} from './clip';
 import {construirRitmo, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
@@ -32,6 +32,9 @@ import type {
   Tiempos,
   TomaMontaje,
   TramoFondo,
+  ParteClip,
+  CorteTrozo,
+  TramoComposicion,
 } from './tipos';
 
 export const OPCIONES_POR_DEFECTO = {
@@ -413,7 +416,7 @@ const construirSegmento = (
   if (reales && entrada?.clips && !entrada.ficha) {
     avisar('no hay toma.json: se supone que las pistas empiezan a la vez');
   }
-  const clip = (src: string | null | undefined, inicioPista: number): ClipPlan | null => {
+  const clip = (src: string | null | undefined, inicioPista: number, partes?: ParteClip[] | null): ClipPlan | null => {
     if (!src) return null;
     // Segundo de la pista que corresponde al inicio del recorte.
     const desfase = vozInicio - inicioPista;
@@ -426,12 +429,14 @@ const construirSegmento = (
       duracion: antes + cuerpo - entra,
       saltar: s > 0 ? Math.round(s * fps) : 0,
       desfase_s: redondear(desfase),
+      // Toma grabada por trozos: cada fichero en su tramo (la toma compuesta tiene todas las pistas a desfase 0).
+      ...(partes?.length ? {partes: partes.map((p) => ({...p}))} : {}),
     };
   };
   const clips = {
-    camara: clip(entrada?.clips?.camara, pistas?.camara?.inicio_s ?? 0),
-    pantalla: clip(entrada?.clips?.pantalla, pistas?.pantalla?.inicio_s ?? 0),
-    voz: clip(entrada?.clips?.voz, vozInicio),
+    camara: clip(entrada?.clips?.camara, pistas?.camara?.inicio_s ?? 0, entrada?.partes?.camara),
+    pantalla: clip(entrada?.clips?.pantalla, pistas?.pantalla?.inicio_s ?? 0, entrada?.partes?.pantalla),
+    voz: clip(entrada?.clips?.voz, vozInicio, entrada?.partes?.voz),
   };
   // Grabada solo con voz (la ficha no trae pista de vídeo): la animática es el fondo previsto.
   const soloVoz = reales && Boolean(pistas?.voz) && !pistas?.camara && !pistas?.pantalla && Boolean(clips.voz);
@@ -484,6 +489,13 @@ const construirSegmento = (
   const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
   // La tarjeta del presentador cambia de sitio antes de que entre el contenido, no encima de él.
   notas.push(...anticiparTransiciones(composicion, piezas, o.transicion ?? TRANSICION_PLANOS));
+  // 10. Toma grabada por trozos: el corte de cámara entre trozos se disimula.
+  const cortesTrozos = reales ? disimularCortes(entrada?.cortes ?? [], fotograma, antes, duracion, composicion, clips.camara, o.transicion ?? TRANSICION_PLANOS, fps) : [];
+  if (cortesTrozos.length) {
+    notas.push(
+      `grabada en ${cortesTrozos.length + 1} trozos: ${cortesTrozos.map((c) => `${(c.desde / fps).toFixed(1)} s ${c.disimulo === 'plano' ? 'con el cambio de plano' : 'con zoom'}`).join(', ')}`,
+    );
+  }
   if (toma.variantes?.length) notas.push(`la toma tiene ${toma.variantes.length} variante(s): revisa cuál se grabó`);
   for (const p of toma.pendientes ?? []) notas.push(`pendiente: ${p}`);
 
@@ -503,6 +515,7 @@ const construirSegmento = (
     piezas,
     acciones,
     ritmo,
+    ...(cortesTrozos.length ? {cortes: cortesTrozos} : {}),
     tapar,
     aspecto_pantalla: aspectoPantalla,
     composicion,
@@ -511,6 +524,62 @@ const construirSegmento = (
 };
 
 const especialesHoja = (p: PiezaPlan, hoja: PiezaMontaje[]): PiezaMontaje | undefined => hoja.find((h) => h.id === p.id);
+
+/** Zoom de la cámara tras un corte entre trozos (punch-in); en el corte siguiente vuelve al encuadre normal. */
+export const ZOOM_CORTE = 1.12;
+/** Un cambio de plano (la tarjeta del presentador se mueve) hasta este tiempo después del corte se adelanta para coincidir. */
+const ADELANTAR_PLANO_S = 0.7;
+
+/**
+ * Disimula el corte de cámara entre dos trozos grabados por separado:
+ * - si cerca del corte la tarjeta del presentador cambia de sitio o de tamaño (cambio de plano, entra una pieza o una
+ *   captura), el cambio se hace coincidir con el corte: el salto queda dentro del movimiento;
+ * - si no, el corte va con un cambio de zoom de la cámara (punch-in, y en el corte siguiente, vuelta).
+ * Ajusta `composicion` y la `escala` de las partes de la cámara; devuelve los cortes.
+ */
+export const disimularCortes = (
+  cortes_s: number[],
+  fotograma: (t: number) => number,
+  antes: number,
+  duracion: number,
+  composicion: TramoComposicion[],
+  camara: ClipPlan | null,
+  transicion: number,
+  fps: number,
+): CorteTrozo[] => {
+  const salida: CorteTrozo[] = [];
+  let zoom = false;
+  const escalas = [1];
+  for (const t of cortes_s) {
+    const c = fotograma(t);
+    if (c <= antes || c >= duracion) {
+      escalas.push(zoom ? ZOOM_CORTE : 1);
+      continue;
+    }
+    // El salto cae dentro del movimiento de la tarjeta si el cambio empezó hace menos de 2/3 de la transición…
+    const mueve = (k: number) => k > 0 && mueveTarjeta(composicion[k - 1], composicion[k]);
+    const k = composicion.findIndex((tr, j) => mueve(j) && c - tr.desde >= 0 && c - tr.desde <= Math.round((transicion * 2) / 3));
+    // … o se adelanta un cambio que llega poco después.
+    const k2 = k >= 0 ? -1 : composicion.findIndex((tr, j) => mueve(j) && tr.desde > c && tr.desde - c <= Math.round(ADELANTAR_PLANO_S * fps));
+    if (k2 > 0) {
+      const objetivo = Math.max(composicion[k2 - 1].desde + 1, c - Math.round(transicion / 3));
+      const delta = composicion[k2].desde - objetivo;
+      composicion[k2 - 1].duracion -= delta;
+      composicion[k2].desde = objetivo;
+      composicion[k2].duracion += delta;
+    }
+    if (k >= 0 || k2 > 0) {
+      zoom = false;
+      salida.push({desde: c, disimulo: 'plano'});
+    } else {
+      zoom = !zoom;
+      salida.push({desde: c, disimulo: 'zoom'});
+    }
+    escalas.push(zoom ? ZOOM_CORTE : 1);
+  }
+  if (camara?.partes) camara.partes.forEach((p, j) => (p.escala = escalas[j] ?? 1));
+  return salida;
+};
 
 /**
  * De dónde sale una pieza que enseña algo:

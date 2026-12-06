@@ -77,9 +77,10 @@ export function analizarGuion(contenido) {
       return;
     }
 
-    if (linea.startsWith('>>')) {
-      if (!/^>>\s/.test(linea)) aviso(nl, 'aviso', 'acción sin espacio tras «>>»');
-      const texto = linea.replace(/^>>\s*/, '');
+    // «▸ …» es como se pinta una acción: si llega así al guion, también es una acción (no se lee).
+    if (linea.startsWith('>>') || linea.startsWith('▸')) {
+      if (/^>>(?!\s)/.test(linea)) aviso(nl, 'aviso', 'acción sin espacio tras «>>»');
+      const texto = linea.replace(/^(>>|▸)\s*/, '');
       const accion = { tipo: 'accion', texto };
       const t = RE_TECLEAR.exec(texto);
       if (t) {
