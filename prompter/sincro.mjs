@@ -183,7 +183,10 @@ export function crearSincro(o) {
     quiereClips = true;
     if (clipsEnCurso || cerrado) return clipsEnCurso ?? Promise.resolve();
     if (o.grabando()) { cambiar({ clips_pausado: true }); return Promise.resolve(); }
-    clipsEnCurso = (async () => {
+    // `await null` primero: sin nada pendiente la tarea no espera a nada y su `finally` correría antes de guardarla
+    // aquí; quedaría «en curso» para siempre y ningún clip más subiría solo.
+    const tarea = (async () => {
+      await null;
       try {
         const cola = o.buenas().filter((b) => !b.ficha.clips?.verificado);
         if (cola.length) await conectar();
@@ -214,11 +217,12 @@ export function crearSincro(o) {
         if (e.conConexion) { o.log(`sincro: ${e.message}; se reintenta en 20 s`); cambiar({ error: e.message }); } else fallo(e);
         setTimeout(() => { if (quiereClips && !cerrado) enviarClips(); }, 20_000).unref();
       } finally {
-        clipsEnCurso = null;
+        if (clipsEnCurso === tarea) clipsEnCurso = null;
         recontar();
       }
     })();
-    return clipsEnCurso;
+    clipsEnCurso = tarea;
+    return tarea;
   }
   /** Al empezar una toma: se corta la subida de clips (queda parcial y se reanuda después). */
   function pausar() {
