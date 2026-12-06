@@ -302,7 +302,7 @@ function pintarCabecera() {
   const s = estado?.sesion;
   const mia = s && s.video === video.id && s.toma === t.n;
   $('p-intento').textContent = prefs.modo ? '' : `intento ${mia ? s.intento : t.siguiente_intento}`;
-  $('p-plano').textContent = t.plano;
+  $('p-plano').textContent = t.plano !== 'cámara' && t.graba_pantalla === false ? `${t.plano} · solo cámara (la demo ya está grabada)` : t.plano;
   const e = $('p-estado');
   const marca = t.estado !== 'buena' || !t.veredicto ? '' : t.veredicto === 'ok' ? ' ✓' : ` · ${t.veredicto}`;
   e.textContent = t.estado === 'sin grabar' ? '' : t.estado + (t.incompleta ? ' (incompleta)' : '') + marca;

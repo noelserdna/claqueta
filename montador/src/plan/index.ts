@@ -8,3 +8,4 @@ export {aIntervalos, citaDeCodigo, codigoCercado, EXT_CODIGO, lenguajeDe, lineas
 export {COMPOSICIONES, composicionDePieza, elegirEsquina, esDato, ESQUINAS, LINEA_DATO, tramosDeComposicion} from './composicion';
 export {aRegion, combinarRegiones, marcasDe, taparSinRegion, TIPOS_MARCA} from './regiones';
 export {construirRitmo, factorDe, fotogramaEnRitmo, resolverAcelerar, segundoEnRitmo} from './ritmo';
+export {ACELERAR_CLIP, desdeRecorte, enRecorte, intervaloTapar, planDeClip, tramoDeClip, VELOCIDAD_MAXIMA} from './clip';

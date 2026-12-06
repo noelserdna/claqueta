@@ -75,6 +75,7 @@ Cualquier otro campo se conserva y se ignora.
 | `tapar` | no | Lo que hay que tapar en pantalla (texto libre: «correo de la cuenta»). Se aplica cuando `regiones/<vídeo>.json` le da región (§7); si no, queda en `notas` y, con la toma grabada, en `avisos`. |
 | `acelerar` | no | Tramos que van rápidos o se quitan (§6.4). Con tiempos reales se aplican solos; en maqueta quedan en `notas`. |
 | `variantes`, `pendientes` | no | No se aplican: se copian al plan como `notas`. |
+| `grabar_pantalla` | no | `false`: la toma se graba solo con cámara y voz aunque su plano sea `pantalla` o `demo`, porque lo de pantalla sale de clips ya grabados (`clip` de las piezas). El prompter no pide ventana y el montador pone de fondo la cámara; las piezas con clip pasan al plano `pantalla` mientras están. Lo mismo pasa, sin decirlo, con una toma grabada cuya ficha trae cámara y no pantalla. |
 
 ### Pieza
 
@@ -87,7 +88,10 @@ Cualquier otro campo se conserva y se ignora.
 | `duracion_s` | Segundos en pantalla. `null` = hasta que entre otra pieza de su carril o acabe la toma. `0` = no es una pieza, es una nota (va a `notas`). |
 | `glosario_n` | Número de la entrada del glosario (solo `glosario`). |
 | `montaje` | Nota libre. El montador solo la lee para una cosa: ver si una slide va antes de la voz. |
-| `recurso` | Lo que se enseña: ruta de una imagen o vídeo del proyecto, nombre de un fichero de `recursos/<vídeo>/`, o cita de código (`repo@ref:ruta.ext`). Cómo se resuelve: §6.1. |
+| `recurso` | Lo que se enseña: ruta de una imagen o vídeo del proyecto, nombre de un fichero de `recursos/<vídeo>/`, o cita de código (`repo@ref:ruta.ext`). Cómo se resuelve: §6.1. Si la pieza trae `clip`, manda `clip`. |
+| `clip` | Clip o imagen del proyecto con su tramo, velocidad, recorte y lo que se tapa (§6.5). Es la forma estructurada de `recurso`. |
+| `respaldo` | Lo que se monta mientras el fichero de `clip` no exista: campos de pieza (`tipo`, `texto`, `plano`, `duracion_s`…) que sustituyen a los de la pieza. Cuando aparece el fichero, se usa el clip sin tocar la hoja. |
+| `sale_en_frase` | La pieza sale cuando **acaba** esa frase de la toma (manda sobre `duracion_s`). |
 | `pantalla` | Opcional: fuente, zoom, marcas, tapar y código de una pieza de pantalla (§6). Normalmente va en `regiones/<vídeo>.json`, no en la hoja. |
 | `plano` | Opcional: fuerza el plano de composición (`camara`, `dividido`, `pantalla`, `dato`, §3). |
 | `solo_variante` | Si está, la pieza solo se monta con `--variante <valor>`. |
@@ -314,6 +318,7 @@ Las marcas: **recuadro** (borde redondeado que se dibuja), **subrayado** (raya b
 
 ### 6.1 De dónde sale lo que se enseña
 
+0. Si la pieza trae `clip`, su `fichero` (ruta del proyecto) y nada más: si no existe, va el `respaldo` (o, sin respaldo, un aviso).
 1. Un fichero en `<proyecto>/recursos/<vídeo>/` con el nombre de `recurso` (cualquier extensión de imagen o vídeo; vale también si el nombre del fichero empieza por el identificador de la cita), o la ruta del proyecto que diga `recurso`.
 2. Si no, el `pantalla.mov` de la toma (con su desfase y su ritmo).
 3. Si `recurso` cita código (`ruta.ext`, `repo@ref:ruta.ext`) y el fichero se encuentra (en `recursos/<vídeo>/` o con `--repos`), la escena de código. En un `inserto` el código va antes que la toma; en una `captura_señalada`, después.
@@ -347,6 +352,36 @@ Cada entrada de `acelerar` de la toma es un tramo: de `desde_frase` a `hasta_fra
 
 Solo se aplica con tiempos reales; en maqueta queda en `notas`.
 
+### 6.5 Clips: `clip`
+
+La forma estructurada de decir qué se enseña. El texto libre (de dónde sale, qué pasa en cada segundo) va en `nota`.
+
+```json
+"clip": {
+  "fichero": "recursos/04-1.1.50/toma-15-prompt-4-y-esc.mov",
+  "desde": 2.5, "hasta": 44,
+  "velocidad": "ajustar",
+  "acelerar": [ { "desde": 6, "hasta": 33, "velocidad": 8 } ],
+  "recorte": [0, 0.0343, 1, 0.9657],
+  "tapar": [ { "que": "cabecera de Claude Code", "region": [0.27, 0.08, 0.25, 0.08], "desde": 0, "hasta": 28.3, "modo": "bloque" } ],
+  "nota": "toma-15-prompt-4-y-esc (≈3 se pega · ≈5,6 Enter · ≈6–33 pensando)"
+}
+```
+
+| Campo | Qué hace |
+|---|---|
+| `fichero` | Ruta relativa al proyecto de un vídeo (`.mov`, `.mp4`…) o una imagen (`.png`, `.jpg`). Obligatorio. |
+| `desde`, `hasta` | Tramo del vídeo en segundos del fichero (por defecto, entero). |
+| `velocidad` | `ajustar` (por defecto): si el tramo dura más que la pieza, todo va más rápido lo justo para que quepa, hasta `velocidad_max` (6); si dura menos, va a ×1. Un número: esa velocidad fija. |
+| `acelerar` | Tramos de espera del fichero (`desde`, `hasta`) que van a `velocidad` (4 por defecto) o se quitan (`"corte"`). Se suman a lo anterior. |
+| `recorte` | La parte del fichero que se enseña (`[x, y, ancho, alto]`): quita la barra de la ventana o del navegador. Las regiones (zoom, marcas, tapar) **se siguen escribiendo sobre el fichero entero**; el montador las pasa al recorte y descarta las que quedan fuera. |
+| `tapar` | Regiones que se tapan, con `desde`/`hasta` en **segundos del fichero** (en una imagen, desde que entra la pieza). Sin `hasta`, o si pasa del final del tramo, hasta que sale la pieza. `que` resuelve el `tapar` de texto de la toma. |
+| `nota` | Texto libre; no se usa. |
+
+Cuando el tramo se acaba antes que la pieza, el último fotograma se queda quieto hasta que la pieza sale (no se vuelve al fondo). Mientras el clip va a ×1,5 o más, sale la pastilla «▶▶ ×N» arriba en el centro. La pieza dura lo que diga la hoja (`duracion_s`, `sale_en_frase` o hasta la siguiente de su carril), no lo que dure el clip.
+
+El `clip` se puede completar desde `regiones/<vídeo>.json` (`piezas.<id>.clip`: recorte, tapar…), que se mezcla sobre el de la hoja.
+
 ## 7. Regiones: `<proyecto>/regiones/<vídeo>.json`
 
 La hoja la genera el guion; las regiones se fijan después de grabar, mirando la grabación. Por eso van aparte y el montador junta las dos cosas (`combinarRegiones`). Lo que diga `regiones/` manda sobre la hoja.
@@ -365,7 +400,7 @@ La hoja la genera el guion; las regiones se fijan después de grabar, mirando la
 }
 ```
 
-- `piezas.<id>`: lo mismo que `pantalla` (§6) más `plano`. Se suma a lo que traiga la hoja.
+- `piezas.<id>`: lo mismo que `pantalla` (§6) más `plano` y `clip` (§6.5: se mezcla sobre el `clip` de la hoja). Se suma a lo que traiga la hoja.
 - `tapar`: se suma al de la hoja.
 - `acelerar`: si está, sustituye al de la hoja para esa toma.
 - Las claves que empiezan por `_` (`_nota`, `_imagen`) se ignoran: son para quien lo rellena.
@@ -379,3 +414,21 @@ node bin/claqueta-regiones.mjs 15-1.3.70 --proyecto ~/curso --tomas ~/claqueta-t
 Saca un PNG por pieza de pantalla de la toma: el fotograma en que entra (0,5 s después, `--retraso`) con una rejilla numerada cada 0,05 (líneas gruesas y números cada 0,1), y en discontinuo lo que ya tenga (zoom, marcas, tapar). Deja también `piezas.json` con la nota de cada pieza. `--crear` crea el fichero de regiones con una entrada vacía por pieza si no existe. `--pieza <id>` saca solo una.
 
 Las regiones son fracciones de la fuente: si se cambia la resolución de grabación pero no el encuadre, siguen valiendo; si cambia lo que sale en pantalla (otra ventana, otro tamaño de letra), hay que rehacerlas.
+
+## 8. Montar en el PC de render
+
+El render va en el PC (pc1), no en el Mac de grabar. Allí:
+
+| Qué | Dónde |
+|---|---|
+| Montador | `~/claqueta/montador` |
+| Proyecto (copia: `montaje/`, `regiones/`, `tema.json`, `recursos/<vídeo>/`) | `~/claqueta/proyectos/<proyecto>` (p. ej. `~/claqueta/proyectos/mi-proyecto`), con `rsync -a <proyecto>/{montaje,regiones,tema.json,recursos} pc1:~/claqueta/proyectos/<proyecto>/` |
+| Clips de las tomas buenas (los sube el prompter) | `~/claqueta/cola/clips/<vídeo>/toma-NN/intento-K/` |
+| Tiempos (los deja el procesador) | `~/claqueta/cola/hecho/<vídeo>/toma-NN-intento-K/` |
+| Vídeos montados | `~/claqueta/salida/<vídeo>.mp4` |
+
+```bash
+cd ~/claqueta/montador
+node bin/claqueta-montar.mjs 01-1.1.20 --proyecto ~/claqueta/proyectos/mi-proyecto \
+  --tomas ~/claqueta/cola/clips --tiempos ~/claqueta/cola/hecho --salida ~/claqueta/salida/01-1.1.20.mp4
+```

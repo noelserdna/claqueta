@@ -27,6 +27,51 @@ export interface PiezaMontaje {
   pantalla?: PantallaMontaje | null;
   /** Fuerza el plano de composición: `camara`, `dividido`, `pantalla` o `dato`. */
   plano?: string | null;
+  /** La pieza sale cuando acaba esta frase de la toma (manda sobre `duracion_s`). */
+  sale_en_frase?: string | null;
+  /** Clip o imagen del proyecto que enseña la pieza, con su tramo, velocidad, recorte y lo que se tapa. Ver docs/MONTAJE.md §6.5. */
+  clip?: ClipMontaje | null;
+  /** Lo que se monta en su lugar mientras el fichero de `clip` no exista (p. ej. un rótulo o una slide). */
+  respaldo?: Partial<Omit<PiezaMontaje, 'id' | 'clip' | 'respaldo'>> | null;
+}
+
+/** Tramo de un clip que va a otra velocidad (o se corta), en segundos del fichero. */
+export interface AcelerarClip {
+  desde: number;
+  hasta: number;
+  /** Veces más rápido; `corte` lo quita. Por defecto 4. */
+  velocidad?: number | 'corte' | null;
+}
+
+/** Región que se tapa en un clip, con el intervalo en segundos del fichero (en una imagen, desde que entra la pieza). */
+export interface TaparClip {
+  que?: string | null;
+  region: RegionEntrada;
+  modo?: 'desenfoque' | 'bloque' | string;
+  /** Segundo del fichero en que empieza (por defecto, el inicio del tramo). */
+  desde?: number | null;
+  /** Segundo del fichero en que acaba (por defecto, o si pasa del final del tramo: hasta que sale la pieza). */
+  hasta?: number | null;
+}
+
+/** Referencia estructurada a un clip (vídeo) o imagen del proyecto. Ver docs/MONTAJE.md §6.5. */
+export interface ClipMontaje {
+  /** Ruta relativa al proyecto, p. ej. `recursos/01-1.1.20/toma-02-chat.mov`. */
+  fichero: string;
+  /** Tramo del fichero que se usa, en segundos (por defecto, todo). */
+  desde?: number | null;
+  hasta?: number | null;
+  /** Veces más rápido, o `ajustar` (por defecto): el tramo se acelera lo justo para caber en la pieza (de ×1 a `velocidad_max`). */
+  velocidad?: number | 'ajustar' | null;
+  /** Tope de `ajustar` (6). */
+  velocidad_max?: number | null;
+  /** Tramos de espera que van más rápidos o se cortan. */
+  acelerar?: AcelerarClip[] | null;
+  /** Parte del fichero que se enseña, [x, y, ancho, alto] de 0 a 1 (quita barras de ventana). Las regiones se siguen escribiendo sobre el fichero entero. */
+  recorte?: RegionEntrada | null;
+  tapar?: TaparClip[] | null;
+  /** Texto libre (de dónde sale, qué se ve en cada segundo). No se usa. */
+  nota?: string | null;
 }
 
 // --- escenas de pantalla (docs/MONTAJE.md §6) ---------------------------------------
@@ -119,8 +164,8 @@ export interface Regiones {
   tomas?: Record<
     string,
     {
-      /** id de pieza → lo que se añade o cambia de su `pantalla`. */
-      piezas?: Record<string, PantallaMontaje>;
+      /** id de pieza → lo que se añade o cambia de su `pantalla` (y, con `clip`, de su clip: recorte, tapar…). */
+      piezas?: Record<string, PantallaMontaje & {plano?: string; clip?: Partial<ClipMontaje>}>;
       /** Regiones que tapar (se suman a las de la hoja). */
       tapar?: TaparMontaje[];
       /** Si está, sustituye al `acelerar` de la hoja para esa toma. */
@@ -150,6 +195,8 @@ export interface TomaMontaje {
   cambios_plano?: {tras_frase: string | null; plano: Plano | string}[];
   variantes?: unknown[];
   pendientes?: string[];
+  /** false: la toma se graba solo con cámara y voz (lo de pantalla sale de los clips de las piezas); el prompter no pide ventana. */
+  grabar_pantalla?: boolean | null;
 }
 
 export interface Montaje {
@@ -329,6 +376,13 @@ export interface PantallaPlan {
   inicio_s: number;
   zoom: Region | null;
   marcas: MarcaPlan[];
+  /** Clip estructurado: trozos del fichero a su velocidad (fotogramas relativos a la pieza; `origen_s` en segundos del fichero). */
+  tramos?: TramoRitmo[] | null;
+  /** Fotogramas en que el clip se mueve; después se queda congelado en `congelar_s` hasta que sale la pieza. */
+  reproduce?: number | null;
+  congelar_s?: number | null;
+  /** Parte del fichero que se enseña. El aspecto ya es el del recorte, y las regiones del plan, relativas a él. */
+  recorte?: Region | null;
 }
 
 export interface TokenCodigo {

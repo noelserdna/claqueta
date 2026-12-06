@@ -2,6 +2,7 @@ import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} f
 import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
 import {composicionBase, composicionDePieza, ESQUINAS, tramosDeComposicion} from './composicion';
 import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
+import {enRecorte, intervaloTapar, planDeClip, tramoDeClip} from './clip';
 import {construirRitmo, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
 import type {TramoAcelerado} from './ritmo';
 import {repartirFrases, tiemposEstimados} from './estimar';
@@ -15,6 +16,7 @@ import type {
   Composicion,
   MarcaPlan,
   PantallaPlan,
+  Region,
   PiezaMontaje,
   TaparMontaje,
   TaparPlan,
@@ -138,7 +140,14 @@ const construirSegmento = (
   }
 
   // 2. Piezas que van antes de la voz: alargan el segmento por delante.
-  const piezasHoja = (toma.piezas ?? []).filter((p) => {
+  // Una pieza con `clip` cuyo fichero no está se sustituye por su `respaldo` (si lo trae).
+  const conRespaldo = (toma.piezas ?? []).map((p): PiezaMontaje => {
+    if (!p.clip?.fichero || entrada?.recursos?.[String(p.id)] || !p.respaldo) return p;
+    notas.push(`pieza ${p.id}: falta el clip «${p.clip.fichero}»; va su respaldo (${p.respaldo.tipo ?? p.tipo})`);
+    const {clip: _c, respaldo, ...resto} = p;
+    return {...resto, ...respaldo, recurso: respaldo.recurso ?? null, pantalla: respaldo.pantalla ?? null, id: p.id} as PiezaMontaje;
+  });
+  const piezasHoja = conRespaldo.filter((p) => {
     if (p.solo_variante && p.solo_variante !== o.variante) {
       notas.push(`pieza ${p.id}: solo en la variante ${p.solo_variante}; no se monta`);
       return false;
@@ -195,6 +204,11 @@ const construirSegmento = (
     return w && h ? Math.round((w / h) * 10000) / 10000 : 16 / 9;
   };
   const aspectoPantalla = aspectoDe(pantallaToma, pistaPantalla?.ancho, pistaPantalla?.alto);
+  const aspectoRecortado = (src: string | null, recorte: unknown): number => {
+    const r = aRegion(recorte as never);
+    const base = aspectoDe(src);
+    return r ? Math.round(((base * r[2]) / r[3]) * 10000) / 10000 : base;
+  };
   const especiales = new Map<Borrador, {hoja: PiezaMontaje; codigo: CodigoLeido | null}>();
   const borradores = piezasHoja.map((p, k): Borrador => {
     const recursoSrc = entrada?.recursos?.[String(p.id)] ?? null;
@@ -216,8 +230,14 @@ const construirSegmento = (
       : conDuracion
         ? fotogramasDe(p.duracion_s!)
         : null;
-    // Un clip del proyecto no dura más que el propio clip.
-    const largo = fuente.tipo === 'recurso' && recursoSrc && esVideo(recursoSrc) ? entrada?.medios?.[recursoSrc]?.duracion_s : undefined;
+    if (!esAntes && p.sale_en_frase) {
+      const i = buscarFrase(toma.texto, p.sale_en_frase);
+      if (i < 0) avisar(`pieza ${p.id}: la frase de salida «${p.sale_en_frase}» no está en el texto de la toma`);
+      else duracionPropia = Math.max(1, frases[i].hasta - desde);
+    }
+    // Un recurso de vídeo sin `clip` no dura más que el propio fichero (con `clip`, se congela al acabar).
+    const largo =
+      !p.clip && fuente.tipo === 'recurso' && recursoSrc && esVideo(recursoSrc) ? entrada?.medios?.[recursoSrc]?.duracion_s : undefined;
     if (largo) {
       const tope = fotogramasDe(Math.max(0.5, largo - (p.pantalla?.inicio_s ?? 0)));
       duracionPropia = Math.min(duracionPropia ?? tope, tope);
@@ -240,8 +260,8 @@ const construirSegmento = (
         ? {
             pantalla: {
               fuente: fuente.tipo,
-              aspecto: fuente.tipo === 'toma' ? aspectoPantalla : aspectoDe(recursoSrc),
-              inicio_s: Math.max(0, p.pantalla?.inicio_s ?? 0),
+              aspecto: fuente.tipo === 'toma' ? aspectoPantalla : aspectoRecortado(recursoSrc, p.clip?.recorte),
+              inicio_s: Math.max(0, p.clip && fuente.tipo === 'recurso' ? (p.clip.desde ?? 0) : (p.pantalla?.inicio_s ?? 0)),
               zoom: null,
               marcas: [],
             },
@@ -289,12 +309,16 @@ const construirSegmento = (
     if (!extra) continue;
     const spec = extra.hoja.pantalla ?? {};
     const que = `pieza ${p.id}`;
+    const clip = p.pantalla?.fuente === 'recurso' ? extra.hoja.clip ?? null : null;
+    const recorte = clip?.recorte ? aRegion(clip.recorte) : null;
+    if (clip?.recorte && !recorte) avisar(`${que}: el recorte del clip no es una región válida`);
+    const aqui = (r: Region | null) => enRecorte(r, recorte);
     if (p.pantalla) {
-      p.pantalla.zoom = spec.zoom ? aRegion(spec.zoom) : null;
+      p.pantalla.zoom = spec.zoom ? aqui(aRegion(spec.zoom)) : null;
       if (spec.zoom && !p.pantalla.zoom) avisar(`${que}: el zoom no es una región válida`);
       p.pantalla.marcas = marcasDe(spec)
         .map((m): MarcaPlan | null => {
-          const region = aRegion(m.region);
+          const region = aqui(aRegion(m.region));
           const tipo = String(m.tipo) as TipoMarca;
           if (!region || !(TIPOS_MARCA as readonly string[]).includes(tipo)) {
             avisar(`${que}: marca «${m.tipo}» sin región válida; se ignora`);
@@ -320,8 +344,33 @@ const construirSegmento = (
         .filter((m): m is MarcaPlan => m !== null);
     }
     for (const t of spec.tapar ?? []) {
-      const r = aTapar(t, p.desde, p.desde + p.duracion, `${que}, tapar`);
+      const enClip = recorte && aRegion(t.region) ? aqui(aRegion(t.region)) : null;
+      if (recorte && aRegion(t.region) && !enClip) continue; // queda fuera del recorte: ya no se ve
+      const r = aTapar(enClip ? {...t, region: enClip} : t, p.desde, p.desde + p.duracion, `${que}, tapar`);
       if (r) tapar.push(r);
+    }
+    if (clip && p.pantalla && p.recurso_src) {
+      const medio = entrada?.medios?.[p.recurso_src];
+      const imagen = !esVideo(p.recurso_src);
+      const pc = planDeClip(clip, p.duracion, fps, medio?.duracion_s, imagen);
+      const {b} = imagen ? {b: Infinity} : tramoDeClip(clip, medio?.duracion_s);
+      if (!imagen) {
+        if (!medio?.duracion_s && typeof clip.hasta !== 'number') avisar(`${que}: no sé lo que dura «${clip.fichero}» y el clip no trae «hasta»`);
+        p.pantalla.tramos = pc.tramos;
+        p.pantalla.reproduce = pc.reproduce;
+        p.pantalla.congelar_s = Math.round(pc.congelar_s * 1000) / 1000;
+        if (pc.ajuste > 1 && typeof clip.velocidad !== 'number') notas.push(`pieza ${p.id}: el clip va a ×${pc.ajuste} para caber en la pieza`);
+      }
+      p.pantalla.recorte = recorte;
+      for (const t of clip.tapar ?? []) {
+        const region = aqui(aRegion(t.region));
+        if (!region) {
+          if (!aRegion(t.region)) avisar(`${que}, tapar del clip: región no válida`);
+          continue;
+        }
+        const i = intervaloTapar(t, pc, p.duracion, b);
+        if (i) tapar.push({region, modo: t.modo === 'bloque' ? 'bloque' : 'desenfoque', desde: p.desde + i[0], duracion: i[1] - i[0]});
+      }
     }
     if (p.escena === 'codigo' && extra.codigo) p.codigo = planDeCodigo(extra.hoja, extra.codigo, p, (f) => frameDeFrase(f, `${que}, código`), fps);
   }
@@ -332,12 +381,18 @@ const construirSegmento = (
     }
   }
 
-  // 5. Fondo: el plano de la toma y sus cambios.
+  // 5. Fondo: el plano de la toma y sus cambios. Una toma de pantalla o demo grabada sin pantalla.mov a propósito
+  // (`grabar_pantalla: false`, o la ficha trae cámara y no pantalla) va sobre la cámara: lo de pantalla lo ponen las piezas.
+  const pistasFicha = entrada?.ficha?.pistas;
+  const sinPantalla =
+    plano !== 'camara' &&
+    (toma.grabar_pantalla === false || (reales && Boolean(pistasFicha?.camara) && !pistasFicha?.pantalla && !entrada?.clips?.pantalla));
+  if (sinPantalla) notas.push('toma sin grabación de pantalla: de fondo, la cámara; la pantalla sale de los clips de las piezas');
   const cambios = (toma.cambios_plano ?? [])
     .map((c) => ({desde: entradaDeFrase(c.tras_frase, 'cambio de plano', true), plano: aPlano(String(c.plano), avisar)}))
     .filter((c) => c.desde > 0 && c.desde < duracion)
     .sort((a, b) => a.desde - b.desde);
-  const cortes = [{desde: 0, plano}, ...cambios];
+  const cortes = [{desde: 0, plano: sinPantalla ? ('camara' as Plano) : plano}, ...cambios.map((c) => (sinPantalla && c.plano !== 'camara' ? {...c, plano: 'camara' as Plano} : c))];
   const fondo: TramoFondo[] = cortes
     .map((c, k) => ({desde: c.desde, duracion: (cortes[k + 1]?.desde ?? duracion) - c.desde, plano: c.plano}))
     .filter((t) => t.duracion > 0);
@@ -388,7 +443,8 @@ const construirSegmento = (
     .filter((a) => a.duracion > 0);
 
   // 8. Lo que la hoja pide y no se puede hacer solo.
-  for (const t of taparSinRegion(toma.tapar ?? [])) {
+  const taparPiezas = (toma.piezas ?? []).flatMap((p) => [...(p.pantalla?.tapar ?? []), ...(p.clip?.tapar ?? [])].filter((t) => t.que));
+  for (const t of taparSinRegion([...(toma.tapar ?? []), ...(taparPiezas as TaparMontaje[])])) {
     notas.push(`tapar: ${t}`);
     if (reales && clips.pantalla) avisar(`hay que tapar «${t}» y no tiene región: ponla en regiones/<vídeo>.json`);
   }

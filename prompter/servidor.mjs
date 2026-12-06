@@ -131,6 +131,22 @@ function guionDe(id) {
   cacheGuiones.set(id, { mtimeMs, guion });
   return guion;
 }
+/** ¿Se graba la pantalla en esta toma? No en plano «cámara», ni si la hoja de montaje dice `"grabar_pantalla": false`
+ *  (lo de pantalla sale de clips ya grabados: se graba solo cámara y voz y no se pide ventana). */
+const cacheMontajes = new Map(); // id → {mtimeMs, tomas: Map<n, grabar_pantalla>}
+function grabaPantalla(video, toma) {
+  if (toma.plano === 'cámara') return false;
+  const fichero = path.join(PROYECTO, 'montaje', `${video}.json`);
+  let st;
+  try { st = fs.statSync(fichero); } catch { return true; }
+  let c = cacheMontajes.get(video);
+  if (!c || c.mtimeMs !== st.mtimeMs) {
+    const hoja = leerJSON(fichero);
+    c = { mtimeMs: st.mtimeMs, tomas: new Map((hoja?.tomas ?? []).map((t) => [Number(t.n), t.grabar_pantalla])) };
+    cacheMontajes.set(video, c);
+  }
+  return c.tomas.get(toma.n) !== false;
+}
 function tomaDe(video, n) {
   const toma = guionDe(video).tomas.find((t) => t.n === Number(n));
   if (!toma) throw new ErrorHTTP(404, `el vídeo «${video}» no tiene toma ${n}`);
@@ -262,7 +278,7 @@ function detalleVideo(id) {
     titulo: tituloDe(id),
     avisos: g.avisos,
     hoja: fs.existsSync(path.join(PROYECTO, 'hojas-grabacion', `${id}.md`)),
-    tomas: g.tomas.map((t) => ({ ...t, ...resumenToma(id, t.n) })),
+    tomas: g.tomas.map((t) => ({ ...t, graba_pantalla: grabaPantalla(id, t), ...resumenToma(id, t.n) })),
   };
 }
 
@@ -395,7 +411,7 @@ function arrancarGrabador() {
 
 /** El dispositivo configurado si sigue conectado; si no, el marcado «defecto». */
 const elegido = (lista, id) => (lista.find((x) => x.id === id) ?? lista.find((x) => x.defecto) ?? lista[0])?.id ?? null;
-const necesitaVentana = () => Boolean(sesion && sesion.plano !== 'cámara');
+const necesitaVentana = () => Boolean(sesion && sesion.pantalla);
 
 function preparar() {
   if (!G.listo || !D) return;
@@ -499,8 +515,9 @@ async function entrar(video, n) {
   const toma = tomaDe(video, n);
   if (sesion?.grabando) throw new ErrorHTTP(409, 'se está grabando: para antes de cambiar de toma');
   const turno = ++turnoEntrar;
-  sesion = { video, toma: toma.n, plano: toma.plano, intento: siguienteIntento(video, toma.n), grabando: false, inicio_ms: null };
-  if (toma.plano === 'cámara') pideVentana = false;
+  const pantalla = grabaPantalla(video, toma);
+  sesion = { video, toma: toma.n, plano: toma.plano, pantalla, intento: siguienteIntento(video, toma.n), grabando: false, inicio_ms: null };
+  if (!pantalla) pideVentana = false;
   else if (G.listo) {
     // La ventana se busca cada vez por app y título: el id cambia y la ventana puede haberse cerrado.
     let v = null;
@@ -532,10 +549,11 @@ async function grabar() {
     const p = G.preparado ?? {};
     const falta = [];
     if (!p.micro) falta.push('el micrófono');
-    if (toma.plano !== 'pantalla' && !p.camara) falta.push('la cámara');
-    if (toma.plano !== 'cámara' && !p.ventana) { falta.push('la ventana'); pideVentana = true; }
+    const pantalla = grabaPantalla(video, toma);
+    if ((toma.plano !== 'pantalla' || !pantalla) && !p.camara) falta.push('la cámara');
+    if (pantalla && !p.ventana) { falta.push('la ventana'); pideVentana = true; }
     if (falta.length) throw new ErrorHTTP(409, `no se puede grabar: falta ${falta.join(' y ')}`);
-    const pistas = [p.camara && 'camara', toma.plano !== 'cámara' && 'pantalla', 'voz'].filter(Boolean);
+    const pistas = [p.camara && 'camara', pantalla && 'pantalla', 'voz'].filter(Boolean);
     fs.mkdirSync(dir, { recursive: true });
     ev = await pedir({ cmd: 'grabar', dir, pistas }, 'grabando', 5000);
   } catch (e) {

@@ -4,7 +4,8 @@ import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:f
 import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {combinarRegiones, construirPlan, segundoEnRitmo} from '../plan';
-import type {Montaje, PiezaMontaje, Regiones} from '../plan';
+import type {Montaje, PiezaMontaje, Region, Regiones} from '../plan';
+import {desdeRecorte} from '../plan/clip';
 import type {PropsRejilla} from '../escenas/Rejilla';
 import {carpetaDelVideo, descubrir} from './descubrir';
 import {medirMedios} from './medir';
@@ -101,18 +102,25 @@ const main = async () => {
       src = clip.src;
     } else {
       src = p.recurso_src!;
-      segundo = p.pantalla!.inicio_s + retraso / plan.fps;
+      const d = f - p.desde;
+      const t = p.pantalla!.tramos?.find((x) => x.desde <= d && d < x.desde + x.duracion);
+      segundo = t ? t.origen_s + ((d - t.desde) / plan.fps) * t.factor : p.pantalla!.tramos?.length ? (p.pantalla!.congelar_s ?? 0) : p.pantalla!.inicio_s + retraso / plan.fps;
     }
+    // Las regiones del plan van en el recorte del clip; la rejilla enseña el fichero entero.
+    const entero = (r: Region) => desdeRecorte(r, p.pantalla!.recorte);
     const h = deHoja.get(String(p.id));
     const props: PropsRejilla = {
       src,
       segundo,
-      aspecto: p.pantalla!.aspecto,
+      aspecto: p.pantalla!.recorte ? (p.pantalla!.aspecto * p.pantalla!.recorte[3]) / p.pantalla!.recorte[2] : p.pantalla!.aspecto,
       titulo: `${video} · toma ${n} · pieza ${p.id} (${p.tipo}) · entra a los ${(p.desde / plan.fps).toFixed(1)} s de la toma montada · ${segundo.toFixed(2)} s de ${src.split('/').pop()}`,
       nota: [h?.texto, h?.montaje].filter(Boolean).join(' — ').replace(/\n/g, ' · ').slice(0, 260),
-      zoom: p.pantalla!.zoom,
-      marcas: p.pantalla!.marcas.map((m) => ({tipo: m.tipo, region: m.region})),
-      tapar: (s.tapar ?? []).filter((t) => t.desde <= f && f < t.desde + t.duracion).map((t) => ({region: t.region})),
+      zoom: p.pantalla!.zoom ? entero(p.pantalla!.zoom) : null,
+      marcas: [
+        ...p.pantalla!.marcas.map((m) => ({tipo: m.tipo, region: entero(m.region)})),
+        ...(p.pantalla!.recorte ? [{tipo: 'recuadro' as const, region: p.pantalla!.recorte}] : []),
+      ],
+      tapar: (s.tapar ?? []).filter((t) => t.desde <= f && f < t.desde + t.duracion).map((t) => ({region: entero(t.region)})),
     };
     const composition = await selectComposition({serveUrl, id: 'Rejilla', inputProps: props, logLevel: 'error'});
     const png = join(salida, `pieza-${p.id}.png`);

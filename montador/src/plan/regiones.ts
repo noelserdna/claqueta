@@ -1,6 +1,6 @@
 // Regiones y escenas de pantalla: lectura de lo que dice la hoja y `regiones/<vídeo>.json`. Funciones puras.
 import {normalizar} from './texto';
-import type {MarcaMontaje, Montaje, PantallaMontaje, Region, RegionEntrada, Regiones, TaparMontaje, TipoMarca} from './tipos';
+import type {ClipMontaje, MarcaMontaje, Montaje, PantallaMontaje, Region, RegionEntrada, Regiones, TaparMontaje, TipoMarca} from './tipos';
 
 export const TIPOS_MARCA: readonly TipoMarca[] = ['recuadro', 'subrayado', 'flecha', 'foco'];
 
@@ -67,8 +67,15 @@ export const combinarRegiones = (montaje: Montaje, regiones: Regiones | null | u
     const piezas = (toma.piezas ?? []).map((p) => {
       const extra = r.piezas?.[String(p.id)];
       if (!extra || Object.keys(sinClavesInternas(extra)).length === 0) return p;
-      const {plano, ...resto} = sinClavesInternas(extra) as PantallaMontaje & {plano?: string};
-      return {...p, ...(plano ? {plano} : {}), pantalla: {...(p.pantalla ?? {}), ...resto}};
+      const {plano, clip, ...resto} = sinClavesInternas(extra) as PantallaMontaje & {plano?: string; clip?: Partial<ClipMontaje>};
+      const conClip = clip && p.clip ? {clip: {...p.clip, ...sinClavesInternas(clip)}} : {};
+      if (clip && !p.clip) avisar?.(`regiones: la pieza ${p.id} de la toma ${toma.n} no tiene «clip» en la hoja; se ignora el de regiones`);
+      return {
+        ...p,
+        ...(plano ? {plano} : {}),
+        ...conClip,
+        ...(Object.keys(resto).length || p.pantalla ? {pantalla: {...(p.pantalla ?? {}), ...resto}} : {}),
+      };
     });
     return {
       ...toma,

@@ -134,14 +134,22 @@ export const descubrir = (
   const entradas = montaje.tomas.map((toma): EntradaToma => {
     const entrada: EntradaToma = {n: toma.n};
     for (const p of toma.piezas ?? []) {
-      // Recurso: el que pida `pantalla.fuente` (si es una ruta) o el `recurso` de la hoja.
+      // Recurso: el fichero de `clip`; si no hay clip, el que pida `pantalla.fuente` (si es una ruta) o el `recurso` de la hoja.
       const fuente = p.pantalla?.fuente;
-      const pedido = fuente && !['toma', 'codigo', 'recurso'].includes(fuente) ? fuente : p.recurso;
-      const r = buscarRecurso(pedido, proyecto, video);
-      if (r) {
-        (entrada.recursos ??= {})[String(p.id)] = `proyecto/${r}`;
-        enDisco[`proyecto/${r}`] = join(proyecto, r);
-      } else if (fuente && pedido === fuente) avisos.push(`toma ${toma.n}, pieza ${p.id}: no encuentro el recurso «${fuente}»`);
+      if (p.clip?.fichero) {
+        const f = p.clip.fichero.trim();
+        if (esMedio(f) && seguro(f) && existsSync(join(proyecto, f))) {
+          (entrada.recursos ??= {})[String(p.id)] = `proyecto/${f}`;
+          enDisco[`proyecto/${f}`] = join(proyecto, f);
+        } else if (!p.respaldo) avisos.push(`toma ${toma.n}, pieza ${p.id}: no está el clip «${f}» y la pieza no trae respaldo`);
+      } else {
+        const pedido = fuente && !['toma', 'codigo', 'recurso'].includes(fuente) ? fuente : p.recurso;
+        const r = buscarRecurso(pedido, proyecto, video);
+        if (r) {
+          (entrada.recursos ??= {})[String(p.id)] = `proyecto/${r}`;
+          enDisco[`proyecto/${r}`] = join(proyecto, r);
+        } else if (fuente && pedido === fuente) avisos.push(`toma ${toma.n}, pieza ${p.id}: no encuentro el recurso «${fuente}»`);
+      }
       const codigo = codigoDePieza(p, proyecto, video, repos, (m) => avisos.push(`toma ${toma.n}, ${m}`));
       if (codigo) (entrada.codigos ??= {})[String(p.id)] = codigo;
     }

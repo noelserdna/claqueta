@@ -20,6 +20,8 @@ Texto plano UTF-8.
 - `--- TEXTO ---` = cabecera de variante; el texto es libre (`--- SI sale A ---`, `--- SI sale B (da error) ---`, `--- COMÚN ---`, `--- SIGUE ---`…). Lo que va debajo, hasta la cabecera siguiente, es esa variante.
 - MAYÚSCULAS = palabra acentuada.
 
+El prompter lee también, si existe, `montaje/NN-código.json` para una cosa: una toma con `"grabar_pantalla": false` se graba solo con cámara y voz aunque su plano sea `pantalla` o `demo` (la pantalla sale de clips ya grabados; no se pide ventana).
+
 El **texto hablado** de una toma = sus líneas, sin las `>> `, sin las `(( ))` y sin las cabeceras de variante.
 
 ## 2. Carpeta de tomas (salida del grabador)

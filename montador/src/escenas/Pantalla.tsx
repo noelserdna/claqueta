@@ -1,7 +1,7 @@
 // Plano «pantalla»: la grabación de pantalla (o un recurso) con zoom, marcas y regiones tapadas.
 import React from 'react';
 import {Audio, Video} from '@remotion/media';
-import {Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {Freeze, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {ClipPlan, MarcaPlan, PiezaPlan, Segmento, TaparPlan, TramoRitmo} from '../plan/tipos';
 import {useTema} from './contexto';
 import {contener, encuadreEn, regionEnArea} from './encuadre';
@@ -293,15 +293,42 @@ const SinPantalla: React.FC<{segmento: Segmento}> = ({segmento}) => {
   );
 };
 
-/** Medio de una pieza con recurso (imagen o clip), dentro de su caja. */
+/** Medio de una pieza con recurso (imagen o clip), dentro de su caja. Con `tramos` (clip estructurado), cada trozo a su
+ * velocidad y, al acabar, el último fotograma quieto. Con `recorte`, solo esa parte del fichero llena la caja. */
 const MedioDeRecurso: React.FC<{pieza: PiezaPlan}> = ({pieza}) => {
   const {fps} = useVideoConfig();
   const src = pieza.recurso_src ?? '';
+  const pl = pieza.pantalla;
   const estilo: React.CSSProperties = {width: '100%', height: '100%', objectFit: 'fill', display: 'block'};
-  return ES_VIDEO.test(src) ? (
-    <Video src={url(src)} trimBefore={Math.round((pieza.pantalla?.inicio_s ?? 0) * fps)} muted objectFit="fill" style={estilo} />
-  ) : (
-    <Img src={url(src)} style={estilo} />
+  let medio: React.ReactNode;
+  if (!ES_VIDEO.test(src)) medio = <Img src={url(src)} style={estilo} />;
+  else if (pl?.tramos?.length) {
+    const reproduce = pl.reproduce ?? pieza.duracion;
+    medio = (
+      <>
+        {pl.tramos.map((t, k) => (
+          <Sequence key={k} from={t.desde} durationInFrames={Math.max(1, t.duracion)} layout="none" name={`Clip ${pieza.id}${t.factor !== 1 ? ` ×${t.factor}` : ''}`}>
+            <Video src={url(src)} trimBefore={Math.round(t.origen_s * fps)} playbackRate={t.factor} muted objectFit="fill" style={estilo} />
+          </Sequence>
+        ))}
+        {reproduce < pieza.duracion ? (
+          <Sequence from={reproduce} durationInFrames={pieza.duracion - reproduce} layout="none" name={`Clip ${pieza.id} quieto`}>
+            <Freeze frame={0}>
+              <Video src={url(src)} trimBefore={Math.round((pl.congelar_s ?? 0) * fps)} muted objectFit="fill" style={estilo} />
+            </Freeze>
+          </Sequence>
+        ) : null}
+      </>
+    );
+  } else medio = <Video src={url(src)} trimBefore={Math.round((pl?.inicio_s ?? 0) * fps)} muted objectFit="fill" style={estilo} />;
+  const r = pl?.recorte;
+  if (!r) return <>{medio}</>;
+  return (
+    <div style={{position: 'absolute', inset: 0, overflow: 'hidden'}}>
+      <div style={{position: 'absolute', left: `${(-r[0] / r[2]) * 100}%`, top: `${(-r[1] / r[3]) * 100}%`, width: `${100 / r[2]}%`, height: `${100 / r[3]}%`}}>
+        {medio}
+      </div>
+    </div>
   );
 };
 
@@ -386,7 +413,18 @@ export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: n
 export const IndicadorRitmo: React.FC<{segmento: Segmento}> = ({segmento}) => {
   const frame = useCurrentFrame();
   const tema = useTema();
-  const t = (segmento.ritmo ?? []).find((r) => r.factor !== 1 && r.desde <= frame && frame < r.desde + r.duracion);
+  // El ritmo de la toma o, si no, el del clip de la pieza de pantalla que está en el cuadro (desde ×1,5).
+  const deClip = (): TramoRitmo | undefined => {
+    for (const p of segmento.piezas) {
+      if (!p.pantalla?.tramos?.length || frame < p.desde || frame >= p.desde + p.duracion) continue;
+      const enPlano = (segmento.composicion ?? []).some((c) => c.pieza === p.id && c.composicion === 'pantalla' && c.desde <= frame && frame < c.desde + c.duracion);
+      if (!enPlano) continue;
+      const x = p.pantalla.tramos.find((r) => r.factor >= 1.5 && p.desde + r.desde <= frame && frame < p.desde + r.desde + r.duracion);
+      if (x) return {...x, desde: p.desde + x.desde, factor: Math.round(x.factor * 10) / 10};
+    }
+    return undefined;
+  };
+  const t = (segmento.ritmo ?? []).find((r) => r.factor !== 1 && r.desde <= frame && frame < r.desde + r.duracion) ?? deClip();
   if (!t) return null;
   const op = Math.min(
     interpolate(frame - t.desde, [0, 6], [0, 1], {extrapolateRight: 'clamp'}),
