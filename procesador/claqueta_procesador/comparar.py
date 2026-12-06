@@ -1,4 +1,6 @@
-"""Compara lo que se dijo (ASR) con el guion: WER, diff con tiempos y veredicto."""
+"""Compara lo que se dijo (ASR) con el guion palabra a palabra: WER y diff con tiempos (datos informativos).
+
+El veredicto y el casado por contenido están en contenido.py."""
 
 from __future__ import annotations
 
@@ -191,17 +193,6 @@ def comparar(frases: list[str], asr: list[dict], voc: Vocabulario | None = None,
         n_frases=len(frases), cobertura=cobertura, omitidas=omitidas, anclas=anclas,
         falta=round(faltan / n, 4) if n else 0.0,
     )
-
-
-def veredicto(wer: float, frases_omitidas: int, falta: float, umbrales: dict | None = None) -> str:
-    """ok: se dijo el guion · falsa: no tiene que ver o falta más de la mitad · revisar: lo demás."""
-    u = {"wer_ok": 0.08, "wer_falsa": 0.40, "falta_falsa": 0.50}
-    u.update(umbrales or {})
-    if wer > u["wer_falsa"] or falta > u["falta_falsa"]:
-        return "falsa"
-    if wer <= u["wer_ok"] and frases_omitidas == 0:
-        return "ok"
-    return "revisar"
 
 
 def _r(t: float | None) -> float | None:

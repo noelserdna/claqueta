@@ -11,7 +11,8 @@ from pathlib import Path
 
 from . import vad as vad_mod
 from .asr import HZ, Asr, cargar_audio
-from .comparar import Comparacion, comparar, veredicto
+from . import contenido as contenido_mod
+from .comparar import comparar
 from .normalizar import clave, limpiar_token, normalizar_token, palabras_de_frase, tokens_originales
 from .vocabulario import Vocabulario, sustituir
 
@@ -48,45 +49,21 @@ class Motores:
         _ = self.asr, self.alineador
 
 
-def secuencia_para_alinear(frases: list[str], comp: Comparacion, voc: Vocabulario) -> list[dict]:
-    """Palabras que se le dan al alineador: las frases que sí se dijeron, con su pronunciación
-    del vocabulario, y una estrella (w=None) donde el ASR oyó algo que no está en el guion."""
-    omitidas = set(comp.omitidas)
-    estrellas: set[tuple[int, int]] = set()
-    estrella_final = False
-    # lo dicho de más: inserciones, y lo que se dijo «en lugar de» una frase omitida
-    de_mas = [ins.antes_de for ins in comp.inserciones]
-    de_mas += [k for k, p in enumerate(comp.guion) if p.frase in omitidas and p.dicha is not None]
-    for k in de_mas:
-        while k < len(comp.guion) and comp.guion[k].frase in omitidas:
-            k += 1
-        if k < len(comp.guion):
-            estrellas.add((comp.guion[k].frase, comp.guion[k].token))
-        else:
-            estrella_final = True
+def secuencia_dicha(an: "contenido_mod.Analisis", voc: Vocabulario) -> list[tuple[str, int]]:
+    """Palabras que se le dan al alineador: lo que dijo el ASR (normalizado y con la pronunciación del vocabulario),
+    cada una con el índice de su palabra dicha. Se alinea lo que se dijo, no el guion: improvisar no estorba."""
+    pals = [(w, k) for k, t in enumerate(an.tokens) for w in normalizar_token(t.w)]
 
     def repartir(tramo, nuevas):
         n, m = len(tramo), len(nuevas)
-        return [(nuevas[k], tramo[min(k * n // m, n - 1)][1]) for k in range(m)]
+        return [(nuevas[q], tramo[min(q * n // m, n - 1)][1]) for q in range(m)]
 
-    sec: list[dict] = []
-    for f, frase in enumerate(frases):
-        if f in omitidas:
-            continue
-        pals = sustituir(palabras_de_frase(frase), lambda x: clave(x[0]), voc.pronunciacion, repartir)
-        for w, j in pals:
-            if (f, j) in estrellas:
-                estrellas.discard((f, j))
-                sec.append({"w": None, "frase": None, "token": None})
-            sec.append({"w": w, "frase": f, "token": j})
-    if estrella_final and sec:
-        sec.append({"w": None, "frase": None, "token": None})
-    return sec
+    return sustituir(pals, lambda x: clave(x[0]), voc.pronunciacion, repartir) if voc else pals
 
 
 def _ajustar_a_voz(frases_t: list[dict], tramos: list[tuple[float, float]], maximo: float) -> None:
     """Lleva inicio/fin de frase al borde del tramo de voz si está cerca y no pisa a la vecina."""
-    dichas = [f for f in frases_t if f["inicio"] is not None]
+    dichas = [f for f in frases_t if f["inicio"] is not None and not f.get("omitida")]
     for n, f in enumerate(dichas):
         tope_izq = dichas[n - 1]["fin"] if n else 0.0
         tope_der = dichas[n + 1]["inicio"] if n + 1 < len(dichas) else float("inf")
@@ -96,58 +73,85 @@ def _ajustar_a_voz(frases_t: list[dict], tramos: list[tuple[float, float]], maxi
         bordes_fin = [b for _, b in tramos if abs(b - f["fin"]) <= maximo and b <= tope_der and b > f["inicio"]]
         if bordes_fin:
             f["fin"] = round(min(bordes_fin, key=lambda b: abs(b - f["fin"])), 3)
-        # la frase siempre contiene a sus palabras
-        con_t = [p for p in f["palabras"] if p["inicio"] is not None]
+        # la frase siempre contiene a sus palabras (las dichas, si las hay)
+        con_t = [p for p in (f.get("dicho") or f["palabras"]) if p["inicio"] is not None]
         if con_t:
             f["inicio"] = min(f["inicio"], con_t[0]["inicio"])
             f["fin"] = max(f["fin"], con_t[-1]["fin"])
 
 
-def _frases_desde_asr(frases: list[str], comp: Comparacion) -> list[dict]:
-    """Respaldo si el alineador falla: tiempos de las palabras que el ASR reconoció."""
-    por_token: dict[tuple[int, int], list[tuple[float, float]]] = {}
-    for p in comp.guion:
-        if p.estado == "ok" and p.dicha is not None and comp.dichas[p.dicha].inicio is not None:
-            d = comp.dichas[p.dicha]
-            por_token.setdefault((p.frase, p.token), []).append((d.inicio, d.fin))
-    return _montar_frases(frases, comp, por_token)
+def frases_desde_dicho(frases: list[str], an: "contenido_mod.Analisis", voz: dict | None = None) -> list[dict]:
+    """Arma `frases` del contrato con lo que se dijo de verdad.
 
-
-def _montar_frases(frases: list[str], comp: Comparacion, por_token: dict, rellenar: bool = False) -> list[dict]:
-    """Arma `frases` del contrato. `por_token[(frase, token)]` = [(inicio, fin), …].
-
-    Con `rellenar`, un token sin tiempo propio dentro de una frase dicha (p. ej. «Claude Code»
-    alineado como una sola pronunciación) toma el del token vecino.
+    - `inicio`/`fin`: de la primera a la última palabra dicha que corresponde a esa frase del guion (con lo que
+      añadió el presentador; ver contenido._repartir).
+    - `palabras`: las del guion, con el tiempo de la palabra dicha con la que casan; las que no casan se reparten
+      dentro de la frase (el montador solo las usa si no hay `dicho`).
+    - `dicho`: las palabras dichas de esa frase, tal cual (para subtítulos y texto en pantalla).
+    - Una frase que no se dijo lleva `omitida: true` y un instante (`inicio == fin`) en el sitio equivalente: donde
+      empieza la siguiente frase dicha (o acaba la anterior). Así una pieza anclada en ella cae en su sitio.
     """
-    omitidas = set(comp.omitidas)
     salida = []
+    por_frase_tok: dict[tuple[int, int], tuple[float, float]] = {}
+    for i, (_, f, j) in enumerate(an.guion):
+        if i in an.casadas:
+            k = an.normales[an.casadas[i]].token
+            tk = an.tokens[k]
+            tr = an.tramos[f]
+            # Solo cuenta si la palabra dicha cae en el tramo de esa frase (si no, es de la vecina).
+            if tk.inicio is not None and tr is not None and tr[0] <= k <= tr[1]:
+                a, b = por_frase_tok.get((f, j), (tk.inicio, tk.fin))
+                por_frase_tok[(f, j)] = (min(a, tk.inicio), max(b, tk.fin))
     for f, frase in enumerate(frases):
+        tr = an.tramos[f]
+        toks = an.tokens[tr[0] : tr[1] + 1] if tr else []
+        con_t = [t for t in toks if t.inicio is not None]
+        ini = con_t[0].inicio if con_t else None
+        fin = con_t[-1].fin if con_t else None
         palabras = []
         for j, tok in enumerate(tokens_originales(frase)):
             if not normalizar_token(tok):
-                continue  # signos sueltos: no se dicen
-            ts = por_token.get((f, j)) if f not in omitidas else None
-            palabras.append({
-                "w": limpiar_token(tok),
-                "inicio": round(min(t[0] for t in ts), 3) if ts else None,
-                "fin": round(max(t[1] for t in ts), 3) if ts else None,
-            })
-        con_t = [p for p in palabras if p["inicio"] is not None]
-        if rellenar and con_t:
-            vecino = con_t[0]
-            for p in palabras:
-                if p["inicio"] is None:
-                    p["inicio"], p["fin"] = vecino["inicio"], vecino["fin"]
-                else:
-                    vecino = p
+                continue
+            ts = por_frase_tok.get((f, j))
+            palabras.append({"w": limpiar_token(tok), "inicio": ts[0] if ts else None, "fin": ts[1] if ts else None})
+        if ini is not None:
+            _interpolar(palabras, ini, fin)
         salida.append({
-            "i": f,
-            "texto": frase,
-            "inicio": min(p["inicio"] for p in con_t) if con_t else None,
-            "fin": max(p["fin"] for p in con_t) if con_t else None,
-            "palabras": palabras,
+            "i": f, "texto": frase, "inicio": ini, "fin": fin, "palabras": palabras,
+            "dicho": [{"w": t.w, "inicio": t.inicio, "fin": t.fin} for t in con_t],
         })
+    # frases no dichas: un instante en el sitio equivalente
+    for k, fr in enumerate(salida):
+        if fr["inicio"] is not None:
+            continue
+        sig = next((x["inicio"] for x in salida[k + 1 :] if x["inicio"] is not None and not x.get("omitida")), None)
+        ant = next((x["fin"] for x in reversed(salida[:k]) if x["fin"] is not None and not x.get("omitida")), None)
+        t = sig if sig is not None else ant if ant is not None else (voz or {}).get("inicio") or 0.0
+        fr.update(inicio=t, fin=t, omitida=True)
+        for p in fr["palabras"]:
+            p["inicio"] = p["fin"] = t
     return salida
+
+
+def _interpolar(palabras: list[dict], ini: float, fin: float) -> None:
+    """Las palabras del guion sin tiempo (no casaron con nada dicho) se reparten entre sus vecinas con tiempo."""
+    n = len(palabras)
+    k = 0
+    while k < n:
+        if palabras[k]["inicio"] is not None:
+            k += 1
+            continue
+        e = k
+        while e < n and palabras[e]["inicio"] is None:
+            e += 1
+        a = palabras[k - 1]["fin"] if k else ini
+        b = palabras[e]["inicio"] if e < n else fin
+        a, b = min(a, b), max(a, b)
+        paso = (b - a) / (e - k)
+        for q in range(k, e):
+            palabras[q]["inicio"] = round(a + paso * (q - k), 3)
+            palabras[q]["fin"] = round(a + paso * (q - k + 1), 3)
+        k = e
 
 
 def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
@@ -170,48 +174,46 @@ def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
     dicho = motores.asr.transcribir(audio) if tramos else []
     tiempos_etapa["asr_s"] = round(time.perf_counter() - t, 2)
 
-    # 3) comparación con el guion
+    # 3) comparación con el guion: WER palabra a palabra (dato) y casado por contenido (lo que manda)
     u = cfg["veredicto"]
     comp = comparar(frases, dicho, motores.voc, u["frase_omitida_cobertura"])
     con_palabras = sum(1 for c in comp.cobertura if c is not None)
-    ver = veredicto(comp.wer, len(comp.omitidas), comp.falta, u)
+    an = contenido_mod.analizar(frases, dicho, motores.voc, float(u.get("cobertura_dicha", 0.34)))
+    ver, notas = contenido_mod.veredicto(an, bool(tramos), u)
 
-    # 4) alineación forzada del guion
+    # 4) alineación forzada de LO DICHO (la transcripción), no del guion: así los tiempos son los de verdad
     t = time.perf_counter()
     nombre_alineador = "ninguno (no hay nada que alinear)"
-    frases_t = _montar_frases(frases, comp, {})
-    sec = secuencia_para_alinear(frases, comp, motores.voc)
+    tiempos_tok: list[tuple[float, float] | None] = [
+        (tk.inicio, tk.fin) if tk.inicio is not None and tk.fin is not None else None for tk in an.tokens
+    ]
+    sec = secuencia_dicha(an, motores.voc)
     if sec and tramos:
         try:
             alineador = motores.alineador
             logp = alineador.emisiones(audio)
-            marcas = alineador.alinear(logp, [s["w"] for s in sec], duracion)
-            por_token: dict = {}
-            for s, m in zip(sec, marcas):
-                if s["frase"] is not None:
-                    por_token.setdefault((s["frase"], s["token"]), []).append(m)
-            frases_t = _montar_frases(frases, comp, por_token, rellenar=True)
-            nombre_alineador = alineador.nombre
+            marcas = alineador.alinear(logp, [w for w, _ in sec], duracion)
+            por_tok: dict[int, list[tuple[float, float]]] = {}
+            for (_, k), m in zip(sec, marcas):
+                por_tok.setdefault(k, []).append(m)
+            tiempos_tok = [(min(x[0] for x in por_tok[k]), max(x[1] for x in por_tok[k])) if k in por_tok else tiempos_tok[k]
+                           for k in range(len(an.tokens))]
+            nombre_alineador = alineador.nombre + " (sobre lo dicho)"
         except Exception as e:  # noqa: BLE001
             log.exception("El alineador falló; se usan los tiempos del ASR")
             avisos.append(f"alineador: {e}; tiempos tomados del ASR")
-            frases_t = _frases_desde_asr(frases, comp)
             nombre_alineador = "respaldo: tiempos del ASR"
     tiempos_etapa["alinear_s"] = round(time.perf_counter() - t, 2)
+    for tk, tt in zip(an.tokens, tiempos_tok):
+        if tt is not None:
+            tk.inicio, tk.fin = round(float(tt[0]), 3), round(float(tt[1]), 3)
+    frases_t = frases_desde_dicho(frases, an, voz)
 
     if cfg["alineador"].get("ajustar_a_vad", True) and tramos:
         _ajustar_a_voz(frases_t, tramos, float(cfg["alineador"].get("ajuste_max_s", 0.35)))
-
-    # avisos de coherencia: alineador frente a ASR
-    for f in frases_t:
-        ancla = comp.anclas[f["i"]] if f["i"] < len(comp.anclas) else None
-        # El ASR suele adelantar el inicio de palabra hasta el silencio anterior: se da por bueno
-        # cualquier inicio entre el principio y el final de la primera palabra que reconoció.
-        tol = u["aviso_desfase_s"]
-        if f["inicio"] is not None and ancla and not (ancla[0] - tol <= f["inicio"] <= ancla[2] + tol):
-            avisos.append(f"frase {f['i']}: el alineador la sitúa en {f['inicio']:.2f} s y el ASR en {ancla[0]:.2f} s")
-    for i in comp.omitidas:
-        avisos.append(f"frase {i}: no se dijo (o no se reconoce)")
+    for i in an.omitidas:
+        if an.cobertura[i] is not None:
+            avisos.append(f"frase {i}: no se dijo (o se dijo otra cosa)")
 
     total = time.perf_counter() - t0
     return {
@@ -223,6 +225,8 @@ def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
         "duracion_s": round(duracion, 3),
         "veredicto": ver,
         "wer": comp.wer,
+        "falta": an.falta,
+        "notas": notas,
         "diff": comp.diff,
         "voz": voz,
         "frases": frases_t,
@@ -230,7 +234,10 @@ def procesar_audio(audio, ficha: dict, motores: Motores) -> dict:
         "herramientas": {"asr": motores.asr.nombre if tramos else "ninguno (sin voz)", "alineador": nombre_alineador},
         # --- campos añadidos (fuera del contrato; se pueden ignorar) ---
         "transcripcion": " ".join(p["w"] for p in dicho),
-        "frases_omitidas": comp.omitidas,
+        "frases_omitidas": an.omitidas,
+        "dicho": [{"w": tk.w, "inicio": tk.inicio, "fin": tk.fin, "frase": tk.frase} for tk in an.tokens],
+        "improvisaciones": an.improvisaciones,
+        "tropiezos": an.tropiezos,
         "frases_asr": [None if a is None else {"inicio": round(a[0], 3), "fin": round(a[1], 3)} for a in comp.anclas],
         "avisos": avisos,
         "proceso": {"segundos": round(total, 2), "por_segundo_de_audio": round(total / duracion, 3) if duracion else None, **tiempos_etapa,

@@ -1,4 +1,4 @@
-from claqueta_procesador.comparar import alinear_secuencias, comparar, veredicto
+from claqueta_procesador.comparar import alinear_secuencias, comparar
 from claqueta_procesador.vocabulario import Vocabulario
 
 VOC = Vocabulario.de_texto(
@@ -28,7 +28,6 @@ def test_identico_salvo_puntuacion_y_mayusculas():
     c = comparar(frases, dicho("hola soy Andrés León y la seguridad"), VOC)
     assert c.wer == 0 and c.diff == [] and c.omitidas == []
     assert c.cobertura == [1.0, 1.0]
-    assert veredicto(c.wer, len(c.omitidas), c.falta) == "ok"
 
 
 def test_tildes_no_cuentan():
@@ -79,31 +78,17 @@ def test_frase_que_no_se_dice():
     c = comparar(frases, dicho("Hola soy Andrés te espero en el curso"), VOC)
     assert c.omitidas == [1]
     assert c.anclas[1] is None and c.anclas[0] == (0.0, 1.4, 0.4)
-    assert veredicto(c.wer, len(c.omitidas), c.falta) in ("revisar", "falsa")
-    # con WER bajo pero una frase omitida nunca es «ok»
-    assert veredicto(0.05, 1, 0.05) == "revisar"
 
 
 def test_texto_que_no_tiene_nada_que_ver():
     frases = ["La receta lleva harina, huevos y azúcar.", "Se hornea durante cuarenta minutos."]
     c = comparar(frases, dicho("Hoy te explico qué es el protocolo y por qué lo usan las aplicaciones"), VOC)
     assert c.wer > 0.4
-    assert veredicto(c.wer, len(c.omitidas), c.falta) == "falsa"
 
 
 def test_no_se_dijo_nada():
     c = comparar(["Hola, soy Andrés."], [], VOC)
     assert c.wer == 1.0 and c.omitidas == [0] and c.falta == 1.0
-    assert veredicto(c.wer, len(c.omitidas), c.falta) == "falsa"
-
-
-def test_umbrales_del_veredicto():
-    assert veredicto(0.08, 0, 0.0) == "ok"
-    assert veredicto(0.09, 0, 0.0) == "revisar"
-    assert veredicto(0.40, 0, 0.0) == "revisar"
-    assert veredicto(0.41, 0, 0.0) == "falsa"
-    assert veredicto(0.30, 3, 0.6) == "falsa"   # falta más de la mitad
-    assert veredicto(0.10, 0, 0.0, {"wer_ok": 0.15}) == "ok"
 
 
 def test_frase_sin_palabras_no_cuenta_como_omitida():

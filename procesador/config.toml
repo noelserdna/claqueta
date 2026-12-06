@@ -29,11 +29,15 @@ min_voz_s = 0.10
 margen_s = 0.03                # margen que se deja a cada lado de la voz
 
 [veredicto]
-wer_ok = 0.08                  # «ok» si WER ≤ esto y no falta ninguna frase
-wer_falsa = 0.40               # «falsa» si WER > esto…
-falta_falsa = 0.50             # …o si falta más de esta fracción del guion
-frase_omitida_cobertura = 0.50 # una frase «no se dijo» si se reconoce menos de esta fracción de sus palabras
-aviso_desfase_s = 1.0          # aviso si alineador y ASR discrepan más de esto en el inicio de una frase
+# Solo informa: lo que el presentador marca como bueno es bueno (nunca se descarta ni se frena el montaje).
+falta_falsa = 0.60             # «falsa» si no se dijo más de esta fracción del contenido del guion (o no hay voz)
+falta_revisar = 0.34           # «revisar» si no se dijo más de esta fracción; si no, «ok» (aunque improvise)
+cobertura_dicha = 0.34         # una frase se dijo si se oye esta fracción de su contenido (o dos de sus palabras de contenido)
+# WER palabra a palabra: solo dato
+wer_ok = 0.08
+wer_falsa = 0.40
+frase_omitida_cobertura = 0.50 # (para el diff palabra a palabra)
+aviso_desfase_s = 1.0
 
 [cola]
 sondeo_s = 1.0                 # cada cuánto se mira entrada/

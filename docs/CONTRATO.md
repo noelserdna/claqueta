@@ -144,27 +144,34 @@ Un pedal o mando que envíe teclas se configura para mandar estas.
   "video": "15-1.3.70", "toma": 7, "intento": 2,
   "duracion_s": 41.2,
   "veredicto": "ok | revisar | falsa",
+  "falta": 0.0,
+  "notas": [ "frase 3 dicha con otras palabras en 0:12.5: «…»", "posible tropiezo en 0:16.8: «…»" ],
   "wer": 0.03,
   "diff": [ { "op": "sub|omi|ins", "guion": "modelo", "dicho": "modelos", "t": 12.48 } ],
   "voz": { "inicio": 0.84, "fin": 39.90 },
   "frases": [
     { "i": 0, "texto": "frase tal cual el guion", "inicio": 0.84, "fin": 4.31,
-      "palabras": [ { "w": "hola", "inicio": 0.84, "fin": 1.10 } ] }
+      "palabras": [ { "w": "hola", "inicio": 0.84, "fin": 1.10 } ],
+      "dicho": [ { "w": "Hola", "inicio": 0.84, "fin": 1.10 } ] },
+    { "i": 1, "texto": "frase que no se dijo", "inicio": 5.02, "fin": 5.02, "omitida": true, "palabras": [ … ], "dicho": [] }
   ],
+  "dicho": [ { "w": "Hola", "inicio": 0.84, "fin": 1.10, "frase": 0 } ],
+  "improvisaciones": [ { "tipo": "añadido | otras palabras | no dicha", "frase": 0, "t": 0.84, "dicho": "…" } ],
   "silencios": [ { "inicio": 4.31, "fin": 5.02 } ],
   "herramientas": { "asr": "…", "alineador": "…" }
 }
 ```
 - `frases[i]` corresponde a `toma.json.texto[i]` (mismo orden, mismo texto). En un trozo, las de su `texto` (numeradas desde 0); `trozo` se copia tal cual de `toma.json`, para saber dónde cae en la toma.
 - Los tiempos son segundos desde el inicio de `voz.wav`. Para pasar a una pista de vídeo: `t + pistas.voz.inicio_s − pistas.<pista>.inicio_s`.
-- `veredicto`: `ok` si se dijo el guion (WER ≤ 0,08 y sin frase entera omitida), `falsa` si WER > 0,4 o falta más de la mitad, `revisar` en medio. Umbrales en `procesador/config.toml`.
+- `frases[i].inicio`/`fin` van de la primera a la última palabra **dicha** de esa frase (con lo que el presentador añadió); `dicho` son esas palabras tal cual, con su tiempo (subtítulos y texto en pantalla salen de aquí). `palabras` son las del guion, con el tiempo de la dicha con la que casan (las demás, repartidas). Una frase que no se dijo lleva `omitida: true` y un instante (`inicio == fin`) donde empieza la siguiente dicha: lo que se ancle en ella cae en su sitio.
+- **El veredicto solo informa.** Lo que el presentador marca como «buena» es bueno: el veredicto nunca descarta una toma ni frena el montaje (tampoco el automático). Se calcula **por contenido** (`procesador/claqueta_procesador/contenido.py`): improvisar, añadir o decir una frase con otras palabras no cuenta como fallo. `ok` casi siempre; `revisar` si falta más de un tercio del contenido del guion (`falta`); `falsa` solo si falta más del 60 % o no hay voz (fallo técnico: sin audio, fichero roto); aun así se monta si se puede, y se avisa. `notas` recoge lo informativo (frases no dichas, dichas con otras palabras, posibles tropiezos). `wer` y `diff` son solo datos. Umbrales en `procesador/config.toml`, `[veredicto]`.
 
 ## 7. Transporte Mac ↔ PC
 
 La «carpeta compartida» es una carpeta local del Mac (`--compartida`) que el prompter sincroniza con el PC por `rsync` sobre SSH (`--pc usuario@host:ruta`, p. ej. un alias de `~/.ssh/config`):
 - al marcar «buena»: sube `entrada/` (audio ligero + ficha);
 - mientras haya tomas sin veredicto: baja `hecho/` cada pocos segundos;
-- al cerrar sesión (o con el botón «enviar clips»): sube `clips/` con los vídeos de las tomas buenas, con límite de ancho de banda y reanudable.
+- en segundo plano, en cuanto una toma o un trozo es «buena» y no se está grabando: sube sus clips a `clips/` (con límite de ancho de banda `bwlimit_kbps`, reanudable; si empieza una grabación se corta y sigue al parar). `clips_auto: false` en la configuración del prompter lo deja como antes: solo al cerrar sesión o con «enviar clips» (S);
 Sin `--pc`, la carpeta se puede compartir con cualquier otro sistema (Syncthing, disco de red).
 
 ## 8. Proyecto de montaje (entrada del montador)
@@ -173,6 +180,6 @@ El montador recibe por vídeo: `montaje/NN-código.json` (del proyecto), los `ti
 
 Una toma grabada por trozos se **compone** con los trozos buenos del último reparto completo, en orden (si falta alguno, vale la toma entera de antes, si la hay):
 - cada trozo se recorta de su voz: por dentro, de 0,25 s antes de la primera palabra a 0,3 s después de la última; por fuera (principio de la toma y final) entero, que ya lo recorta el montaje normal;
-- los tiempos de frases y palabras se desplazan a la toma compuesta, y el veredicto es el peor de los trozos;
+- los tiempos de frases, palabras, lo dicho y los silencios se desplazan a la toma compuesta; el veredicto es el peor de los trozos (y, como en una toma entera, solo informa);
 - cada pista (cámara, pantalla, voz) es una sucesión de ficheros (`partes`, sin recodificar), cada uno con su desfase; el audio se funde 2 fotogramas en cada unión;
 - el corte de cámara entre trozos se disimula: si la tarjeta del presentador se mueve cerca (cambio de plano, entra una pieza o una captura), el corte cae dentro del movimiento (si el cambio llega hasta 0,7 s después, se adelanta); si no, el corte va con un zoom de la cámara (×1,12, y en el corte siguiente vuelve).

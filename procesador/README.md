@@ -4,8 +4,8 @@ Servicio que vigila una cola de tomas y, por cada una, escribe su `tiempos.json`
 (ver [`docs/CONTRATO.md`](../docs/CONTRATO.md), secciones 3 y 6):
 
 1. **Transcribe** la voz con un ASR (faster-whisper, `large-v3-turbo`, int8, en CPU).
-2. **Compara** lo dicho con el guion (`toma.json.texto`) → WER, diff con tiempos y veredicto `ok` / `revisar` / `falsa`.
-3. **Alinea** el texto del guion con el audio (wav2vec2 + CTC) → inicio y fin de cada palabra y de cada frase.
+2. **Compara** lo dicho con el guion (`toma.json.texto`) **por contenido**: qué parte de lo dicho corresponde a cada frase, qué frases no se dijeron, improvisaciones y posibles tropiezos (notas) y un veredicto informativo `ok` / `revisar` / `falsa`. Además, WER y diff palabra a palabra (dato).
+3. **Alinea lo dicho** (la transcripción, no el guion) con el audio (wav2vec2 + CTC) → inicio y fin de cada palabra dicha y de cada frase.
 4. Detecta **silencios** e inicio/fin de la voz (Silero VAD).
 
 Todo en CPU, sin GPU y sin compilar nada. Idioma: español.
@@ -101,11 +101,29 @@ Antes de comparar se normalizan guion y transcripción: minúsculas, sin puntuac
 
 - **WER** = (sustituciones + omisiones + inserciones) / palabras del guion.
 - **diff**: una entrada por palabra distinta: `sub` (se dijo otra), `omi` (no se dijo), `ins` (se dijo de más), con el segundo `t` en que ocurre.
-- Una **frase no se dijo** si el ASR reconoce menos de la mitad de sus palabras: sus tiempos (y los de sus palabras) van a `null`.
-- **Veredicto** (umbrales en `config.toml`):
-  - `ok`: WER ≤ 0,08 y ninguna frase omitida;
-  - `falsa`: WER > 0,40 o falta más de la mitad del guion;
-  - `revisar`: lo demás.
+- Esto es solo un dato: el presentador improvisa a propósito y el WER lo castiga (pasa de 1 si añade frases).
+
+### Por contenido (`contenido.py`), lo que manda
+
+Lo que el presentador marca como bueno (→) **es bueno**: el veredicto **nunca descarta un trozo ni frena el montaje**;
+solo informa. Decir el guion con otras palabras o añadir frases es lo normal y da `ok`.
+
+- Se casan guion y dicho por las **palabras de contenido** (sin artículos, preposiciones ni muletillas), con
+  tolerancia: misma raíz o errata del ASR (`fijaos` ≈ `fijaros`, `cambian` ≈ `cambia`). Cambiar una palabra por
+  otra que no se parece cuesta más que dos huecos: lo improvisado queda como «de más», no como «cambiado».
+- Cada palabra dicha se **asigna a una frase del guion**: lo que va entre dos frases se parte tras el último punto
+  (lo de antes, añadido de la primera; lo de después, entrada de la segunda) o, sin punto, en la pausa más larga.
+- Una frase **se dijo** si se oye al menos un tercio de su contenido o dos de sus palabras de contenido.
+- **Posible tropiezo**: un trozo de 2-4 palabras (con alguna de contenido) que se repite a menos de 4 palabras,
+  sin punto entre medias («va a vivir todo nuestro, vamos a vivir…»). Solo nota.
+- **Veredicto** (umbrales en `config.toml`, `[veredicto]`):
+  - `falsa`: sin voz (fallo técnico) o no se dijo más del 60 % del contenido (`falta_falsa`);
+  - `revisar`: no se dijo más de un tercio del contenido (`falta_revisar`);
+  - `ok`: lo demás, con otras palabras, añadidos o posibles tropiezos (van en `notas`).
+- En `tiempos.json` (además del contrato): `notas` (para personas: «frase 3 con otras palabras en 0:12,3: «…»»,
+  «posible tropiezo en 0:12,8: «…»»), `falta`, `improvisaciones`, `tropiezos` y `dicho` (cada palabra dicha con sus
+  tiempos y la frase del guion a la que va). Cada frase lleva su `dicho`; una frase no dicha lleva `omitida: true`
+  y un instante (`inicio == fin`) en el sitio equivalente (donde empieza la siguiente dicha).
 
 ## Vocabulario del curso
 
@@ -125,12 +143,7 @@ Whisper admite unas 200 «tokens» de pista: mejor no pasar de 60-80 términos. 
 
 ## Alineación
 
-El texto del guion (solo las frases que sí se dijeron) se alinea con el audio con `jonatasgrosman/wav2vec2-large-xlsr-53-spanish` (Apache-2.0, el mismo modelo que usa WhisperX para español) y un Viterbi CTC escrito con numpy (`alinear.py`). Resolución: 20 ms.
-
-- Donde el ASR oyó algo que no está en el guion (una muletilla, una frase de más) se intercala un comodín que lo absorbe, para que no desplace a las palabras vecinas.
-- El inicio y el fin de cada **frase** se llevan al borde de voz del VAD si está a menos de 0,35 s (`ajustar_a_vad`); los de las **palabras** son los del alineador tal cual.
-- El audio se pasa por el modelo en trozos de 30 s con 2 s de contexto: la memoria no crece con tomas largas.
-- Si alineador y ASR sitúan el inicio de una frase a más de 1 s, se apunta en `avisos`.
+Se alinea **lo dicho** (la transcripción del ASR, normalizada y con la pronunciación del vocabulario) con el audio con `jonatasgrosman/wav2vec2-large-xlsr-53-spanish` (Apache-2.0, el mismo modelo que usa WhisperX para español) y un Viterbi CTC escrito con numpy (`alinear.py`). Resolución: 20 ms. Como se alinea lo que se dijo y no el guion, improvisar no descoloca los tiempos. Las palabras del guion toman el tiempo de la palabra dicha con la que casan (las demás se reparten dentro de su frase).
 
 ## `tiempos.json`
 
@@ -166,7 +179,8 @@ claqueta_procesador/
   cola.py         entrada/ → procesando/ → hecho/ (renombrado atómico, duplicados, errores)
   procesar.py     la cadena completa de una toma → tiempos.json
   asr.py          faster-whisper
-  comparar.py     distancia de edición, diff, WER, frases omitidas y veredicto
+  comparar.py     distancia de edición, diff y WER (dato)
+  contenido.py    casado por contenido, frases dichas, improvisaciones, tropiezos y veredicto
   normalizar.py   texto en español → palabras habladas
   vocabulario.py  vocabulario.txt: pistas, equivalencias y pronunciaciones
   alinear.py      wav2vec2 + Viterbi CTC

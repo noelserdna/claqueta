@@ -33,7 +33,9 @@ POR_DEFECTO: dict = {
     "veredicto": {
         "wer_ok": 0.08,
         "wer_falsa": 0.40,
-        "falta_falsa": 0.50,
+        "falta_falsa": 0.60,
+        "falta_revisar": 0.34,
+        "cobertura_dicha": 0.34,
         "frase_omitida_cobertura": 0.50,
         "aviso_desfase_s": 1.0,
     },
