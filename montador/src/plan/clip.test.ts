@@ -138,3 +138,18 @@ describe('piezas con clip', () => {
     expect(p.pantalla?.recuadro).toEqual([0.1, 0.1, 0.2, 0.2]);
   });
 });
+
+describe('solapes', () => {
+  it('una pieza al inicio de la toma y otra en la primera frase van en fila (no se descarta la primera)', () => {
+    const t = toma({
+      grabar_pantalla: false,
+      piezas: [
+        pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 3}, duracion_s: 3}),
+        pieza({id: 2, tipo: 'slide', texto: 'Título\nlínea', entra_en_frase: 'uno dos'}),
+      ],
+    });
+    const s = plan(t, soloCamara()).segmentos[0];
+    expect(s.piezas.map((p) => p.id)).toEqual([1, 2]);
+    expect(s.piezas[1].desde).toBe(s.piezas[0].desde + 90);
+  });
+});

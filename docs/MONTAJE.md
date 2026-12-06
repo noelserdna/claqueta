@@ -432,3 +432,16 @@ cd ~/claqueta/montador
 node bin/claqueta-montar.mjs 01-1.1.20 --proyecto ~/claqueta/proyectos/mi-proyecto \
   --tomas ~/claqueta/cola/clips --tiempos ~/claqueta/cola/hecho --salida ~/claqueta/salida/01-1.1.20.mp4
 ```
+
+### Montaje automático
+
+`bin/claqueta-montar-listos.mjs` monta solo los vídeos completos: todas las tomas de la hoja con su intento «buena» en `cola/clips/` y su `tiempos.json` en `cola/hecho/`. Si el MP4 de `~/claqueta/salida/` es más nuevo que la hoja, las regiones, el tema y los tiempos, no hace nada; si algo cambió (una toma repetida, una región nueva), lo vuelve a montar. Deja al lado `<vídeo>.log` con la salida del montador (avisos incluidos).
+
+Lo lanza cada 10 minutos el temporizador de usuario `servicio/claqueta-montaje.timer` (registro en `~/claqueta/montaje.log`):
+
+```bash
+systemctl --user link ~/claqueta/montador/servicio/claqueta-montaje.service
+systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.timer
+```
+
+`--simular` dice qué montaría sin montar nada; `--video <id>` mira solo ese vídeo.

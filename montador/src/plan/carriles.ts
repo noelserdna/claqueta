@@ -61,8 +61,8 @@ interface Tramo {
 /**
  * Resuelve los solapes dentro de cada carril. Modifica `piezas` (desde y duracion) y
  * devuelve las que caben. Reglas:
- * 1. Dos piezas del mismo carril que entran en el mismo fotograma se ponen en fila
- *    (la segunda espera a que acabe la primera).
+ * 1. Dos piezas del mismo carril que entran en el mismo fotograma (o con menos de `minimo` entre las dos: p. ej. una
+ *    al inicio de la toma y otra en su primera frase) se ponen en fila (la segunda espera a que acabe la primera).
  * 2. Una pieza acaba cuando entra la siguiente del mismo carril: la nueva sustituye.
  * 3. Ninguna pieza pasa del final (`fin`).
  * 4. Lo que queda con menos de `minimo` fotogramas se descarta.
@@ -85,7 +85,7 @@ export const resolverSolapes = <T extends Tramo>(
     for (let k = 1; k < orden.length; k++) {
       const anterior = orden[k - 1].p;
       const actual = orden[k].p;
-      if (actual.desde <= anterior.desde) {
+      if (actual.desde < anterior.desde + opciones.minimo) {
         actual.desde = anterior.desde + (anterior.duracion ?? opciones.porDefecto);
       }
     }

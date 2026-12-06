@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// Monta solo los vídeos que ya están completos: todas las tomas de la hoja con su intento bueno en clips/ y su tiempos.json
+// en hecho/. Si el MP4 ya existe y nada ha cambiado desde entonces, no hace nada. Pensado para un temporizador (systemd).
+//
+//   node bin/claqueta-montar-listos.mjs --proyecto ~/claqueta/proyectos/mi-proyecto --cola ~/claqueta/cola --salida ~/claqueta/salida
+//        [--video 01-1.1.20] [--escala 1] [--simular]
+import {spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, renameSync} from 'node:fs';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseArgs} from 'node:util';
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const {values: o} = parseArgs({
+  options: {
+    proyecto: {type: 'string'},
+    cola: {type: 'string'},
+    salida: {type: 'string'},
+    video: {type: 'string'},
+    escala: {type: 'string'},
+    simular: {type: 'boolean', default: false},
+  },
+});
+if (!o.proyecto || !o.cola || !o.salida) {
+  console.error('Uso: claqueta-montar-listos.mjs --proyecto <carpeta> --cola <carpeta> --salida <carpeta> [--video <id>] [--simular]');
+  process.exit(2);
+}
+const P = resolve(o.proyecto);
+const COLA = resolve(o.cola);
+const SALIDA = resolve(o.salida);
+mkdirSync(SALIDA, {recursive: true});
+const dos = (n) => String(n).padStart(2, '0');
+const leer = (f) => {
+  try {
+    return JSON.parse(readFileSync(f, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const mtime = (f) => (existsSync(f) ? statSync(f).mtimeMs : 0);
+const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a);
+
+/** El intento bueno de una toma: el último con estado «buena» en clips/ que tenga tiempos.json. */
+const intentoBueno = (video, n) => {
+  const dir = join(COLA, 'clips', video, `toma-${dos(n)}`);
+  if (!existsSync(dir)) return null;
+  const intentos = readdirSync(dir)
+    .map((x) => /^intento-(\d+)$/.exec(x)?.[1])
+    .filter(Boolean)
+    .map(Number)
+    .sort((a, b) => b - a);
+  for (const k of intentos) {
+    const ficha = leer(join(dir, `intento-${k}`, 'toma.json'));
+    const tiempos = join(COLA, 'hecho', video, `toma-${dos(n)}-intento-${k}`, 'tiempos.json');
+    if (ficha?.estado === 'buena' && existsSync(tiempos)) return {k, tiempos, dir: join(dir, `intento-${k}`)};
+  }
+  return null;
+};
+
+const videos = o.video ? [o.video] : readdirSync(join(P, 'montaje')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+let fallos = 0;
+for (const video of videos) {
+  const hoja = leer(join(P, 'montaje', `${video}.json`));
+  if (!hoja?.tomas?.length) continue;
+  const buenos = hoja.tomas.map((t) => [t.n, intentoBueno(video, t.n)]);
+  const faltan = buenos.filter(([, b]) => !b).map(([n]) => n);
+  if (faltan.length === hoja.tomas.length) continue; // ni empezado
+  if (faltan.length) {
+    log(`${video}: faltan las tomas ${faltan.join(', ')} (con clips y tiempos); no se monta todavía`);
+    continue;
+  }
+  const mp4 = join(SALIDA, `${video}.mp4`);
+  const entradas = [
+    join(P, 'montaje', `${video}.json`),
+    join(P, 'regiones', `${video}.json`),
+    join(P, 'tema.json'),
+    ...buenos.flatMap(([, b]) => [b.tiempos, join(b.dir, 'toma.json')]),
+  ];
+  const ultima = Math.max(...entradas.map(mtime));
+  if (mtime(mp4) > ultima) continue; // ya montado y nada ha cambiado
+  log(`${video}: todas las tomas listas; montando…`);
+  if (o.simular) continue;
+  const args = [join(AQUI, 'claqueta-montar.mjs'), video, '--proyecto', P, '--tomas', join(COLA, 'clips'), '--tiempos', join(COLA, 'hecho'), '--salida', mp4];
+  if (o.escala) args.push('--escala', o.escala);
+  const r = spawnSync(process.execPath, args, {stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+  const salida = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.replace(/\r/g, '\n');
+  const informe = join(SALIDA, `${video}.log`);
+  writeFileSync(`${informe}.tmp`, salida);
+  renameSync(`${informe}.tmp`, informe);
+  if (r.status === 0) log(`${video}: ✓ ${mp4}`);
+  else {
+    fallos++;
+    log(`${video}: ✗ el montaje falló (mira ${informe})`);
+  }
+}
+process.exit(fallos ? 1 : 0);

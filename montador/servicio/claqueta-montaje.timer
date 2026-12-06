@@ -1,0 +1,10 @@
+[Unit]
+Description=Claqueta · mira cada 10 minutos si hay vídeos listos para montar
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

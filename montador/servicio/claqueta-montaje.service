@@ -1,0 +1,16 @@
+# Montaje automático de Claqueta: cada vez que salta el temporizador, monta los vídeos cuyas tomas ya tienen clips
+# (cola/clips) y tiempos (cola/hecho). Deja el MP4 y su .log en ~/claqueta/salida.
+# Instalar:  systemctl --user link ~/claqueta/montador/servicio/claqueta-montaje.service
+#            systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.timer
+# El proyecto (montaje/, regiones/, tema.json, recursos/) va en ~/claqueta/proyectos/mi-proyecto: cambia la ruta si es otro.
+[Unit]
+Description=Claqueta · montaje automático de los vídeos con todas las tomas listas
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/claqueta/montador
+ExecStart=/usr/bin/node %h/claqueta/montador/bin/claqueta-montar-listos.mjs --proyecto %h/claqueta/proyectos/mi-proyecto --cola %h/claqueta/cola --salida %h/claqueta/salida
+StandardOutput=append:%h/claqueta/montaje.log
+StandardError=append:%h/claqueta/montaje.log
+Nice=15
+CPUQuota=600%
