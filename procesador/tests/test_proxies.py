@@ -39,3 +39,40 @@ def test_orden_local_mantiene_los_instantes_y_baja_a_1440():
     assert "passthrough" in o and "-an" in o and "libx264" in o
     assert "scale=-2:'min(1440,ih)':flags=lanczos" in o
     assert o[o.index("-g") + 1] == "15" and o[o.index("-bf") + 1] == "0"
+
+
+def test_prioridad_primero_los_videos_marcados(tmp_path):
+    a = _clip(tmp_path, "04-1.1.50/toma-01/intento-1", 120)
+    b = _clip(tmp_path, "05-1.1.60/toma-01/intento-1", 120)
+    c = _clip(tmp_path, "08-1.1.90/toma-01/intento-1", 120)
+    assert proxies.pendientes(tmp_path) == [a, b, c]
+    (tmp_path / ".prioridad").write_text("08-1.1.90\n04-1.1.50\n")
+    assert proxies.pendientes(tmp_path) == [c, a, b]
+
+
+def test_obreros_en_paralelo_no_repiten_clip(tmp_path, monkeypatch):
+    fs = [_clip(tmp_path, f"v/toma-{i:02d}/intento-1", 120) for i in range(6)]
+    cfg = {"general": {}, "proxy": {"paralelo_local": 2, "sondeo_s": 0.05}}
+    monkeypatch.setattr(proxies, "leer_trabajadores", lambda _: [{"nombre": "pc2", "ssh": ["x"], "proxy": {"paralelo": 2}}])
+    p = proxies.Proxies(tmp_path, cfg)
+    p.local = ("ffmpeg", {})
+    assert [x if x == "local" else x["nombre"] for x in p.obreros()] == ["pc2", "pc2", "local", "local"]
+    hechos = []
+    import threading
+
+    cerrojo = threading.Lock()
+
+    def hacer(f, con):
+        time.sleep(0.05)
+        with cerrojo:
+            hechos.append(f)
+        f.with_name(proxies.NOMBRE).write_bytes(b"p")
+        return True
+
+    p.hacer = hacer
+    p.start()
+    fin = time.time() + 5
+    while len(hechos) < 6 and time.time() < fin:
+        time.sleep(0.05)
+    p.parar.set()
+    assert sorted(hechos) == sorted(fs)

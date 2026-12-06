@@ -8,6 +8,10 @@ mismos instantes de cada fotograma (`-fps_mode passthrough`): la sincronía con 
 Se deja al lado del original, `camara.proxy.mp4`; el montador lo usa si existe y el original si no. Primero se
 intenta en un PC de `trabajadores.json` con `"proxy"` (p. ej. la GTX 1060 de pc2 con NVENC/NVDEC); si no hay o
 falla, en este PC con libx264 (con `nice`, sin quitarle todo el procesador a la transcripción).
+
+Van **en paralelo**: un obrero por cada hueco de cada PC remoto (`"proxy": {"paralelo": 2}` en trabajadores.json; por
+defecto 1) y `[proxy] paralelo_local` en este PC (por defecto 1). Cada obrero coge el siguiente clip pendiente que no
+esté cogiendo otro. Orden: primero los vídeos de `clips/.prioridad` (uno por línea, en ese orden), luego el resto.
 """
 
 from __future__ import annotations
@@ -85,8 +89,16 @@ def orden_local(ffmpeg: str, entrada: Path, salida: Path, alto: int, gop: int, h
     ]
 
 
+def prioridad(clips: Path) -> list[str]:
+    try:
+        return [x.strip() for x in (Path(clips) / ".prioridad").read_text().splitlines() if x.strip() and not x.startswith("#")]
+    except OSError:
+        return []
+
+
 def pendientes(clips: Path, estabilidad_s: float = 20.0, ahora: float | None = None) -> list[Path]:
-    """Clips de cámara sin proxy (o con uno más viejo que el clip), quietos desde hace `estabilidad_s`."""
+    """Clips de cámara sin proxy (o con uno más viejo que el clip), quietos desde hace `estabilidad_s`.
+    Primero los vídeos de `clips/.prioridad`, en su orden."""
     ahora = time.time() if ahora is None else ahora
     salida = []
     for f in sorted(clips.glob("*/toma-*/**/camara.mov")):
@@ -103,7 +115,9 @@ def pendientes(clips: Path, estabilidad_s: float = 20.0, ahora: float | None = N
         if fallo.exists() and ahora - fallo.stat().st_mtime < 3600:
             continue
         salida.append(f)
-    return salida
+    orden = prioridad(clips)
+    rango = {v: i for i, v in enumerate(orden)}
+    return sorted(salida, key=lambda f: (rango.get(f.relative_to(clips).parts[0], len(orden)), str(f)))
 
 
 class Proxies(threading.Thread):
@@ -123,34 +137,75 @@ class Proxies(threading.Thread):
         self.remotos = [m for m in leer_trabajadores(cfg["general"].get("trabajadores")) if m.get("proxy")]
         self.fuera_hasta: dict[str, float] = {}
 
+    def obreros(self) -> list:
+        """Un obrero por hueco: cada PC remoto con proxy (`paralelo`, 1 por defecto) y este PC (`paralelo_local`)."""
+        o = []
+        for m in self.remotos:
+            n = int(m["proxy"].get("paralelo", 1)) if isinstance(m["proxy"], dict) else 1
+            o += [m] * max(1, n)
+        if self.local is not None:
+            o += ["local"] * int(self.cfg.get("proxy", {}).get("paralelo_local", 1))
+        return o
+
     def run(self) -> None:
         if self.local is None and not self.remotos:
             log.warning("Proxies: no hay ffmpeg ni PC con proxy; el montador usará los originales")
             return
-        log.info("Proxies de cámara a %dp en %s · con: %s", self.alto, self.clips, ", ".join([m["nombre"] for m in self.remotos] + (["este PC"] if self.local else [])))
+        obreros = self.obreros()
+        log.info("Proxies de cámara a %dp en %s · %d a la vez: %s", self.alto, self.clips, len(obreros), ", ".join(m if m == "local" else m["nombre"] for m in obreros))
+        self.en_curso: set[Path] = set()
+        self.cerrojo = threading.Lock()
+        hilos = [threading.Thread(target=self._obrero, args=(m,), name=f"proxies-{i}", daemon=True) for i, m in enumerate(obreros)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+
+    def _siguiente(self) -> Path | None:
+        with self.cerrojo:
+            for f in pendientes(self.clips):
+                if f not in self.en_curso:
+                    self.en_curso.add(f)
+                    return f
+        return None
+
+    def _obrero(self, con) -> None:
         while not self.parar.is_set():
+            f = None
             try:
-                for f in pendientes(self.clips):
-                    if self.parar.is_set():
-                        break
-                    self.hacer(f)
+                if con != "local" and time.time() < self.fuera_hasta.get(con["nombre"], 0):
+                    self.parar.wait(self.sondeo)
+                    continue
+                f = self._siguiente()
+                if f is None:
+                    self.parar.wait(self.sondeo)
+                    continue
+                self.hacer(f, con)
             except Exception:  # noqa: BLE001 — el hilo no debe morir
                 log.exception("Proxies: error inesperado")
-            self.parar.wait(self.sondeo)
+                self.parar.wait(self.sondeo)
+            finally:
+                if f is not None:
+                    with self.cerrojo:
+                        self.en_curso.discard(f)
 
-    def hacer(self, f: Path) -> bool:
+    def hacer(self, f: Path, con=None) -> bool:
+        """Hace el proxy de `f`. `con`: un PC remoto (solo ese; si falla, el clip vuelve a quedar pendiente para otro
+        obrero), "local" (solo este PC) o None (los remotos y, si fallan, este PC)."""
         destino = f.with_name(NOMBRE)
         tmp = f.with_name(f".{NOMBRE}.{uuid.uuid4().hex[:6]}.tmp.mp4")
         t0 = time.perf_counter()
         quien = None
         try:
-            for m in self.remotos:
+            for m in self.remotos if con is None else [] if con == "local" else [con]:
                 if time.time() < self.fuera_hasta.get(m["nombre"], 0):
                     continue
                 if self._remoto(m, f, tmp):
                     quien = m["nombre"]
                     break
                 self.fuera_hasta[m["nombre"]] = time.time() + 600
+            if quien is None and con not in (None, "local"):
+                return False  # el PC remoto falló: lo hará otro obrero
             if quien is None and self.local:
                 ffmpeg, env = self.local
                 r = subprocess.run(orden_local(ffmpeg, f, tmp, self.alto, self.gop, self.hilos), capture_output=True, text=True, env=env)
