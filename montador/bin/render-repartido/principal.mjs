@@ -26,6 +26,9 @@ Reparto:
                            encendidas; claqueta-colab-calientes las apaga tras 45 min sin trabajo)
   --tramo <fotogramas>     tamaño de cada tramo de la cola (por defecto, según la duración y los trabajadores)
   --frames <a-b>           solo esos fotogramas (para medir); la salida es solo ese trozo
+  --rangos <a-b,c-d…>      parches: solo esos rangos (inclusivos), con un solo arranque de trabajadores; sale un MKV
+                           por rango (<salida>.<a>-<b>.mkv: H.264 desde fotograma clave y audio PCM) para pegarlo
+                           sin recodificar en un vídeo ya hecho (ver bin/claqueta-parchear.py). Sin normalizar
   --muestras <s>           borrador rápido para revisar: un fotograma cada <s> segundos (JPEG, repartido igual) y el
                            audio entero (aquí, sin fotogramas); sale un MP4 de 1 imagen cada <s> s con el audio final.
                            Vale para hojas de contacto, transcripción y silencios; no para ver movimientos
@@ -41,6 +44,7 @@ const MIAS = {
   'vm-fria': 'b',
   tramo: 'v',
   frames: 'v',
+  rangos: 'v',
   muestras: 'v',
   ayuda: 'b',
   help: 'b',
@@ -189,7 +193,16 @@ export const main = async (argv) => {
     if (!m) throw new Error('--frames va como a-b, p. ej. 0-899');
     [desde, hasta] = [Number(m[1]), Math.min(Number(m[2]), hasta)];
   }
-  const total = hasta - desde + 1;
+  let rangos = null;
+  if (mias.rangos) {
+    rangos = String(mias.rangos).split(',').map((r) => {
+      const m = /^(\d+)-(\d+)$/.exec(r.trim());
+      if (!m) throw new Error('--rangos va como a-b,c-d, p. ej. 0-899,1800-2099');
+      return [Number(m[1]), Math.min(Number(m[2]), hasta)];
+    }).sort((x, y) => x[0] - y[0]);
+    for (let i = 1; i < rangos.length; i++) if (rangos[i][0] <= rangos[i - 1][1]) throw new Error(`--rangos: ${rangos[i - 1].join('-')} y ${rangos[i].join('-')} se pisan`);
+  }
+  const total = rangos ? rangos.reduce((n, [a, b]) => n + b - a + 1, 0) : hasta - desde + 1;
 
   // 4. Trabajadores.
   const fichero = casa(mias.trabajadores ?? '~/claqueta/trabajadores.json');
@@ -263,7 +276,9 @@ export const main = async (argv) => {
     tramos.sort((x, y) => Number(!!y.audio) - Number(!!x.audio));
   } else {
     tramo = Number(mias.tramo ?? Math.max(composition.fps * 3, Math.min(composition.fps * 30, Math.ceil(total / (trabajadores.length * 4)))));
-    for (let a = desde, n = 0; a <= hasta; a += tramo, n++) tramos.push({id: n, desde: a, hasta: Math.min(hasta, a + tramo - 1), hecho: false, en: new Map()});
+    let n = 0;
+    for (const [ra, rb] of rangos ?? [[desde, hasta]])
+      for (let a = ra; a <= rb; a += tramo, n++) tramos.push({id: n, desde: a, hasta: Math.min(rb, a + tramo - 1), rango: `${ra}-${rb}`, hecho: false, en: new Map()});
   }
   log(`${total} fotogramas en ${tramos.length} tramos de ${tramo} · trabajadores: ${trabajadores.map((w) => w.nombre).join(', ')}`);
 
@@ -421,6 +436,29 @@ export const main = async (argv) => {
     rmSync(serveUrl, {recursive: true, force: true});
     rmSync(join(trabajo, 'tramos'), {recursive: true, force: true});
     rmSync(fotos, {recursive: true, force: true});
+    rmSync(envio, {recursive: true, force: true});
+    process.exit(0);
+  }
+  if (rangos) {
+    // Parches: un MKV por rango, sin recodificar (vídeo copiado y audio PCM tal cual), para pegar en keyframe.
+    const base = salida.replace(/\.(mp4|mkv)$/i, '');
+    const hechas = [];
+    for (const [ra, rb] of rangos) {
+      const suyos = tramos.filter((x) => x.rango === `${ra}-${rb}`).sort((a, b) => a.desde - b.desde);
+      const l = join(trabajo, `rango-${ra}-${rb}.txt`);
+      writeFileSync(l, suyos.map((x) => `file '${join(trabajo, 'tramos', `${String(x.id).padStart(4, '0')}.mkv`)}'`).join('\n') + '\n');
+      const f = `${base}.${ra}-${rb}.mkv`;
+      const r = await ejecutar(bin, [...previos, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', l, '-map', '0', '-c', 'copy', f]);
+      if (r.codigo !== 0) throw new Error(`ffmpeg concat del rango ${ra}-${rb}: ${r.salida.slice(-800)}`);
+      hechas.push(f);
+    }
+    const total_s = (Date.now() - t0) / 1000;
+    console.log(`\n✓ ${hechas.length} parche(s) · ${total} fotogramas · vídeo en ${resultado.video_s.toFixed(0)} s · total ${total_s.toFixed(0)} s`);
+    for (const f of hechas) console.log(`  ${f}`);
+    for (const w of trabajadores) if (w.fps) velAnterior[w.nombre] = {fps: Number(w.fps.toFixed(2)), cuando: new Date().toISOString()};
+    writeFileSync(rutaVel, JSON.stringify(velAnterior, null, 2));
+    rmSync(serveUrl, {recursive: true, force: true});
+    rmSync(join(trabajo, 'tramos'), {recursive: true, force: true});
     rmSync(envio, {recursive: true, force: true});
     process.exit(0);
   }
