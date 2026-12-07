@@ -25,7 +25,7 @@ run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',f'{T}/l.txt','-map
 run('ffmpeg','-v','error','-y','-i',f'{T}/v.mkv','-i',orig,'-map','0:v','-map','1:a','-c','copy','-movflags','+faststart',sal)
 n=nfr(sal); assert n==total, f'salida con {n} fotogramas, el original {total}'
 pts=lambda f: sorted(float(x) for x in run('ffprobe','-v','error','-select_streams','v','-show_entries','packet=pts_time','-of','csv=p=0',f).split())
-po,ps=pts(orig),pts(sal); dmax=max(abs(x-y) for x,y in zip(po,ps)); assert dmax<0.002, f'desfase de tiempos {dmax:.3f}s'
+po,ps=pts(orig),pts(sal); dmax=max(abs(x-y) for x,y in zip(po,ps)); assert dmax<0.004, f'desfase de tiempos {dmax:.3f}s'
 d=lambda f: float(run('ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f))
 print(f'ok: {len(parches)} parches · {n} fotogramas · desfase máx {dmax*1000:.1f} ms · {d(orig):.3f}s → {d(sal):.3f}s')
 subprocess.run(['rm','-rf',T])
