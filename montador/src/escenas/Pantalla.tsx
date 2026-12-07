@@ -540,7 +540,12 @@ export const IndicadorRitmo: React.FC<{segmento: Segmento}> = ({segmento}) => {
           boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
         }}
       >
-        <span style={{color: tema.color.acento, letterSpacing: '-0.1em'}}>▶▶</span>×{factor}
+        {/* El ▶▶ va en SVG y no como texto: la fuente del tema no tiene el glifo y el respaldo del navegador
+            a veces no carga en las pestañas del render (salía la caja «NO GLYPH» en algunos tramos). */}
+        <svg viewBox="0 0 20 10" style={{width: '1.15em', height: '0.58em', flex: 'none'}} aria-hidden>
+          <path d="M0 0 L9 5 L0 10 Z M10 0 L19 5 L10 10 Z" fill={tema.color.acento} />
+        </svg>
+        <span>×{factor}</span>
       </div>
     </div>
   );
