@@ -204,6 +204,8 @@ export interface TomaMontaje {
   /** `plano` puede ser también `sin_presentador`: desde ahí, la pantalla de la toma ocupa todo el cuadro, sin presentador. */
   cambios_plano?: {tras_frase: string | null; tras_dicho?: string | null; plano: Plano | string}[];
   /** Pausa más larga que se deja dentro de la toma (s); lo que pase se corta. null = no se corta. Manda sobre la del vídeo. */
+  /** Segundos de imagen tras la última palabra de la toma (silencio): p. ej. para dejar ver una respuesta que acaba. */
+  margen_final_s?: number | null;
   pausa_max_s?: number | null;
   /**
    * Trozos de lo dicho que se quitan (una salida en falso que se repite justo después): `dicho` es el trozo tal cual

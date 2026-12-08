@@ -380,3 +380,12 @@ describe('sin_logo', () => {
     expect(piezas.find((p) => p.id === 2)?.sin_logo).toBeUndefined();
   });
 });
+
+describe('margen_final_s', () => {
+  it('alarga la toma tras la última palabra aunque se acabe el audio', () => {
+    const sin = construirPlan({tomas: [toma()]}, [{n: 1, tiempos}]).segmentos[0];
+    const con = construirPlan({tomas: [toma({margen_final_s: 3})]}, [{n: 1, tiempos}]).segmentos[0];
+    expect(con.recorte.fin_s).toBeCloseTo(12, 1);
+    expect(con.duracion).toBeGreaterThan(sin.duracion + 2 * 30);
+  });
+});

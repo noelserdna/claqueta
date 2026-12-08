@@ -75,6 +75,7 @@ Cualquier otro campo se conserva y se ignora.
 | `piezas` | no | Lo que entra en pantalla encima del plano (abajo). |
 | `acciones` | no | Lo que hace el presentador con las manos. Solo se enseñan en la animática. |
 | `cambios_plano` | no | Cambia el fondo al **acabar** `tras_frase` (`null` = no hace nada), o al acabar de decir `tras_dicho` (un trozo de lo que se dijo de verdad, manda sobre `tras_frase`). `"plano": "sin_presentador"` pone desde ahí la pantalla de la toma a todo el cuadro, sin presentador (§3), hasta el siguiente cambio. |
+| `margen_final_s` | no | Segundos que la imagen sigue tras la última palabra de la toma, en silencio (máx. 10): para dejar ver algo que acaba de salir en pantalla. |
 | `pausa_max_s` | no | Pausa más larga que se deja dentro de la toma (0,4 s por defecto; también en el vídeo o con `--pausa-max`). Lo que pase se corta por el medio y el corte se disimula como el de los trozos (zoom de cámara y fundido corto del audio). `null` = no se corta. |
 | `quitar` | no | Salidas en falso que se quitan: `[{"dicho": "va a vivir todo nuestro,", "motivo": "…"}]`. `dicho` es el trozo tal cual se dijo (de `tiempos.json`); se corta desde su primera palabra hasta la palabra que lo sigue, disimulado como una pausa. Solo cuando lo repite justo después; si no lo encuentra, avisa y no corta. |
 | `tapar` | no | Lo que hay que tapar en pantalla (texto libre: «correo de la cuenta»). Se aplica cuando `regiones/<vídeo>.json` le da región (§7); si no, queda en `notas` y, con la toma grabada, en `avisos`. |

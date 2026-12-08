@@ -182,6 +182,8 @@ const construirSegmento = (
   const margenDespues = reales ? o.margen_despues_s : 0;
   let t0 = Math.max(0, tiempos.voz.inicio - margenAntes);
   let t1 = Math.min(tiempos.duracion_s, tiempos.voz.fin + margenDespues);
+  // margen_final_s: la imagen sigue estos segundos tras la última palabra (aunque la voz se acabe: silencio).
+  if (reales && typeof toma.margen_final_s === 'number' && toma.margen_final_s > 0) t1 = Math.max(t1, tiempos.voz.fin + Math.min(toma.margen_final_s, 10));
   if (!(t1 > t0)) {
     avisar('la voz no tiene duración: se usa la toma entera');
     t0 = 0;
