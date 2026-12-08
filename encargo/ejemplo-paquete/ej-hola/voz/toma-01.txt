@@ -1,0 +1,3 @@
+Hola, y bienvenidos a esta lección de prueba. Vamos a ejecutar las pruebas del proyecto.
+
+Y aquí veis que las tres pasan.

@@ -17,7 +17,7 @@ Todas las acciones pueden llevar `"donde"` (el panel: `"editor"`, `"terminal"`, 
 |---|---|---|
 | `abrir` | ★`que` (fichero, URL o app); `linea` | Abre el fichero en el editor (Ctrl/Cmd+P o `code -r <fichero>:<línea>`), la URL en la ventana del navegador que se graba (por AppleScript, nunca tecleada en la barra) o la app. |
 | `ir_a` | ★`linea` · ★`texto`; `fichero` | Lleva el cursor a esa línea (Ctrl+G) o a la primera aparición del texto, y la deja a un tercio de la altura. |
-| `senalar` | ★`linea` · ★`texto` · ★`lineas` (`[desde, hasta]`); `fichero`; `segundos` (2) | Señala **sin ratón**: selecciona la línea o el texto (o las líneas) y lo deja quieto `segundos`. En la terminal, deja quieto el texto a la vista y anota su región en el LEEME para que el montaje ponga el recuadro. |
+| `senalar` | ★`linea` · ★`texto` · ★`lineas` (`[desde, hasta]`); `fichero`; `segundos` (2); `en_frase` (la frase en que entra la marca; la pone `importar` desde `resaltar` del paquete) | Señala **sin ratón**: selecciona la línea o el texto (o las líneas) y lo deja quieto `segundos`. En la terminal, deja quieto el texto a la vista y anota su región en el LEEME para que el montaje ponga el recuadro. |
 | `plegar` | ★`lineas` (lista de líneas donde empiezan los bloques, o `"todo"`); `fichero` | Pliega esos bloques (Cmd+K Cmd+0 / Cmd+Opt+[) para que quepa lo que importa. |
 | `enfocar` | ★`panel` | Pasa el foco a ese panel (editor, terminal A/B, Claude Code) sin que se vea nada raro. |
 | `teclear` | ★`texto`; `enter` (`true`); `ritmo` (car/s, 12-18) | Escribe el texto a ritmo humano y, si `enter`, pulsa Intro. Los textos largos se pegan del búfer de tmux. |

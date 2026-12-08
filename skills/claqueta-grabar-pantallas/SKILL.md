@@ -129,7 +129,9 @@ captura fija `screencapture -x -o -l <id> fichero.png` o, si hace falta movimien
   carpeta), **No**, y corta el clip ahí o repítelo.
 - **Señalar sin ratón**: el montaje pone recuadros, flechas y zooms sobre regiones; tú dejas lo señalado **quieto y
   a la vista** 2-3 s y anotas su región. En el editor puedes seleccionar la línea (Ctrl+G, línea, Mayús+Fin) para
-  que se vea el foco. El puntero, si sale, quieto y fuera de lo importante.
+  que se vea el foco. El puntero, si sale, quieto y fuera de lo importante. Una acción `senalar` con `en_frase`
+  (viene de un paquete, `docs/PAQUETE.md`) se convierte en una marca de `pantalla.marcas` de la pieza con ese
+  `en_frase` y la región medida en el fotograma. Si la toma trae `estado_antes`, deja la pantalla así antes de grabar.
 - **Desplazar**: despacio (unas líneas cada vez) y parar donde se va a hablar; evita que el texto que se lee se
   mueva mientras se habla de él.
 

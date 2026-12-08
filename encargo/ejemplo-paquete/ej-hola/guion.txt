@@ -1,0 +1,13 @@
+=== TOMA 1 · Presentación · demo ===
+Hola, y bienvenidos a esta lección de prueba.
+>> Terminal limpia en la carpeta del proyecto.
+>> teclear: npm test
+Vamos a ejecutar las pruebas del proyecto.
+
+Y aquí veis que las TRES pasan.
+
+=== TOMA 2 · Cierre · pantalla ===
+>> Abrir LEEME.md del proyecto.
+En el LEEME tenéis el reto de la lección.
+(( se deja en pantalla sin leerlo ))
+Nos vemos en la siguiente.

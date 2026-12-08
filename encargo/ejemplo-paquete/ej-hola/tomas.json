@@ -1,0 +1,20 @@
+[
+  {
+    "n": 1,
+    "bloque": "Presentación",
+    "comprobaciones": ["la terminal enseña «pass 3» y «fail 0»"],
+    "estado_antes": "terminal limpia en la carpeta hola, sin nada abierto en el editor",
+    "resaltar": [{ "que": "pass 3", "en_frase": "Y aquí veis que las TRES pasan." }],
+    "rotulos": [
+      { "tipo": "titulo", "texto": null, "en_frase": null },
+      { "tipo": "lista", "texto": "Qué vamos a ver\nLas pruebas\nEl reto", "en_frase": "Vamos a ejecutar las pruebas del proyecto." }
+    ]
+  },
+  {
+    "n": 2,
+    "bloque": "Cierre",
+    "comprobaciones": ["se ve LEEME.md abierto por el apartado «El reto»"],
+    "rotulos": [{ "tipo": "cierre", "texto": "codecrypto.academy", "en_frase": "Nos vemos en la siguiente." }],
+    "margen_final_s": 2
+  }
+]

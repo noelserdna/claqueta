@@ -1,12 +1,12 @@
 ---
 name: claqueta-producir
-description: Produce de punta a punta y sin interfaz uno o varios vídeos de un proyecto Claqueta a partir de un encargo (encargo.json + hojas de montaje): comprueba el encargo, lleva la voz a la cola y espera sus tiempos, graba las pantallas (con claqueta-grabar-pantallas), monta con --web y recoge MP4, subtítulos .vtt, capítulos y un informe de lo que no cuadró. Úsala cuando pidan «produce el vídeo <x>», «monta y entrega <x> de Claqueta», «haz el encargo de <proyecto>» o cuando un agente coordinador pase un encargo de Claqueta. No es para grabar al presentador.
+description: Produce de punta a punta y sin interfaz uno o varios vídeos de un proyecto Claqueta a partir de un encargo (encargo.json + hojas de montaje) o de un paquete (guion + voces por toma, docs/PAQUETE.md): importa el paquete, comprueba el encargo, lleva la voz a la cola y espera sus tiempos, graba las pantallas (con claqueta-grabar-pantallas), monta con --web y entrega MP4, subtítulos .vtt, capítulos, informe y entrega.json en entregas/<vídeo>/. Úsala cuando pidan «produce el vídeo <x>», «monta y entrega <x> de Claqueta», «haz el encargo de <proyecto>» o cuando un agente coordinador pase un encargo de Claqueta. No es para grabar al presentador.
 ---
 
 # Producir un vídeo de Claqueta sin interfaz
 
 Haces lo que haría una persona con Claqueta, pero sin abrir el prompter ni un editor: del encargo al MP4 publicable.
-Escribe todo en español. Contratos: `docs/ENCARGO.md` (lo que recibes), `docs/CONTRATO.md` (tomas, cola, tiempos),
+Escribe todo en español. Contratos: `docs/ENCARGO.md` y `docs/PAQUETE.md` (lo que recibes y lo que entregas), `docs/CONTRATO.md` (tomas, cola, tiempos),
 `docs/MONTAJE.md` (hoja, montaje, verificación). Plantilla de encargo: [`plantilla-encargo.json`](plantilla-encargo.json).
 
 Rutas de abajo: `<claqueta>` es la raíz del repositorio de Claqueta en esta máquina; `<proyecto>`, la carpeta del
@@ -14,7 +14,21 @@ encargo; `<pc>`, el PC de proceso (`usuario@host`, o un alias de SSH) con su car
 (`cola/`, `proyectos/`, `salida/`, `montador/`). Si no hay PC de proceso, todo corre en este ordenador con las
 mismas órdenes y carpetas locales.
 
-## 0. Comprobar el encargo (siempre lo primero)
+## 0. Importar el paquete, si llega uno, y comprobar el encargo (siempre lo primero)
+
+Si lo que te pasan es un **paquete** (una carpeta por vídeo con `video.json`, `guion.txt`, `voz/toma-NN.mp3` y
+`.txt`, `tomas.json`, `entorno.json`: `docs/PAQUETE.md`), impórtalo al proyecto antes de nada, uno por vídeo:
+
+```bash
+node <claqueta>/bin/claqueta-encargo.mjs importar <carpeta-paquete> <proyecto> --json
+```
+
+Crea o actualiza `prompter/<vídeo>.txt`, `voz/<vídeo>/`, `montaje/<vídeo>.json` y la entrada del vídeo en
+`encargo.json`, conservando lo ya grabado (piezas con clip, marcas, tapas), y pasa `comprobar`. Con `ok: false`
+devuelve los `errores` (o los problemas de `comprobar`) a quien encarga y para: el paquete se arregla en origen, no
+aquí. Los `avisos` (anclas que han desaparecido de piezas ya grabadas, sobre todo) van al informe; arregla a mano las
+anclas antes de grabar. Los `resaltar` del paquete llegan como acciones `senalar` con `en_frase`: quien graba mide la
+región y deja la marca con ese `en_frase`. Si no hay paquete, el encargo ya está escrito: compruébalo.
 
 ```bash
 node <claqueta>/bin/claqueta-encargo.mjs comprobar <proyecto> [<vídeo>] --json
@@ -104,16 +118,26 @@ existente, **no** las cambies: la voz ya dice lo que dice; van al informe como d
    (hojas de contacto cada 2 s, silencios de más de 0,7 s, transcripción). Mira las hojas de contacto: que no haya
    tramos de animática, huecos vacíos ni nada personal sin tapar.
 
-## 4. Recoger
+## 4. Recoger y entregar (siempre el último paso)
 
-En `entrega.destino` del encargo (por defecto `<proyecto>/entregas/<vídeo>/`), según `entrega.formatos`:
-`mp4_web` → `<vídeo>.mp4`; `vtt` → `<vídeo>.vtt`; `capitulos` → `<vídeo>.capitulos.json` y `<vídeo>.capitulos.vtt`;
-`clips` → los `.mov` de `recursos/<vídeo>/`; `leeme` → su `LEEME.md`; `informe` → §5. Con `rsync -a` desde
-`<pc>:~/claqueta/salida/`. Comprueba con `ffprobe` que el MP4 dura lo que dice el plan (±1 s) y es 1920×1080.
+Baja de `<pc>:~/claqueta/salida/` a una carpeta local `<salida>` lo del vídeo (`rsync -a`): `<vídeo>.mp4` (o
+`<vídeo>.web.mp4`), `.vtt`, `.capitulos.json`, `.capitulos.vtt` y `.plan.json`. Escribe tus notas para el informe
+(§5: decisiones pendientes, lo que no cuadró del `.ajuste.md`, qué se hizo) en `<salida>/<vídeo>.notas.md` y entrega:
+
+```bash
+node <claqueta>/bin/claqueta-encargo.mjs entregar <proyecto> <vídeo> --desde <salida> --notas <salida>/<vídeo>.notas.md --json
+```
+
+Deja en `entregas/<vídeo>/` (la entrega anterior pasa a `vN/`) el MP4, subtítulos, capítulos, plan, el informe
+`<vídeo>.informe.md` y `entrega.json` con `estado`: `ok` (verificación sin errores ni avisos y sin tramos a más de ×2
+fuera de las esperas), `revisar` (hay avisos; están en `avisos`) o `fallo` (no hay MP4). Mide el MP4 con `ffprobe`
+frente al plan. Si el encargo pide `clips` o `leeme`, copia además los `.mov` y el `LEEME.md` de `recursos/<vídeo>/`
+a esa carpeta. Formato exacto: `docs/PAQUETE.md` §3.
 
 ## 5. Informe: `<vídeo>.informe.md`
 
-Corto, para quien encargó, empezando por lo que tiene que decidir él:
+Lo escribe `entregar` (§4) con la verificación del plan, los tramos rápidos y los pendientes del LEEME; lo tuyo va en
+las notas que le pasas con `--notas`. Corto, para quien encargó, empezando por lo que tiene que decidir él:
 
 1. **Estado**: entregado / entregado con reservas / no entregado (y por qué), duración, rutas.
 2. **Decisiones pendientes**: cambios de texto propuestos, tomas que no se pudieron grabar (los «pendiente» de los
@@ -123,8 +147,8 @@ Corto, para quien encargó, empezando por lo que tiene que decidir él:
    `verificacion`); silencios de más de 1 s; piezas colocadas por proximidad (`ancla`).
 4. **Qué se hizo**: tomas encoladas, clips grabados, órdenes de montaje usadas.
 
-Devuelve además, si quien encarga es un agente, un JSON:
-`{video, estado: "entregado"|"con_reservas"|"no_entregado", entrega: {mp4, vtt, capitulos, informe}, duracion_s, pendientes: [...], decisiones: [...], avisos: n}`.
+Devuelve además, si quien encarga es un agente, el `entrega.json` (o la ruta: `entregas/<vídeo>/entrega.json`) y,
+aparte, las decisiones pendientes que no quepan en sus `avisos`.
 
 ## 6. Nunca
 

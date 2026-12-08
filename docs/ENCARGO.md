@@ -22,6 +22,11 @@ devuelve `{ok, errores, avisos, videos, problemas: [{nivel, video, toma, campo, 
 la lista a quien encarga. `node bin/claqueta-encargo.mjs plantilla` escribe la plantilla
 ([`skills/claqueta-producir/plantilla-encargo.json`](../skills/claqueta-producir/plantilla-encargo.json)).
 
+Si lo que llega es un **paquete** (guion, voces y poco más, de un vídeo sin presentador: `docs/PAQUETE.md`), no hace
+falta escribir nada de esto a mano: `node bin/claqueta-encargo.mjs importar <paquete> <proyecto>` crea el guion, las
+voces, la hoja y la entrada del encargo, y `node bin/claqueta-encargo.mjs entregar <proyecto> <vídeo> --desde <salida>`
+deja el resultado con su `entrega.json`. Ver [`docs/PAQUETE.md`](PAQUETE.md).
+
 ## 1. La carpeta
 
 ```

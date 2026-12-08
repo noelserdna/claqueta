@@ -21,6 +21,7 @@ dice de verdad la frase que la ancla, aunque haya improvisado, y avisa de lo que
 | `claqueta`, `Claqueta.command` | Lanzador de un paso en el Mac: configura, compila el grabador si hace falta, arranca el prompter y abre el navegador. | Mac de grabación |
 | `ejemplo/` | Proyecto mínimo para probar sin contenido propio. | |
 | `skills/`, `bin/claqueta-encargo.mjs` | Skills de Claude Code para producir sin interfaz (`claqueta-producir`, `claqueta-grabar-pantallas`: grabar las demos, montar y entregar a partir de un encargo) y el validador del encargo. | Mac de grabación |
+| `encargo/`, [`docs/PAQUETE.md`](docs/PAQUETE.md) | Importar un paquete (guion + voces por toma de un vídeo sin presentador) a un proyecto y entregar lo montado con un `entrega.json` fijo: `claqueta-encargo importar` y `entregar`. | Mac de grabación |
 
 ## Requisitos
 

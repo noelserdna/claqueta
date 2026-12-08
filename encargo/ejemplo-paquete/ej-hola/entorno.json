@@ -1,0 +1,9 @@
+{
+  "entorno": {
+    "sistema": "macos",
+    "codigo": { "tipo": "carpeta", "origen": "codigo/hola" },
+    "preparar": ["npm ci"],
+    "ventana": { "app": "Code", "ancho": 1600, "alto": 900 }
+  },
+  "privacidad": { "tapar": ["usuario del sistema en rutas"], "no_mostrar": [] }
+}
