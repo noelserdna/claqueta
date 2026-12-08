@@ -99,11 +99,36 @@ function conectar() {
   oir('veredicto', () => {});
 }
 
+// ── Voz existente: la toma no se graba con micro; su audio suena aquí (por los cascos) mientras se graba y se manda al
+// servidor el instante real en que empezó a sonar (evento «playing»), para alinear la voz con la pantalla.
+let vozAudio = null;
+function sonarVoz(s) {
+  callarVoz();
+  const a = new Audio(s.voz_existente.url);
+  const intento = s.intento;
+  a.addEventListener('playing', () => {
+    // Reloj de pared (ms desde 1970) con la precisión de performance.now().
+    const t_ms = performance.timeOrigin + performance.now();
+    api('/api/voz-arranque', { t_ms, intento }).catch(() => {});
+  }, { once: true });
+  a.addEventListener('ended', () => { if (vozAudio === a) vozAudio = null; });
+  a.play().catch((e) => avisar(`No se pudo reproducir la voz: ${e.message}`, 'error'));
+  vozAudio = a;
+}
+function callarVoz() {
+  if (!vozAudio) return;
+  vozAudio.pause();
+  vozAudio.src = '';
+  vozAudio = null;
+}
+
 function alCambiarEstado(nuevo) {
   const antes = grabando();
   estado = nuevo;
   if (grabando() && !antes) tInicio = Date.now();
   if (!grabando()) tInicio = null;
+  if (grabando() && !antes && estado.sesion?.voz_existente) sonarVoz(estado.sesion);
+  if (!grabando() && antes) callarVoz();
   document.body.classList.toggle('grabando', grabando());
   pintarFallo();
   pintarSimulado();
@@ -908,6 +933,7 @@ document.addEventListener('keydown', (e) => {
     case 'Escape':
       hecho();
       if (cuenta) cancelarCuenta();
+      else if (vozAudio) callarVoz();
       else if (!grabando()) { salirDelVideo(); video = null; mostrar('lista'); cargarLista(); }
       break;
     default: break;

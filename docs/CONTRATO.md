@@ -69,6 +69,12 @@ tomas/<vídeo>/toma-08/trozo-2/intento-1/…    # lo mismo que arriba, por trozo
 ```
 `inicio_s` de cada pista es su desfase respecto al instante cero común de la toma (reloj del sistema). Con eso el montador las alinea.
 
+**Voz existente.** Si la hoja de montaje trae `"voz_existente": "voz/a01/toma-{nn}.mp3"` (nivel vídeo; también por toma, `tomas[i].voz_existente`, y `null` en una toma la graba con micro), la toma se graba **sin micro**: el grabador recibe solo `["pantalla"]` (o `["camara","pantalla"]` si hay cámara y el vídeo no es `"presentador": false`), el audio suena mientras se graba y, al parar, el prompter lo convierte en `voz.wav` (48 kHz, mono, 24 bit) en la carpeta del intento. La ficha lleva `"voz_existente": "voz/a01/toma-03.mp3"` y
+```json
+"voz": { "fichero": "voz.wav", "inicio_s": 0.183, "hz": 48000, "origen": "existente" }
+```
+donde `inicio_s` es el desfase entre el instante en que el audio empezó a sonar y el cero de la toma (`inicio_reloj` de `grabando`). Si no se pudo medir, `inicio_s` es 0 y la pista lleva `nota`. La ruta es relativa al proyecto (`{nn}` = número de toma con dos cifras, `{n}` sin ceros); con voz existente la toma va siempre entera (sin trozos). Una toma ya preparada a mano con solo la pista `voz` (sin pantalla ni cámara) también vale: el montador la trata como grabada solo con voz.
+
 En un **trozo**, `texto` es solo el de ese trozo (lo que dice ese intento y lo que se alinea) y la ficha lleva además:
 ```json
 "trozo": { "k": 2, "de": 3, "reparto": "1128a01b8ea1", "lineas": [3, 5], "frases": [2, 4], "palabras": [20, 41] },

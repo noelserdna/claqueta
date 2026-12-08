@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util';
 import { analizarGuion } from './guion.mjs';
 import { describirReparto, veredictoConjunto } from './trozos.mjs';
 import { crearSincro } from './sincro.mjs';
+import { desfaseVoz, rutaVozExistente } from './voz.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(AQUI, 'web');
@@ -148,6 +149,10 @@ function hojaDeToma(video, n) {
       tomas: new Map((hoja?.tomas ?? []).map((t) => [Number(t.n), {
         grabar_pantalla: t.grabar_pantalla,
         con_clip: (t.piezas ?? []).some((p) => p?.clip && (typeof p.clip !== 'object' || p.clip.fichero)),
+        // Voz ya grabada (o generada): la de la toma manda sobre el patrón del vídeo.
+        // (`"voz_existente": null` en la toma: esa se graba con micro).
+        voz_existente: t.voz_existente !== undefined ? (typeof t.voz_existente === 'string' ? t.voz_existente : null) : typeof hoja?.voz_existente === 'string' ? hoja.voz_existente : null,
+        presentador: hoja?.presentador !== false,
       }])),
     };
     cacheMontajes.set(video, c);
@@ -155,8 +160,22 @@ function hojaDeToma(video, n) {
   return c.tomas.get(Number(n)) ?? null;
 }
 function grabaPantalla(video, toma) {
-  if (toma.plano === 'cámara') return false;
-  return hojaDeToma(video, toma.n)?.grabar_pantalla !== false;
+  const h = hojaDeToma(video, toma.n);
+  if (h?.grabar_pantalla === false) return false;
+  // Vídeo sin presentador (`"presentador": false`): lo que se ve es la pantalla, también en tomas de cámara.
+  if (h && !h.presentador) return true;
+  return toma.plano !== 'cámara';
+}
+/**
+ * Voz existente de una toma (`voz_existente` de la hoja: `voz/a01/toma-{nn}.mp3`, relativa al proyecto; `{nn}` es el
+ * número con dos cifras y `{n}` sin ceros). null si la toma se graba con micro, como siempre.
+ */
+function vozExistente(video, n) {
+  const patron = hojaDeToma(video, n)?.voz_existente;
+  if (!patron) return null;
+  const r = rutaVozExistente(PROYECTO, patron, n);
+  if (r.error) throw new ErrorHTTP(400, r.error);
+  return { ...r, existe: fs.existsSync(r.ruta) };
 }
 /** La demo de esta toma ya está grabada (piezas con `clip`, o se graba solo con cámara): el prompter no enseña las acciones. */
 function ocultarAcciones(video, toma) {
@@ -208,6 +227,8 @@ const propuestos = new Map(); // «vídeo:n» → {huella, rangos, tam}
 function repartoDe(video, toma) {
   const huella = huellaLineas(toma);
   const entera = () => ({ id: null, de: 1, fijo: false, origen: 'entera', tam: null, trozos: [{ k: 1, lineas: [0, toma.lineas.length], frases: [0, toma.texto.length], palabras: null }] });
+  // Con voz existente, la toma va siempre entera: el audio es de la toma completa.
+  if (hojaDeToma(video, toma.n)?.voz_existente) return entera();
   const probar = (rangos, origen, fijo, tam) => {
     try {
       const trozos = describirReparto(toma, rangos);
@@ -671,7 +692,12 @@ async function entrar(video, n, trozo = null) {
   const k = Math.min(rep.de, Math.max(1, Number(trozo) || primerPendiente(video, toma)));
   const tz = rep.de > 1 ? k : null;
   const mismo = sesion && sesion.video === video && sesion.toma === toma.n;
-  sesion = { video, toma: toma.n, trozo: k, trozos: rep.de, reparto: rep.id, plano: toma.plano, pantalla, intento: siguienteIntento(video, toma.n, tz), grabando: false, inicio_ms: null };
+  const voz = vozExistente(video, toma.n);
+  sesion = {
+    video, toma: toma.n, trozo: k, trozos: rep.de, reparto: rep.id, plano: toma.plano, pantalla, intento: siguienteIntento(video, toma.n, tz), grabando: false, inicio_ms: null,
+    // La web reproduce este audio al empezar a grabar (GET /api/voz-existente).
+    ...(voz ? { voz_existente: { fichero: voz.rel, existe: voz.existe, url: `/api/voz-existente?video=${encodeURIComponent(video)}&toma=${toma.n}` } } : {}),
+  };
   if (mismo && G.preparado && !(pantalla && !ventanaSesion)) { emitirEstado(); return sesion; } // otro trozo de la misma toma: ya está preparado
   if (!pantalla) pideVentana = false;
   else if (G.listo) {
@@ -687,8 +713,14 @@ async function entrar(video, n, trozo = null) {
   return sesion;
 }
 
-async function grabar() {
+/**
+ * Graba la toma de la sesión. Con voz existente, `reproduccion` dice quién reproduce el audio y mide su arranque:
+ * `web` (por defecto: la página, que manda POST /api/voz-arranque), `servidor` (afplay/ffplay en este Mac, sin
+ * interfaz) o `ninguna` (no suena: la voz empieza en el cero de la toma).
+ */
+async function grabar(reproduccion = 'web') {
   if (!sesion) throw new ErrorHTTP(409, 'no se ha entrado en ninguna toma');
+  if (!['web', 'servidor', 'ninguna'].includes(reproduccion)) throw new ErrorHTTP(400, 'reproduccion: web, servidor o ninguna');
   if (sesion.grabando) throw new ErrorHTTP(409, 'ya se está grabando');
   if (!G.listo) throw new ErrorHTTP(503, 'el grabador no está listo');
   const { video } = sesion;
@@ -706,17 +738,23 @@ async function grabar() {
   sesion.grabando = true; // reserva: evita dos «grabar» a la vez
   sincro?.pausar();
   let ev;
+  let voz = null;
   try {
     if (G.preparando) await esperar('preparado', 25000).catch(() => {});
     // Se graba lo que pide el plano; la cámara, siempre que haya (el montador decide si la usa).
     const p = G.preparado ?? {};
     const falta = [];
-    if (!p.micro) falta.push('el micrófono');
     const pantalla = grabaPantalla(video, toma);
-    if ((toma.plano !== 'pantalla' || !pantalla) && !p.camara) falta.push('la cámara');
+    voz = vozExistente(video, toma.n);
+    if (voz && !voz.existe) throw new ErrorHTTP(409, `no se puede grabar: no existe la voz «${voz.rel}»`);
+    // Con voz existente no hace falta micro ni cámara: se graba la pantalla (y la cámara si hay y hay presentador).
+    if (!voz && !p.micro) falta.push('el micrófono');
+    if (!voz && (toma.plano !== 'pantalla' || !pantalla) && !p.camara) falta.push('la cámara');
     if (pantalla && !p.ventana) { falta.push('la ventana'); pideVentana = true; }
     if (falta.length) throw new ErrorHTTP(409, `no se puede grabar: falta ${falta.join(' y ')}`);
-    const pistas = [p.camara && 'camara', pantalla && 'pantalla', 'voz'].filter(Boolean);
+    const conCamara = Boolean(p.camara) && (!voz || hojaDeToma(video, toma.n)?.presentador !== false);
+    const pistas = voz ? [conCamara && 'camara', pantalla && 'pantalla'].filter(Boolean) : [p.camara && 'camara', pantalla && 'pantalla', 'voz'].filter(Boolean);
+    if (!pistas.length) throw new ErrorHTTP(409, 'no se puede grabar: con voz existente y sin presentador hace falta la pantalla');
     if (trozo) fijarReparto(video, toma, rep);
     fs.mkdirSync(dir, { recursive: true });
     ev = await pedir({ cmd: 'grabar', dir, pistas }, 'grabando', 5000);
@@ -743,9 +781,11 @@ async function grabar() {
     pistas: {},
     veredicto: null,
     incompleta: true, // se quita al llegar «parado»; si el proceso muere, la ficha ya existe
+    ...(voz ? { voz_existente: voz.rel } : {}),
   };
   escribirJSON(path.join(dir, 'toma.json'), ficha);
-  enCurso = { dir, ficha, t0 };
+  enCurso = { dir, ficha, t0, ...(voz ? { voz: { ...voz, reproduccion, arranque_ms: null } } : {}) };
+  if (voz) arrancarVoz(enCurso, reproduccion);
   sesion.inicio_ms = t0;
   log(`grabando ${video} toma ${toma.n}${tz ? ` trozo ${tz}/${rep.de}` : ''} intento ${k}`);
   emitirEstado();
@@ -753,10 +793,80 @@ async function grabar() {
   return { video, toma: toma.n, trozo: tz, intento: k, dir };
 }
 
+// ───────────────────────── voz existente ─────────────────────────
+// La toma se graba sin micro: su voz es un audio que ya existe (voz/…/toma-NN.mp3). Mientras se graba, el audio suena
+// (en la web o en el servidor) y se apunta el instante real en que empezó a sonar; al parar, el audio se convierte en
+// voz.wav (48 kHz, mono, 24 bit) en la carpeta del intento, con `inicio_s` = arranque − cero de la toma.
+const conversiones = new Map(); // carpeta del intento → promesa de la conversión
+let reproductor = null;          // proceso de afplay/ffplay con reproduccion «servidor»
+
+function arrancarVoz(curso, reproduccion) {
+  if (reproduccion === 'ninguna') { curso.voz.arranque_ms = Date.parse(curso.ficha.inicio_reloj); return; }
+  if (reproduccion !== 'servidor') return; // la web avisa con POST /api/voz-arranque
+  const [cmd, ...opts] = process.platform === 'darwin' ? ['afplay'] : ['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet'];
+  try {
+    const p = spawn(cmd, [...opts, curso.voz.ruta], { stdio: 'ignore' });
+    p.on('spawn', () => { if (curso.voz.arranque_ms === null) curso.voz.arranque_ms = Date.now(); });
+    p.on('error', (e) => avisar(`No se pudo reproducir la voz con ${cmd}: ${e.message}`, 'error'));
+    p.on('exit', () => { if (reproductor === p) reproductor = null; });
+    reproductor = p;
+  } catch (e) { avisar(`No se pudo reproducir la voz: ${e.message}`, 'error'); }
+}
+function cortarVoz() {
+  try { reproductor?.kill('SIGTERM'); } catch { /* ya ha acabado */ }
+  reproductor = null;
+}
+/** La web dice cuándo empezó a sonar la voz (ms desde 1970, del evento «playing»). Vale el primero. */
+function arranqueVoz(cuerpo) {
+  if (!enCurso?.voz) throw new ErrorHTTP(409, 'no se está grabando una toma con voz existente');
+  const t = Number(cuerpo.t_ms);
+  if (!Number.isFinite(t)) throw new ErrorHTTP(400, 'falta t_ms');
+  if (cuerpo.intento !== undefined && Number(cuerpo.intento) !== enCurso.ficha.intento) throw new ErrorHTTP(409, 'ese intento ya no se está grabando');
+  if (enCurso.voz.arranque_ms === null) enCurso.voz.arranque_ms = t;
+  return { intento: enCurso.ficha.intento, arranque_ms: enCurso.voz.arranque_ms };
+}
+function ffmpegVoz48k(origen, destino) {
+  return new Promise((resolve, reject) => {
+    const p = spawn('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', origen, '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s24le', '-f', 'wav', destino], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', reject);
+    p.on('exit', (c) => (c === 0 ? resolve() : reject(new Error(err.trim().split('\n').at(-1) || `ffmpeg salió con ${c}`))));
+  });
+}
+/** Convierte la voz existente en voz.wav y la anota en la ficha (que se relee: la pueden haber tocado entretanto). */
+async function ponerVozExistente(dir, voz, inicioReloj) {
+  const { inicio_s, nota } = desfaseVoz(inicioReloj, voz.arranque_ms ?? NaN);
+  if (nota) avisar(`Toma con voz existente: ${nota}.`);
+  const destino = path.join(dir, 'voz.wav');
+  let pista;
+  if (!HAY_FFMPEG) {
+    avisar('ffmpeg no está en el PATH: no se puede convertir la voz existente en voz.wav', 'error');
+    pista = null;
+  } else {
+    try {
+      await ffmpegVoz48k(voz.ruta, `${destino}.tmp`);
+      await fsp.rename(`${destino}.tmp`, destino);
+      pista = { fichero: 'voz.wav', inicio_s, hz: 48000, origen: 'existente', ...(nota ? { nota } : {}) };
+    } catch (e) {
+      avisar(`No se pudo convertir la voz existente «${voz.rel}»: ${e.message}`, 'error');
+      pista = null;
+    }
+  }
+  const ficha = leerJSON(path.join(dir, 'toma.json')) ?? {};
+  if (pista) ficha.pistas = { ...(ficha.pistas ?? {}), voz: pista };
+  else ficha.nota = [ficha.nota, 'la voz existente no se pudo convertir en voz.wav'].filter(Boolean).join('; ');
+  escribirJSON(path.join(dir, 'toma.json'), ficha);
+  log(`voz existente ${voz.rel} → ${path.relative(TOMAS, destino)} (inicio_s ${inicio_s})`);
+}
+/** Espera a que acaben las conversiones de voz pendientes (de una carpeta o todas). */
+const esperarConversiones = (dir = null) => Promise.allSettled(dir ? [conversiones.get(dir)].filter(Boolean) : [...conversiones.values()]);
+
 /** Cierra la toma en curso con lo que devuelve «parado» (o sin ello, si el grabador falló). */
 function finalizar(parado, nota) {
-  const { dir, ficha, t0 } = enCurso;
+  const { dir, ficha, t0, voz } = enCurso;
   enCurso = null;
+  if (voz) cortarVoz();
   if (parado) {
     ficha.duracion_s = parado.duracion_s ?? Math.round((Date.now() - t0) / 100) / 10;
     ficha.pistas = parado.pistas ?? {};
@@ -770,6 +880,10 @@ function finalizar(parado, nota) {
     }
   }
   escribirJSON(path.join(dir, 'toma.json'), ficha);
+  if (voz) {
+    const c = ponerVozExistente(dir, voz, ficha.inicio_reloj).finally(() => conversiones.delete(dir));
+    conversiones.set(dir, c);
+  }
   log(`parado ${ficha.video} toma ${ficha.toma}${ficha.trozo ? ` trozo ${ficha.trozo.k}/${ficha.trozo.de}` : ''} intento ${ficha.intento}: ${ficha.duracion_s} s${parado ? '' : ' (incompleta)'}`);
   if (sesion) { sesion.grabando = false; sesion.inicio_ms = null; }
   emitirEstado();
@@ -787,6 +901,7 @@ async function parar() {
   } catch (e) {
     if (enCurso === esta) finalizar(null, e.message);
   }
+  await esperarConversiones(esta.dir);
   return leerJSON(path.join(esta.dir, 'toma.json'));
 }
 
@@ -799,6 +914,7 @@ function cambiarEstado(intento, estado) {
 async function intentoPendiente() {
   if (!sesion) throw new ErrorHTTP(409, 'no se ha entrado en ninguna toma');
   if (sesion.grabando) await parar();
+  await esperarConversiones();
   const i = intentosDe(sesion.video, sesion.toma, unidad()).findLast((x) => x.ficha?.estado === 'grabada');
   if (!i) throw new ErrorHTTP(409, `${unidad() ? 'este trozo' : 'esta toma'} no tiene ningún intento grabado pendiente de decidir`);
   return i;
@@ -1057,6 +1173,13 @@ async function atender(req, res) {
       return res.end(await fsp.readFile(MODULOS[ruta]));
     }
     if (ruta === '/api/estado') return json(res, 200, estadoPublico());
+    if (ruta === '/api/voz-existente') {
+      const v = vozExistente(url.searchParams.get('video'), tomaDe(url.searchParams.get('video'), url.searchParams.get('toma')).n);
+      if (!v?.existe) throw new ErrorHTTP(404, 'esta toma no tiene voz existente');
+      const tipo = /\.wav$/i.test(v.ruta) ? 'audio/wav' : /\.m4a$/i.test(v.ruta) ? 'audio/mp4' : 'audio/mpeg';
+      res.writeHead(200, { 'content-type': tipo, 'cache-control': 'no-store', 'content-length': fs.statSync(v.ruta).size });
+      return fs.createReadStream(v.ruta).pipe(res);
+    }
     if (ruta === '/api/videos') return json(res, 200, listaVideos());
     if (ruta === '/api/dispositivos') return json(res, 200, await dispositivos());
     if (ruta === '/api/ventanas') return json(res, 200, await listarVentanas());
@@ -1095,7 +1218,8 @@ async function atender(req, res) {
     switch (ruta) {
       case '/api/entrar': return json(res, 200, await entrar(cuerpo.video, cuerpo.toma, cuerpo.trozo));
       case '/api/repartos': return json(res, 200, recibirRepartos(cuerpo.video, cuerpo.tam, cuerpo.repartos));
-      case '/api/grabar': return json(res, 200, await grabar());
+      case '/api/grabar': return json(res, 200, await grabar(cuerpo.reproduccion ?? 'web'));
+      case '/api/voz-arranque': return json(res, 200, arranqueVoz(cuerpo));
       case '/api/parar': return json(res, 200, await parar());
       case '/api/buena': return json(res, 200, await buena());
       case '/api/repetir': return json(res, 200, await repetir());

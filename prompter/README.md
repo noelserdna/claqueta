@@ -37,6 +37,18 @@ Para probar sin contenido propio: `./claqueta --simulado` con el proyecto `ejemp
 - **Cámara y micrófono**: los que el sistema marca por defecto, salvo que se elijan otros en Ajustes (A).
 - **Ventana**: en la primera toma de plano `pantalla` o `demo` sale una lista (aplicación + título); se elige con ↑ ↓ e Intro y se recuerda por aplicación y título. Si esa ventana ya no existe, vuelve a preguntar. W la cambia cuando se quiera.
 - **Qué se graba**: plano `cámara` → cámara y voz; `pantalla` → ventana y voz (y la cámara, si hay: decide el montador); `demo` → cámara, ventana y voz.
+- **Voz existente** (`"voz_existente"` en la hoja de montaje, ver [`docs/CONTRATO.md`](../docs/CONTRATO.md) §2): no se pide micro ni cámara; se graba la pantalla (y la cámara, si hay y el vídeo tiene presentador). Al empezar a grabar, la página reproduce el audio de la toma (por los cascos) y manda al servidor el instante real en que empezó a sonar; Esc o parar lo cortan. Al parar, el audio se convierte en `voz.wav` con su desfase y sigue el camino de siempre (`voz-16k.wav` a la cola). En un vídeo con `"presentador": false` también se graba la pantalla en las tomas de plano `cámara`.
+
+### Sin interfaz: `claqueta-grabar-voz`
+
+Con el prompter en marcha (`./claqueta` o `node prompter/servidor.mjs …`), un agente o un script graba una toma con voz existente sin tocar la página:
+
+```sh
+node prompter/claqueta-grabar-voz.mjs <vídeo> <toma> [--puerto 4700] [--reproduccion servidor|ninguna] \
+     [--ventana <app>] [--buena] [--margen 0.5] [--duracion <s>]
+```
+
+Entra en la toma, elige la ventana de esa app si no hay una recordada, graba, deja sonar la voz entera (lo que dura según `ffprobe`, más `--margen`), para y, con `--buena`, la marca buena (y la encola). Escribe la ficha (`toma.json`) en la salida; sale con código 1 y un mensaje si algo falla. Es lo mismo que hace la página, por la API de abajo.
 
 ## Teclas
 
@@ -135,7 +147,9 @@ Navegador → servidor con `fetch` (POST con cuerpo JSON); servidor → navegado
 | `GET /api/camara.mjpg` | miniatura de la cámara en MJPEG (`multipart/x-mixed-replace`); mientras haya alguien conectado, el grabador la produce |
 | `POST /api/repartos` `{video, tam, repartos: {n: [[a, b], …]}}` | la página manda el reparto en trozos que ha medido (rangos de líneas); devuelve el vídeo |
 | `POST /api/entrar` `{video, toma, trozo?}` | entra en una toma (y trozo; si no, el primero pendiente), busca la ventana y manda `preparar` |
-| `POST /api/grabar` · `/api/parar` | graba en `intento-K` · para y escribe `toma.json` |
+| `POST /api/grabar` `{reproduccion?}` · `/api/parar` | graba en `intento-K` · para y escribe `toma.json` (con voz existente, `parar` espera a que esté `voz.wav`). `reproduccion` solo cuenta con voz existente: `web` (por defecto), `servidor` (suena con `afplay` en el Mac, sin página) o `ninguna` (no suena; la voz empieza en el cero de la toma) |
+| `GET /api/voz-existente?video=&toma=` | el audio de la voz existente de la toma (lo reproduce la página) |
+| `POST /api/voz-arranque` `{t_ms, intento?}` | la página dice cuándo empezó a sonar la voz (ms desde 1970: `performance.timeOrigin + performance.now()` en el evento `playing`); vale el primero |
 | `POST /api/buena` · `/api/repetir` | «buena» + cola + toma siguiente · «descartada» + intento siguiente |
 | `POST /api/ventana` `{id}` | elige la ventana a grabar |
 | `POST /api/ajustes` | `camara`, `micro`, `fps`, `cuenta_atras_s`, `auto_avance`, `borrar_descartadas`, `bwlimit_kbps` |
