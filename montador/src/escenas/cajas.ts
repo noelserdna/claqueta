@@ -2,8 +2,8 @@
 // y la caja que ocupa el texto de cada pieza. Lo usan las escenas para colocarse sin pisarse y la verificación del
 // plan para comprobarlo antes de renderizar. Funciones puras (1920×1080).
 import type {Composicion, PiezaPlan, Segmento, TaparPlan, TramoComposicion} from '../plan/tipos';
-import {mueveTarjeta} from '../plan/composicion';
-import {areaDe, contener, estadoEn, tarjetaDe, tarjetaEn} from './encuadre';
+import {enHueco, esCaptura, mueveTarjeta, pintaComoDato} from '../plan/composicion';
+import {areaCapturaDe, areaDe, contener, estadoEn, mezclarRect, tarjetaDe, tarjetaEn} from './encuadre';
 import type {Rect} from './encuadre';
 import {anchoTexto, bloque} from './medida';
 import type {Tema} from './tema';
@@ -35,8 +35,7 @@ export const union = (a: Rect, b: Rect): Rect => {
 };
 
 /** Piezas que se pintan en el hueco de contenido de su plano (slides, tablas, código, glosario grande…). */
-export const vaEnHueco = (p: Pick<PiezaPlan, 'composicion' | 'carril'>): boolean =>
-  Boolean(p.composicion) && p.composicion !== 'pantalla' && (p.carril === 'slide' || p.carril === 'glosario');
+export const vaEnHueco = (p: Pick<PiezaPlan, 'composicion' | 'carril'> & {escena?: string}): boolean => enHueco(p);
 
 /** Ficha de glosario: un glosario que va encima de la captura sin cambiar el plano. */
 export const esFicha = (p: Pick<PiezaPlan, 'composicion' | 'carril'>): boolean => p.carril === 'glosario' && !p.composicion;
@@ -57,16 +56,18 @@ export const tarjetasDurante = (s: Segmento, desde: number, hasta: number, tema:
   const tramos = tramosDe(s);
   const T = tema.planos.transicion;
   const rects: Rect[] = [];
+  // La cámara a pantalla completa no es tarjeta, y en completa no hay presentador.
+  const esTarjeta = (t: TramoComposicion) => t.composicion !== 'camara' && t.composicion !== 'completa';
   tramos.forEach((t, k) => {
     const vivo = t.desde < hasta && desde < t.desde + t.duracion;
     const enTransicion = k > 0 && t.desde < hasta && desde < t.desde + T;
     if (!vivo && !enTransicion) return;
     const r = tarjetaDe(t.composicion, t.esquina, tema);
-    if (t.composicion !== 'camara') rects.push(r);
+    if (esTarjeta(t)) rects.push(r);
     if (enTransicion) {
       const a = tramos[k - 1];
-      if (a.composicion !== 'camara' && t.composicion !== 'camara') rects.push(union(r, tarjetaDe(a.composicion, a.esquina, tema)));
-      else if (a.composicion !== 'camara') rects.push(tarjetaDe(a.composicion, a.esquina, tema));
+      if (esTarjeta(a) && esTarjeta(t)) rects.push(union(r, tarjetaDe(a.composicion, a.esquina, tema)));
+      else if (esTarjeta(a)) rects.push(tarjetaDe(a.composicion, a.esquina, tema));
     }
   });
   return rects;
@@ -112,7 +113,7 @@ export interface Medida {
 export const medirEnHueco = (p: PiezaPlan, ancho: number, alto: number, tema: Tema, etiqueta: string): Medida => {
   const texto = p.texto ?? '';
   const ls = lineas(texto);
-  switch (p.composicion === 'dato' && p.escena === 'slide' ? 'dato' : p.escena) {
+  switch (pintaComoDato(p) ? 'dato' : p.escena) {
     case 'slide': {
       const [primera = '', ...resto] = ls;
       const {pastilla: pa, titulo} = partirTitulo(primera, etiqueta);
@@ -350,8 +351,30 @@ export const disponer = (s: Segmento, tema: Tema, etiqueta: string, opciones: {s
 
 // --- la captura y lo que se tapa ---------------------------------------------------------------
 
-/** Piezas que se ven en la capa de pantalla. */
-export const piezasDePantalla = (s: Segmento): PiezaPlan[] => s.piezas.filter((p) => p.escena === 'pantalla' && p.pantalla && p.composicion === 'pantalla');
+/** Piezas que se ven en la capa de pantalla (en el plano pantalla o en completa). */
+export const piezasDePantalla = (s: Segmento): PiezaPlan[] => s.piezas.filter((p) => p.escena === 'pantalla' && p.pantalla && esCaptura(p));
+
+/**
+ * ¿Se ve la captura en el tramo `t`? En pantalla, sí; en completa, si es el fondo de la toma (sin pieza) o la pieza
+ * que manda es de pantalla (una slide en completa va sola sobre el fondo del tema).
+ */
+export const muestraCaptura = (s: Segmento, t: TramoComposicion): boolean => {
+  if (t.composicion === 'pantalla') return true;
+  if (t.composicion !== 'completa') return false;
+  if (t.pieza === null) return true;
+  const p = s.piezas.find((x) => x.id === t.pieza);
+  return !p || esCaptura(p);
+};
+
+/** Área de la captura en `f`: la del plano pantalla o todo el cuadro en completa; entre ambos, crece o encoge. */
+export const areaCapturaEn = (s: Segmento, f: number, tema: Tema): Rect => {
+  const estado = estadoEn(f, tramosDe(s), tema.planos.transicion);
+  const de = (t: TramoComposicion) => areaCapturaDe(t.composicion === 'completa' ? 'completa' : 'pantalla', tema);
+  const {actual, anterior} = estado;
+  if (anterior && muestraCaptura(s, anterior) && muestraCaptura(s, actual)) return mezclarRect(de(anterior), de(actual), estado.avance);
+  if (muestraCaptura(s, actual) || !anterior) return de(actual);
+  return de(anterior);
+};
 
 /**
  * Pieza de pantalla que se ve en el fotograma `f`: la activa o, mientras la captura se desvanece al cambiar de plano,
@@ -385,12 +408,16 @@ export const opacidadPantalla = (s: Segmento, f: number, tema: Tema): number => 
   const estado = estadoEn(f, tramos, T);
   const k = tramos.indexOf(estado.actual);
   const previo = k > 0 ? tramos[k - 1] : null;
-  if (estado.actual.composicion === 'pantalla') {
-    if (!previo || previo.composicion === 'pantalla') return 1;
+  const ver = (t: TramoComposicion) => muestraCaptura(s, t);
+  if (ver(estado.actual)) {
+    if (!previo || ver(previo)) return 1;
+    // A completa con la pantalla de la toma: la tarjeta no se mueve, se desvanece; la captura entra a la vez (fundido
+    // encadenado), sin dejar ver el fondo vacío.
+    if (estado.actual.composicion === 'completa' && estado.actual.pieza === null) return estado.anterior ? estado.avance : 1;
     const tras = f - (estado.actual.desde + (mueveTarjeta(previo, estado.actual) ? T : 0));
     return Math.min(1, Math.max(0, (tras + 1) / Math.max(1, tema.tiempo.entrada)));
   }
-  if (!estado.anterior || estado.anterior.composicion !== 'pantalla') return 0;
+  if (!estado.anterior || !ver(estado.anterior)) return 0;
   return 1 - estado.avance;
 };
 

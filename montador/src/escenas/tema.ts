@@ -32,6 +32,8 @@ export interface Planos {
     /** Hueco libre junto al presentador para un elemento gráfico: [x, y, ancho, alto]. */
     hueco: [number, number, number, number];
   };
+  /** Plano `completa` (sin presentador): la captura ocupa todo el cuadro, con este margen en px (0 = a sangre). */
+  completa: {margen: number};
   fondo: {brillo: boolean; reticula: boolean};
 }
 
@@ -97,6 +99,7 @@ export const TEMA_POR_DEFECTO: Tema = {
     dividido: {contenido: 0.6, tarjeta: [0.625, 0.1, 0.335, 0.8]},
     pantalla: {margen: 40, tarjeta: {ancho: 0.2, aspecto: 0.8, margen: 40}, esquinas: ['abajo-derecha', 'abajo-izquierda', 'arriba-derecha', 'arriba-izquierda']},
     camara: {hueco: [0.05, 0.12, 0.3, 0.6]},
+    completa: {margen: 0},
     fondo: {brillo: true, reticula: true},
   },
   color: {
@@ -177,6 +180,13 @@ export interface TemaProyecto {
   };
   /** Ajustes finos del montador: cualquier trozo de `Tema` (radios, márgenes, tiempos, colores ya resueltos). */
   montador?: DeepPartial<Tema>;
+  /** false: los vídeos del proyecto van sin presentador (la hoja, con su `presentador`, manda sobre esto). */
+  presentador?: boolean;
+  /** Reglas automáticas de transición. Ver docs/MONTAJE.md §3. */
+  transiciones?: {
+    /** Si dos o más cambios de plano caen a menos de estos segundos, lo de en medio va en `completa`. null = apagada. */
+    completa_si_zooms_juntos_s?: number | null;
+  };
   [otro: string]: unknown;
 }
 
@@ -323,5 +333,14 @@ export const css = (tema: Tema, nombre: keyof Tema['estilo'], tam?: number): Rec
     lineHeight: e.interlineado,
     letterSpacing: e.mayusculas ? '0.08em' : `${tema.tipografia.tracking}em`,
     ...(e.mayusculas ? {textTransform: 'uppercase'} : {}),
+  };
+};
+
+/** Lo que el tema.json decide del plan (no del aspecto): si hay presentador y la regla de los zooms juntos. */
+export const opcionesPlanDelTema = (p: TemaProyecto | null | undefined): {presentador?: boolean; completa_si_zooms_juntos_s?: number | null} => {
+  const n = p?.transiciones?.completa_si_zooms_juntos_s;
+  return {
+    ...(typeof p?.presentador === 'boolean' ? {presentador: p.presentador} : {}),
+    ...(typeof n === 'number' && n > 0 ? {completa_si_zooms_juntos_s: n} : {}),
   };
 };

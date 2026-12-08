@@ -3,6 +3,7 @@ import React from 'react';
 import {AbsoluteFill, Img, useCurrentFrame} from 'remotion';
 import type {Segmento} from '../plan/tipos';
 import {useTema} from './contexto';
+import {seVe} from './encuadre';
 import type {Tarjeta} from './encuadre';
 import {Animatica} from './Fondo';
 import {PistaConRitmo, url} from './Pantalla';
@@ -63,14 +64,19 @@ export const TarjetaPresentador: React.FC<{segmento: Segmento; tarjeta: Tarjeta;
   const tema = useTema();
   const camara = segmento.clips.camara;
   const lleno = tarjeta.marco < 0.02;
+  // Plano completa o vídeo sin presentador: no hay tarjeta (ni vacía). Entre medias, sale o entra con un fundido.
+  const opacidad = segmento.sin_presentador ? 0 : seVe(tarjeta);
+  if (opacidad <= 0.001) return null;
   // Sin cámara y a pantalla completa: la animática de siempre.
   if (!camara && lleno) {
-    return <Animatica segmento={segmento} tramo={{desde: 0, duracion: segmento.duracion, plano: 'camara'}} video={video} />;
+    const animatica = <Animatica segmento={segmento} tramo={{desde: 0, duracion: segmento.duracion, plano: 'camara'}} video={video} />;
+    return opacidad < 1 ? <AbsoluteFill style={{opacity: opacidad}}>{animatica}</AbsoluteFill> : animatica;
   }
   const borde = tema.planos.tarjeta.borde * tarjeta.marco;
   return (
     <div
       style={{
+        ...(opacidad < 1 ? {opacity: opacidad} : {}),
         position: 'absolute',
         left: tarjeta.x,
         top: tarjeta.y,

@@ -102,7 +102,21 @@ export interface Tarjeta extends Rect {
   radio: number;
   /** 0 = sin borde ni sombra (cámara a pantalla completa), 1 = tarjeta. */
   marco: number;
+  /** Cuánto se ve (0 a 1): 0 en el plano `completa`; entre medias mientras sale o entra con un fundido. Sin él, 1. */
+  opacidad?: number;
 }
+
+/** Cuánto encoge la tarjeta mientras sale (o entra) con un fundido al plano `completa`: un poco, sin zoom brusco. */
+export const ENCOGE_FUNDIDO = 0.94;
+
+/** La tarjeta `t`, algo más pequeña sobre su centro y sin verse: de dónde sale o adónde va en un fundido. */
+const desvanecida = (t: Tarjeta): Tarjeta => {
+  const k = ENCOGE_FUNDIDO;
+  return {...t, x: t.x + (t.w * (1 - k)) / 2, y: t.y + (t.h * (1 - k)) / 2, w: t.w * k, h: t.h * k, opacidad: 0};
+};
+
+/** ¿Se ve la tarjeta del presentador? (no, en el plano completa) */
+export const seVe = (t: Pick<Tarjeta, 'opacidad'>): number => t.opacidad ?? 1;
 
 const ANCHO = 1920;
 const ALTO = 1080;
@@ -111,6 +125,8 @@ const ALTO = 1080;
 export const tarjetaDe = (c: Composicion, esquina: Esquina, tema: Tema, w = ANCHO, h = ALTO): Tarjeta => {
   const p = tema.planos;
   if (c === 'camara') return {x: 0, y: 0, w, h, radio: 0, marco: 0};
+  // Completa: no hay tarjeta (la de su esquina de pantalla, sin verse, para que las cuentas tengan un sitio).
+  if (c === 'completa') return desvanecida(tarjetaDe('pantalla', esquina, tema, w, h));
   if (c === 'pantalla') {
     const tw = p.pantalla.tarjeta.ancho * w;
     const th = tw / p.pantalla.tarjeta.aspecto;
@@ -128,9 +144,13 @@ export const tarjetaDe = (c: Composicion, esquina: Esquina, tema: Tema, w = ANCH
   return {x: x * w, y: y * h, w: tw * w, h: th * h, radio: p.tarjeta.radio, marco: 1};
 };
 
-/** Área del contenido en cada plano: el hueco que deja el presentador. */
+/**
+ * Área del contenido en cada plano: el hueco que deja el presentador. En `completa` no hay presentador: el cuadro
+ * entero, con los márgenes de seguridad del tema (para slides, tablas, código…; la captura usa `areaCapturaDe`).
+ */
 export const areaDe = (c: Composicion, tema: Tema, w = ANCHO, h = ALTO): Rect => {
   const p = tema.planos;
+  if (c === 'completa') return {x: tema.margen.x, y: tema.margen.y + 40, w: w - 2 * tema.margen.x, h: h - 2 * tema.margen.y - 80};
   if (c === 'pantalla') {
     const m = p.pantalla.margen;
     return {x: m, y: m, w: w - 2 * m, h: h - 2 * m};
@@ -142,6 +162,12 @@ export const areaDe = (c: Composicion, tema: Tema, w = ANCHO, h = ALTO): Rect =>
   const t = tarjetaDe(c, 'abajo-derecha', tema, w, h);
   const izquierda = tema.margen.x;
   return {x: izquierda, y: tema.margen.y + 40, w: Math.min(p.dividido.contenido * w, t.x - 48) - izquierda, h: h - 2 * tema.margen.y - 80};
+};
+
+/** Área de la captura: en `completa`, todo el cuadro (con `planos.completa.margen`); si no, la del plano pantalla. */
+export const areaCapturaDe = (c: Composicion, tema: Tema, w = ANCHO, h = ALTO): Rect => {
+  const m = c === 'completa' ? tema.planos.completa.margen : tema.planos.pantalla.margen;
+  return {x: m, y: m, w: w - 2 * m, h: h - 2 * m};
 };
 
 export interface EstadoComposicion {
@@ -163,12 +189,22 @@ export const estadoEn = (f: number, tramos: TramoComposicion[], transicion: numb
   return {actual, anterior, avance: suavizar((pasado + 1) / transicion)};
 };
 
-/** Tarjeta del presentador en el fotograma `f`: crece o encoge desde donde estaba. */
+/**
+ * Tarjeta del presentador en el fotograma `f`: crece o encoge desde donde estaba. Al plano `completa` no va a ningún
+ * sitio: se desvanece donde está, encogiendo un poco (y al volver, aparece donde le toca, creciendo un poco).
+ */
 export const tarjetaEn = (estado: EstadoComposicion, tema: Tema, w = ANCHO, h = ALTO): Tarjeta => {
-  const b = tarjetaDe(estado.actual.composicion, estado.actual.esquina, tema, w, h);
-  if (!estado.anterior) return b;
-  const a = tarjetaDe(estado.anterior.composicion, estado.anterior.esquina, tema, w, h);
-  return {...mezclarRect(a, b, estado.avance), radio: mezcla(a.radio, b.radio, estado.avance), marco: mezcla(a.marco, b.marco, estado.avance)};
+  const {actual, anterior} = estado;
+  const de = (t: TramoComposicion) => tarjetaDe(t.composicion, t.esquina, tema, w, h);
+  let b = de(actual);
+  if (!anterior) return b;
+  let a = de(anterior);
+  if (actual.composicion === 'completa' && anterior.composicion !== 'completa') b = desvanecida(a);
+  else if (anterior.composicion === 'completa' && actual.composicion !== 'completa') a = desvanecida(b);
+  const t = estado.avance;
+  const mezclada: Tarjeta = {...mezclarRect(a, b, t), radio: mezcla(a.radio, b.radio, t), marco: mezcla(a.marco, b.marco, t)};
+  if (a.opacidad === undefined && b.opacidad === undefined) return mezclada;
+  return {...mezclada, opacidad: mezcla(seVe(a), seVe(b), t)};
 };
 
 /** Cuánto se ve una capa (0 a 1) que solo sale en los planos de `en`. */

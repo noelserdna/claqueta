@@ -59,6 +59,7 @@ Con eso calcula un **plan** (la línea de tiempo, en fotogramas) y lo renderiza 
 | `codigo` | no | Código corto. Sale en la pastilla de las slides. |
 | `titulo` | no | Título, para los listados. |
 | `variante` | no | Variante que se monta por defecto (la que se grabó): las piezas con otro `solo_variante` se omiten. `--variante` manda. |
+| `presentador` | no | `false`: el vídeo entero va **sin presentador**, todo en el plano `completa` (§3). Manda sobre el `presentador` del tema; `true` lo pone aunque el tema diga `false`. Por defecto, con presentador. |
 
 Cualquier otro campo se conserva y se ignora.
 
@@ -67,13 +68,13 @@ Cualquier otro campo se conserva y se ignora.
 | Campo | Obligatorio | Qué es |
 |---|---|---|
 | `n` | sí | Número de toma. Casa con `toma-NN` de la carpeta de tomas. |
-| `plano` | sí | `camara`, `pantalla` o `demo` (ver §3). |
+| `plano` | sí | `camara`, `pantalla` o `demo` (ver §3). También `completa`: la toma entera con la pantalla a todo el cuadro, sin presentador. |
 | `texto` | sí | Las frases que se dicen, una por elemento, en orden. Las mismas del prompter. |
 | `duracion_estimada_s` | no | Lo que durará la toma. Solo se usa en maqueta. Si falta: palabras ÷ 2,4. |
 | `bloque` | no | Etiqueta libre de la toma. |
 | `piezas` | no | Lo que entra en pantalla encima del plano (abajo). |
 | `acciones` | no | Lo que hace el presentador con las manos. Solo se enseñan en la animática. |
-| `cambios_plano` | no | Cambia el fondo al **acabar** `tras_frase` (`null` = no hace nada), o al acabar de decir `tras_dicho` (un trozo de lo que se dijo de verdad, manda sobre `tras_frase`). |
+| `cambios_plano` | no | Cambia el fondo al **acabar** `tras_frase` (`null` = no hace nada), o al acabar de decir `tras_dicho` (un trozo de lo que se dijo de verdad, manda sobre `tras_frase`). `"plano": "completa"` pone desde ahí la pantalla de la toma a todo el cuadro, sin presentador (§3), hasta el siguiente cambio. |
 | `pausa_max_s` | no | Pausa más larga que se deja dentro de la toma (0,4 s por defecto; también en el vídeo o con `--pausa-max`). Lo que pase se corta por el medio y el corte se disimula como el de los trozos (zoom de cámara y fundido corto del audio). `null` = no se corta. |
 | `quitar` | no | Salidas en falso que se quitan: `[{"dicho": "va a vivir todo nuestro,", "motivo": "…"}]`. `dicho` es el trozo tal cual se dijo (de `tiempos.json`); se corta desde su primera palabra hasta la palabra que lo sigue, disimulado como una pausa. Solo cuando lo repite justo después; si no lo encuentra, avisa y no corta. |
 | `tapar` | no | Lo que hay que tapar en pantalla (texto libre: «correo de la cuenta»). Se aplica cuando `regiones/<vídeo>.json` le da región (§7); si no, queda en `notas` y, con la toma grabada, en `avisos`. |
@@ -154,6 +155,7 @@ La voz es siempre `voz.wav`; el sonido de los `.mov` no se usa. Si falta el clip
 | `dividido` | Contenido a la izquierda (~60 %: titular grande y gráfico) y el presentador en una tarjeta vertical redondeada a la derecha. |
 | `pantalla` | La captura o grabación grande y el presentador en una tarjeta pequeña en una esquina libre. Si la tarjeta taparía una marca o el zoom, cambia de esquina. |
 | `dato` | Cifra enorme e infografía (rejilla de 10×10 para porcentajes, barras para lo demás) con la tarjeta a la derecha. |
+| `completa` | **Sin presentador.** La captura (la pantalla de la toma o el recurso de la pieza) ocupa todo el cuadro, con el margen `planos.completa.margen` (0 por defecto: a sangre, sin esquinas redondeadas). Una slide, tabla, código o glosario grande en `completa` va solo sobre el fondo del tema, a todo el ancho (con los márgenes del tema; una slide con líneas de dato se pinta como dato). Es el único plano en que el presentador no sale. |
 
 Se elige solo, por pieza, mientras la pieza está en pantalla:
 
@@ -165,6 +167,23 @@ Se elige solo, por pieza, mientras la pieza está en pantalla:
 - rótulo, aviso y marcador no cambian el plano.
 
 `plano` en la pieza (en la hoja o en `regiones/`) lo fuerza. Entre planos **no hay cortes**: la tarjeta crece o encoge desde donde estaba (`planos.transicion` fotogramas, curva suave).
+
+### Plano `completa`: pantalla completa sin presentador
+
+Dos usos:
+
+1. **Vídeo entero sin presentador.** En la hoja, `"presentador": false` (nivel vídeo) o, para todo el proyecto, `"presentador": false` en `tema.json` (la hoja manda sobre el tema). Todo va en `completa`, también las tomas de `camara`; las piezas que pedían `camara`, `dividido`, `dato` o `pantalla` (también forzadas con `plano`) van en `completa`; rótulos, avisos y fichas de glosario van encima como siempre. No se pinta la tarjeta del presentador (ni vacía), la cámara no se pide (las tomas grabadas con **voz + pantalla**, sin cámara, montan sin `--maqueta`; una toma solo con voz enseña la animática donde no hay pieza), y la verificación no anota la falta de cámara ni el presentador tapado. La esquina de la tarjeta no influye en nada. El plan lleva `"presentador": false` y cada segmento `sin_presentador: true`; el resumen del CLI dice «SIN PRESENTADOR».
+2. **Tramos en `completa` dentro de un vídeo con presentador.** En `cambios_plano` (`{"tras_frase": "…", "plano": "completa"}`; se vuelve con otro cambio a `camara` o `pantalla`) o en una pieza (`"plano": "completa"`: su captura a todo el cuadro mientras se ve). Es la alternativa a encadenar zooms cuando los cambios van muy rápidos.
+
+**Transición.** A `completa` la tarjeta no va a ningún sitio: se **desvanece donde está, encogiendo solo un 6 %** (`ENCOGE_FUNDIDO`), en `planos.transicion` fotogramas; al volver aparece en su sitio con el mismo fundido. Nada de zoom. La captura, a la vez: desde `pantalla` crece de su margen al cuadro entero (y encoge al volver); desde la cámara, entra con un **fundido encadenado** (la pantalla aparece mientras la tarjeta se va: nunca queda el fondo vacío). Como en los demás planos, la transición se adelanta para que el contenido de la pieza esté entero con su palabra.
+
+**Regla automática (opcional, apagada por defecto).** En `tema.json`:
+
+```json
+"transiciones": { "completa_si_zooms_juntos_s": null }
+```
+
+Con un número N: cada cambio de la tarjeta (crece, encoge o cambia de esquina) cuenta como un «zoom»; si dos o más caen a menos de N s uno de otro, lo que va entre el primero y el último (salvo la cámara a pantalla completa) se monta en `completa`: la tarjeta sale una vez con su fundido, el contenido se sucede a pantalla completa y la tarjeta vuelve al final. Deja una nota por pieza en el plan. **Propuesta: `2.5`** (con la transición de 18 fotogramas, dos cambios a menos de 2,5 s dejan menos de ~1,9 s de plano quieto entre zoom y zoom, que es lo que se ve como «demasiado zoom muy rápido»; a partir de ahí, un cambio por plano se lee bien). Con `null` o `0`, el plan es exactamente el de antes.
 
 **La tarjeta se mueve primero; el contenido entra después, con su palabra.** Cuando un plano trae contenido (dividido, dato o pantalla) y la tarjeta cambia de sitio, la transición empieza `planos.transicion` fotogramas *antes* de la entrada de la pieza: lo que salía (slide, glosario, ficha) se va antes de que la tarjeta se mueva, la tarjeta se coloca y, ya quieta, el contenido entra con la frase que lo ancla (las slides, con su fundido y desplazamiento; la captura, con un fundido y una escala suave de `tiempo.entrada` fotogramas). Así la sincronía con la voz no se mueve. Si el plano de antes es demasiado corto para adelantar la transición entera, la pieza del hueco espera lo que falte (nota en el plan) y la captura no se ve hasta que la tarjeta para. Al volver a la cámara no se adelanta nada: la tarjeta crece sobre lo que sale, que se desvanece.
 
@@ -242,9 +261,12 @@ El aspecto lo marca el proyecto. Si `tema.json` no existe, se usa el tema de Cla
   "pantalla": { "margen": 40, "tarjeta": { "ancho": 0.2, "aspecto": 0.8, "margen": 40 },
                 "esquinas": ["abajo-derecha", "abajo-izquierda", "arriba-derecha", "arriba-izquierda"] },
   "camara":   { "hueco": [0.05, 0.12, 0.3, 0.6] },
+  "completa": { "margen": 0 },
   "fondo":    { "brillo": true, "reticula": true }
 }
 ```
+
+`completa.margen` (px) es el margen de la captura en el plano `completa` (0 = a todo el cuadro). Fuera de `planos`, el tema también puede llevar `"presentador": false` (todos los vídeos del proyecto sin presentador, salvo que la hoja diga otra cosa) y `"transiciones": {"completa_si_zooms_juntos_s": null}` (la regla automática de §3, apagada).
 
 `transicion` en fotogramas; `tarjeta.borde` en px (con el degradado del tema); `dividido.tarjeta` y `camara.hueco` son `[x, y, ancho, alto]`; `pantalla.tarjeta.ancho` es fracción del ancho del cuadro y `aspecto` ancho÷alto; `esquinas`, el orden de preferencia; `fondo`, el brillo con los colores del degradado y la retícula tenue detrás de todo.
 
@@ -478,11 +500,11 @@ node bin/claqueta-ajustar-montaje.mjs 01-1.1.20 --proyecto ~/claqueta/proyectos/
 
 | Regla | Error si… |
 |---|---|
-| `camara` | algún fotograma no tiene clip de cámara (salvo tomas grabadas a propósito sin ella: aviso); la tarjeta queda pequeña; un rótulo, aviso, ficha, pastilla o elemento gráfico tapa la tarjeta, o la cara con la cámara a pantalla completa |
+| `camara` | algún fotograma no tiene clip de cámara (salvo tomas grabadas a propósito sin ella: aviso); la tarjeta queda pequeña; un rótulo, aviso, ficha, pastilla o elemento gráfico tapa la tarjeta, o la cara con la cámara a pantalla completa. No se comprueba en el plano `completa` (no hay tarjeta) ni en un vídeo con `presentador: false` |
 | `solape` | dos cajas de texto se pisan; una pieza del hueco se pinta mientras el plano es otro (p. ej. un glosario grande encima de la captura); una ficha de glosario fuera del plano pantalla |
 | `fuera` | algo se sale de la pantalla, o el contenido de su hueco |
 | `tapar` | un fotograma enseña un segundo del clip que su `tapar` (hoja + regiones) manda tapar y no está tapado; incluye la captura quieta mientras se desvanece. Las tapas se pintan sin fundido: opacas en todos los fotogramas de su intervalo |
-| `vacio` | el plano pantalla no tiene nada que enseñar (sale el hueco vacío). Aviso: un plano dividido sin contenido |
+| `vacio` | el plano pantalla o `completa` no tiene nada que enseñar (sale el hueco vacío; sin presentador, una toma solo con voz enseña la animática y no cuenta). Aviso: un plano dividido sin contenido |
 | `transicion` | una pieza del hueco o la captura entra mientras la tarjeta del presentador se mueve de un plano a otro, o la tarjeta en movimiento pasa por encima de una pieza que sigue en el hueco |
 | `glosario` | (solo aviso) un glosario sin definición: saldría solo el término |
 | `ancla` | (solo aviso) una pieza anclada en una frase que no se dijo: va en el sitio equivalente, por proximidad; revisarlo |

@@ -1,6 +1,17 @@
 import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
 import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
-import {anticiparTransiciones, composicionBase, composicionDePieza, ESQUINAS, mueveTarjeta, repartirCuadro, tramosDeComposicion} from './composicion';
+import {
+  aCompleta,
+  anticiparTransiciones,
+  completaSiZoomsJuntos,
+  composicionBase,
+  composicionDePieza,
+  esCaptura,
+  ESQUINAS,
+  mueveTarjeta,
+  repartirCuadro,
+  tramosDeComposicion,
+} from './composicion';
 import {aRegion, marcasDe, TIPOS_MARCA, taparSinRegion} from './regiones';
 import {enRecorte, intervaloTapar, planDeClip, tramoDeClip} from './clip';
 import {construirRitmo, cortesDePausas, fotogramaEnRitmo, resolverAcelerar} from './ritmo';
@@ -65,9 +76,14 @@ const PIEZA_POR_DEFECTO_S = 4;
 /** Tope de lo que se enseña una acción en la animática. */
 const ACCION_MAXIMO_S = 6;
 
+/** ¿Pide el plano `completa` (la pantalla a todo el cuadro, sin presentador)? */
+const esCompleta = (plano: unknown): boolean => normalizar(String(plano ?? '')) === 'completa';
+
 const aPlano = (plano: string, avisar: (m: string) => void): Plano => {
   const p = normalizar(plano).replace('á', 'a');
   if (p === 'camara' || p === 'pantalla' || p === 'demo') return p;
+  // `completa` es la pantalla de la toma a todo el cuadro: de fondo, la pantalla.
+  if (p === 'completa') return 'pantalla';
   avisar(`plano «${plano}» desconocido: se trata como cámara`);
   return 'camara';
 };
@@ -133,6 +149,9 @@ const construirSegmento = (
     esquinas?: OpcionesPlan['esquinas'];
     transicion?: number;
     pausa_max_s?: number | null;
+    /** false: vídeo sin presentador. */
+    presentador?: boolean;
+    completa_si_zooms_juntos_s?: number | null;
   },
   avisarPlan: (m: string) => void,
 ): Omit<Segmento, 'desde'> => {
@@ -477,14 +496,24 @@ const construirSegmento = (
     plano !== 'camara' &&
     (toma.grabar_pantalla === false || (reales && Boolean(pistasFicha?.camara) && !pistasFicha?.pantalla && !entrada?.clips?.pantalla));
   if (sinPantalla) notas.push('toma sin grabación de pantalla: de fondo, la cámara; la pantalla sale de los clips de las piezas');
+  const sinPresentador = o.presentador === false;
   const cambios = (toma.cambios_plano ?? [])
-    .map((c) => ({desde: entradaDeFrase(c.tras_frase, 'cambio de plano', true, c.tras_dicho), plano: aPlano(String(c.plano), avisar)}))
+    .map((c) => ({
+      desde: entradaDeFrase(c.tras_frase, 'cambio de plano', true, c.tras_dicho),
+      plano: aPlano(String(c.plano), avisar),
+      ...(esCompleta(c.plano) ? {completa: true as const} : {}),
+    }))
     .filter((c) => c.desde > 0 && c.desde < duracion)
     .sort((a, b) => a.desde - b.desde);
-  const cortes = [{desde: 0, plano: sinPantalla ? ('camara' as Plano) : plano}, ...cambios.map((c) => (sinPantalla && c.plano !== 'camara' ? {...c, plano: 'camara' as Plano} : c))];
+  const cortes: Array<{desde: number; plano: Plano; completa?: true}> = [
+    {desde: 0, plano: sinPantalla ? ('camara' as Plano) : plano, ...(esCompleta(toma.plano) ? {completa: true as const} : {})},
+    ...cambios.map((c) => (sinPantalla && c.plano !== 'camara' ? {...c, plano: 'camara' as Plano} : c)),
+  ];
   const fondo: TramoFondo[] = cortes
-    .map((c, k) => ({desde: c.desde, duracion: (cortes[k + 1]?.desde ?? duracion) - c.desde, plano: c.plano}))
-    .filter((t) => t.duracion > 0);
+    .map((c, k) => ({desde: c.desde, duracion: (cortes[k + 1]?.desde ?? duracion) - c.desde, plano: c.plano, ...(c.completa ? {completa: c.completa} : {})}))
+    .filter((t) => t.duracion > 0)
+    // Vídeo sin presentador: todo el fondo es la pantalla de la toma a todo el cuadro (también en tomas de cámara).
+    .map((t) => (sinPresentador ? {...t, plano: t.plano === 'camara' ? ('pantalla' as Plano) : t.plano, completa: true as const} : t));
 
   // 6. Clips: cada pista empieza donde le toca según su desfase (contrato §6).
   const pistas = entrada?.ficha?.pistas;
@@ -543,11 +572,13 @@ const construirSegmento = (
   // 9. Plano de composición en cada momento.
   const baseEn = (f: number): Composicion => composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano});
   for (const p of piezas) {
-    p.composicion = composicionDePieza(p, especialesHoja(p, piezasHoja)?.plano, baseEn(p.desde));
+    const c = composicionDePieza(p, especialesHoja(p, piezasHoja)?.plano, baseEn(p.desde));
+    // Sin presentador, lo que pedía cámara, dividido, dato o pantalla va en completa (sin tarjeta).
+    p.composicion = sinPresentador ? aCompleta(c) : c;
   }
   // Dos piezas a pantalla completa separadas por un hueco corto: la primera aguanta hasta la segunda,
   // para que no asome el fondo un instante entre ambas.
-  const aPantalla = piezas.filter((p) => p.composicion === 'pantalla').sort((x, y) => x.desde - y.desde);
+  const aPantalla = piezas.filter(esCaptura).sort((x, y) => x.desde - y.desde);
   for (let k = 0; k + 1 < aPantalla.length; k++) {
     const a = aPantalla[k];
     const hueco = aPantalla[k + 1].desde - (a.desde + a.duracion);
@@ -559,10 +590,26 @@ const construirSegmento = (
     }
   }
   // El cuadro se reparte: el glosario va de ficha sobre la captura o grande en el hueco, y en el hueco no caben dos.
-  const reparto = repartirCuadro(piezas, (f) => composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano}) === 'pantalla', Math.round(MINIMO_TROZO_S * fps));
+  const reparto = repartirCuadro(
+    piezas,
+    (f) => {
+      const c = composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano});
+      return c === 'pantalla' || c === 'completa';
+    },
+    Math.round(MINIMO_TROZO_S * fps),
+  );
   piezas.splice(0, piezas.length, ...reparto.piezas);
   notas.push(...reparto.notas);
-  const composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
+  // Sin presentador, el glosario grande del hueco también va en completa.
+  if (sinPresentador) for (const p of piezas) p.composicion = aCompleta(p.composicion ?? null);
+  let composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
+  // Regla automática (apagada por defecto): cambios de la tarjeta muy seguidos → lo de en medio, en completa.
+  const umbralZooms = o.completa_si_zooms_juntos_s;
+  if (!sinPresentador && typeof umbralZooms === 'number' && umbralZooms > 0) {
+    const r = completaSiZoomsJuntos(composicion, piezas, Math.round(umbralZooms * fps));
+    composicion = r.tramos;
+    notas.push(...r.notas);
+  }
   // La tarjeta del presentador cambia de sitio antes de que entre el contenido, no encima de él.
   notas.push(...anticiparTransiciones(composicion, piezas, o.transicion ?? TRANSICION_PLANOS));
   // 10. Toma grabada por trozos: el corte de cámara entre trozos se disimula.
@@ -590,6 +637,7 @@ const construirSegmento = (
     clips,
     ...(soloVoz ? {solo_voz: true} : {}),
     ...(sinCamara ? {sin_camara: true} : {}),
+    ...(sinPresentador ? {sin_presentador: true} : {}),
     frases,
     piezas,
     acciones,
@@ -741,11 +789,14 @@ const planDeCodigo = (
 
 const redondear = (n: number) => Math.round(n * 1000) / 1000;
 
-/** ¿Tiene el segmento todo lo que necesita para verse y oírse de verdad? */
+/**
+ * ¿Tiene el segmento todo lo que necesita para verse y oírse de verdad? Sin presentador no hace falta la cámara:
+ * basta la voz y la pantalla (o solo la voz, si se grabó así).
+ */
 const completo = (s: Omit<Segmento, 'desde'>): boolean =>
   s.tiempos === 'reales' &&
   Boolean(s.clips.voz) &&
-  (s.solo_voz === true || s.fondo.every((t) => (t.plano === 'camara' ? Boolean(s.clips.camara) : Boolean(s.clips.pantalla))));
+  (s.solo_voz === true || s.fondo.every((t) => (t.plano === 'camara' && !s.sin_presentador ? Boolean(s.clips.camara) : Boolean(s.clips.pantalla))));
 
 /**
  * Calcula la línea de tiempo de un vídeo.
@@ -772,11 +823,27 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
     }
   }
 
+  // Vídeo sin presentador: lo dice la hoja y, si no, el tema (opciones). Por defecto, con presentador.
+  const presentador = typeof montaje.presentador === 'boolean' ? montaje.presentador : opciones.presentador !== false;
+
   let cursor = 0;
   let maqueta = false;
   const segmentos: Segmento[] = elegidas.map((toma) => {
     const pausa_max_s = opciones.pausa_max_s !== undefined ? opciones.pausa_max_s : montaje.pausa_max_s !== undefined ? montaje.pausa_max_s : o.pausa_max_s;
-    const s = construirSegmento(toma, porNumero.get(toma.n), {...o, variante: opciones.variante ?? null, esquinas: opciones.esquinas, transicion: opciones.transicion, pausa_max_s}, avisar);
+    const s = construirSegmento(
+      toma,
+      porNumero.get(toma.n),
+      {
+        ...o,
+        variante: opciones.variante ?? null,
+        esquinas: opciones.esquinas,
+        transicion: opciones.transicion,
+        pausa_max_s,
+        presentador,
+        completa_si_zooms_juntos_s: opciones.completa_si_zooms_juntos_s ?? null,
+      },
+      avisar,
+    );
     if (!completo(s)) {
       maqueta = true;
       if (!o.maqueta) avisar(`toma ${toma.n}: falta algún clip o la voz; se pinta la animática`);
@@ -798,6 +865,7 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
     duracion: cursor,
     duracion_s: Math.round((cursor / o.fps) * 100) / 100,
     maqueta,
+    ...(presentador ? {} : {presentador: false as const}),
     marcadores: opciones.marcadores ?? maqueta,
     subtitulos: o.subtitulos,
     segmentos,

@@ -1,6 +1,7 @@
 // Verificación del plan antes de renderizar: recorre el vídeo fotograma a fotograma con la misma geometría que las
 // escenas (cajas.ts) y comprueba que
-//  1. el presentador está en imagen siempre (hay cámara y nada la tapa: ni a la tarjeta ni a la cara a pantalla completa);
+//  1. el presentador está en imagen siempre (hay cámara y nada la tapa: ni a la tarjeta ni a la cara a pantalla completa),
+//     salvo en el plano completa y en los vídeos sin presentador (`presentador: false`), donde no sale a propósito;
 //  2. las cajas de texto no se pisan entre ellas;
 //  3. nada se sale de la pantalla (ni el contenido de su hueco);
 //  4. lo que hay que tapar está tapado todo el rato que se ve (también mientras la captura se desvanece);
@@ -12,10 +13,10 @@
 import {aRegion} from '../plan/regiones';
 import {enRecorte} from '../plan/clip';
 import type {ClipMontaje, Montaje, PiezaPlan, Plan, Region, Segmento} from '../plan/tipos';
-import {activaEn, ALTO, ANCHO, BAJA_RITMO, rectCara, disponer, esFicha, interseccion, opacidadPantalla, pantallaEn, tapasEn, tramosDe, vaEnHueco} from './cajas';
+import {activaEn, ALTO, ANCHO, BAJA_RITMO, rectCara, disponer, esFicha, interseccion, muestraCaptura, opacidadPantalla, pantallaEn, tapasEn, tramosDe, vaEnHueco} from './cajas';
 import type {Disposicion} from './cajas';
 import {mueveTarjeta} from '../plan/composicion';
-import {estadoEn, tarjetaEn} from './encuadre';
+import {estadoEn, seVe, tarjetaEn} from './encuadre';
 import type {Rect} from './encuadre';
 import {anchoTexto} from './medida';
 import {leerGlosario} from './texto';
@@ -70,7 +71,7 @@ const pastillaRitmo = (s: Segmento, f: number, tema: Tema): Rect | null => {
   if (factor === null) {
     for (const p of s.piezas) {
       if (!p.pantalla?.tramos?.length || !activaEn(p, f)) continue;
-      const enPlano = tramosDe(s).some((c) => c.pieza === p.id && c.composicion === 'pantalla' && c.desde <= f && f < c.desde + c.duracion);
+      const enPlano = tramosDe(s).some((c) => c.pieza === p.id && (c.composicion === 'pantalla' || c.composicion === 'completa') && c.desde <= f && f < c.desde + c.duracion);
       const x = enPlano ? p.pantalla.tramos.find((r) => r.factor >= 1.5 && p.desde + r.desde <= f && f < p.desde + r.desde + r.duracion) : undefined;
       if (x) factor = Math.round(x.factor * 10) / 10;
     }
@@ -132,12 +133,14 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
     const tramos = tramosDe(s);
     const camara = s.clips.camara;
     const sinCamaraAPropósito = s.solo_voz || s.sin_camara;
+    // Vídeo sin presentador: la cámara ni se pide ni se pinta (no hay avisos de cámara ni de presentador tapado).
+    const conPresentador = !s.sin_presentador;
     const tapar = taparDeLaHoja(opciones.hoja, s.toma);
-    if (!camara && !sinCamaraAPropósito) {
+    if (conPresentador && !camara && !sinCamaraAPropósito) {
       // En maqueta falta la cámara de todo el segmento: se dice una vez.
       anotar(plan.maqueta ? 'aviso' : 'error', 'camara', s, 0, 'la toma no tiene clip de cámara: el presentador no sale');
     }
-    if (sinCamaraAPropósito) anotar('aviso', 'camara', s, 0, 'toma grabada sin cámara: el presentador no sale en ella');
+    if (conPresentador && sinCamaraAPropósito) anotar('aviso', 'camara', s, 0, 'toma grabada sin cámara: el presentador no sale en ella');
     for (const p of s.piezas.filter((x) => x.escena === 'glosario')) {
       const g = leerGlosario(p.texto);
       if (!g.definicion.trim()) anotar('aviso', 'glosario', s, Math.max(0, p.desde), `glosario ${p.id}${p.glosario_n !== null ? ` (n.º ${p.glosario_n})` : ''} «${g.termino}» sin definición: sale solo el término`);
@@ -147,14 +150,16 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
       const estado = estadoEn(f, tramos, tema.planos.transicion);
       const tarjeta = tarjetaEn(estado, tema);
       const lleno = tarjeta.marco < 0.02;
+      // En completa no hay tarjeta; mientras sale o entra con su fundido, se ve a medias.
+      const visible = conPresentador ? seVe(tarjeta) : 0;
       const enTransicion = estado.anterior !== null;
       const seMueve = estado.anterior !== null && mueveTarjeta(estado.anterior, estado.actual);
 
       // 1. Presentador.
-      if (camara && !sinCamaraAPropósito && !(camara.desde <= f && f < camara.desde + camara.duracion)) {
+      if (conPresentador && camara && !sinCamaraAPropósito && !(camara.desde <= f && f < camara.desde + camara.duracion)) {
         anotar('error', 'camara', s, f, 'hueco sin presentador: el clip de cámara no cubre este tramo');
       }
-      if (!lleno && Math.min(tarjeta.w, tarjeta.h) < 200) anotar('error', 'camara', s, f, `la tarjeta del presentador es demasiado pequeña (${Math.round(tarjeta.w)}×${Math.round(tarjeta.h)})`);
+      if (!lleno && visible > 0.02 && Math.min(tarjeta.w, tarjeta.h) < 200) anotar('error', 'camara', s, f, `la tarjeta del presentador es demasiado pequeña (${Math.round(tarjeta.w)}×${Math.round(tarjeta.h)})`);
 
       // Cajas que se ven en este fotograma.
       const cajas: Caja[] = [];
@@ -173,7 +178,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
         } else if (p.carril === 'rotulo' || p.carril === 'aviso' || esFicha(p)) {
           cajas.push({r, nombre: nombre(p), encima: true, texto: true});
         }
-        if (esFicha(p) && p.lugar !== 'abajo' && estado.actual.composicion !== 'pantalla' && !enTransicion) {
+        if (esFicha(p) && p.lugar !== 'abajo' && !muestraCaptura(s, estado.actual) && !enTransicion) {
           anotar('error', 'solape', s, f, `${nombre(p)}: ficha de glosario fuera del plano pantalla (${estado.actual.composicion})`);
         }
       }
@@ -185,7 +190,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
           if (p.desde >= estado.actual.desde) anotar('error', 'transicion', s, f, `${nombre(p)} entra mientras la tarjeta del presentador se mueve`);
           else if (r && interseccion(encoge(r, tol), tarjeta)) anotar('error', 'transicion', s, f, `la tarjeta del presentador pasa por encima de ${nombre(p)}`);
         }
-        if (estado.actual.composicion === 'pantalla' && estado.anterior!.composicion !== 'pantalla' && opacidadPantalla(s, f, tema) > 0.001) {
+        if (estado.actual.composicion === 'pantalla' && !muestraCaptura(s, estado.anterior!) && opacidadPantalla(s, f, tema) > 0.001) {
           anotar('error', 'transicion', s, f, 'la captura entra mientras la tarjeta del presentador se mueve');
         }
       }
@@ -193,7 +198,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
       if (ritmo) cajas.push({r: ritmo, nombre: 'pastilla de ritmo', encima: true, texto: true});
 
       // 1b. Nada encima del presentador.
-      if (camara || plan.maqueta) {
+      if ((camara || plan.maqueta) && visible > 0.98) {
         for (const c of cajas.filter((x) => x.encima)) {
           if (lleno) {
             const cara = rectCara();
@@ -213,7 +218,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
       }
 
       // 3. Dentro de la pantalla.
-      for (const c of [...cajas, ...(lleno ? [] : [{r: tarjeta as Rect, nombre: 'tarjeta del presentador'}])]) {
+      for (const c of [...cajas, ...(lleno || visible <= 0.02 ? [] : [{r: tarjeta as Rect, nombre: 'tarjeta del presentador'}])]) {
         if (c.r.x < -tol || c.r.y < -tol || c.r.x + c.r.w > ANCHO + tol || c.r.y + c.r.h > ALTO + tol) anotar('error', 'fuera', s, f, `${c.nombre} se sale de la pantalla`);
       }
 
@@ -221,7 +226,8 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
       const verPantalla = opacidadPantalla(s, f, tema);
       if (verPantalla > 0.001) {
         const vista = pantallaEn(s, f, tema);
-        if (!vista && !s.clips.pantalla && !plan.maqueta) anotar('error', 'vacio', s, f, 'el plano pantalla no tiene nada que enseñar (sale el hueco vacío)');
+        // Sin presentador, una toma solo con voz enseña la animática donde no hay pieza: no queda vacía.
+        if (!vista && !s.clips.pantalla && !plan.maqueta && !(s.sin_presentador && s.solo_voz)) anotar('error', 'vacio', s, f, 'el plano pantalla no tiene nada que enseñar (sale el hueco vacío)');
         if (vista) {
           const pedido = tapar.get(String(vista.pieza.id));
           const t = pedido ? segundoDelClip(vista.pieza, vista.f, fps) : null;

@@ -2,10 +2,11 @@ import React, {useMemo} from 'react';
 import {AbsoluteFill, Sequence, useCurrentFrame} from 'remotion';
 import type {Carril, PiezaPlan, Plan, Segmento} from '../plan/tipos';
 import {bajoRotulo, haySubtitulos, tramosSinSubtitulos} from './capas';
-import {Voz} from './Fondo';
+import {Animatica, Voz} from './Fondo';
 import {ProveedorCaja, ProveedorTema, useTema} from './contexto';
-import {areaDe, estadoEn, tarjetaEn} from './encuadre';
-import {disponer, esFicha, opacidadPantalla, tramosDe, vaEnHueco} from './cajas';
+import {areaDe, estadoEn, seVe, tarjetaEn} from './encuadre';
+import {areaCapturaEn, disponer, esFicha, opacidadPantalla, tramosDe, vaEnHueco} from './cajas';
+import {pintaComoDato} from '../plan/composicion';
 import type {Rect} from './encuadre';
 import {CapaPantalla, IndicadorRitmo} from './Pantalla';
 import {FondoTema, Logo, TarjetaPresentador} from './Planos';
@@ -19,7 +20,7 @@ import type {TemaProyecto} from './tema';
 
 const Pieza: React.FC<{pieza: PiezaPlan; lleno?: boolean; ancho?: number}> = ({pieza, lleno, ancho}) => {
   // Una slide que pide el plano «dato» se pinta como dato (cifra enorme + infografía).
-  const Escena = pieza.composicion === 'dato' && pieza.escena === 'slide' ? Dato : ESCENAS[pieza.escena];
+  const Escena = pintaComoDato(pieza) ? Dato : ESCENAS[pieza.escena];
   return (
     <Sequence
       from={pieza.desde}
@@ -56,6 +57,18 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
   const tarjeta = tarjetaEn(estado, tema);
   // La captura se desvanece al salir; al entrar, aparece cuando la tarjeta ya está quieta (no entra debajo de ella).
   const verPantalla = opacidadPantalla(segmento, frame, tema);
+  // La captura: en el plano pantalla, con su margen; en completa, todo el cuadro (y entre ambos crece o encoge).
+  const areaCaptura = areaCapturaEn(segmento, frame, tema);
+  const margenCompleta = tema.planos.completa.margen;
+  const radioCaptura = (() => {
+    const radio = tema.radio.tarjeta * 0.6;
+    if (margenCompleta > 0) return radio;
+    // A sangre en completa: sin esquinas redondeadas (las va perdiendo mientras crece).
+    const m = tema.planos.pantalla.margen;
+    return m > 0 ? radio * Math.min(1, Math.max(0, areaCaptura.x / m)) : 0;
+  })();
+  // Vídeo sin presentador y toma grabada solo con voz: donde no hay captura ni pieza, la animática.
+  const vacio = segmento.sin_presentador && segmento.solo_voz ? <Animatica segmento={segmento} tramo={{desde: 0, duracion: segmento.duracion, plano: segmento.plano}} video={plan.video} /> : null;
   // Dónde va cada pieza para no pisar a otra ni al presentador (lo mismo que comprueba la verificación del plan).
   const disp = useMemo(() => disponer(segmento, tema, plan.codigo, {subtitulos: plan.subtitulos}), [segmento, tema, plan.codigo, plan.subtitulos]);
   // Piezas que se pintan en el hueco de su plano (la de pantalla la pinta su capa).
@@ -82,7 +95,7 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
       {segmento.clips.voz ? <Voz clip={segmento.clips.voz} ritmo={segmento.ritmo} /> : null}
 
       {/* 2. Plano pantalla: la captura grande, con zoom, marcas y tapas */}
-      <CapaPantalla segmento={segmento} area={areaDe('pantalla', tema)} opacidad={verPantalla} maqueta={plan.maqueta} />
+      <CapaPantalla segmento={segmento} area={areaCaptura} opacidad={verPantalla} maqueta={plan.maqueta} radio={radioCaptura} vacio={vacio} />
 
       {/* 3. Contenido en el hueco del plano dividido o dato: slides, tablas, analogías, código, glosario grande.
              Va debajo de la tarjeta: mientras esta encoge, lo va descubriendo. */}
@@ -120,7 +133,7 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
       <Logo />
 
       {plan.subtitulos ? (
-        <Subtitulos frases={segmento.frases} ocultos={tramosSinSubtitulos(segmento)} derecha={tarjeta.marco > 0.5 && tarjeta.y + tarjeta.h > 900 ? 1920 - tarjeta.x : 0} />
+        <Subtitulos frases={segmento.frases} ocultos={tramosSinSubtitulos(segmento)} derecha={tarjeta.marco > 0.5 && seVe(tarjeta) > 0.5 && !segmento.sin_presentador && tarjeta.y + tarjeta.h > 900 ? 1920 - tarjeta.x : 0} />
       ) : null}
     </AbsoluteFill>
   );

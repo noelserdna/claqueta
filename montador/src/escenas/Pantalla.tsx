@@ -412,7 +412,16 @@ const MedioDeRecurso: React.FC<{pieza: PiezaPlan}> = ({pieza}) => {
  * - el encuadre (zoom a la región o ken burns) con transiciones suaves;
  * - las regiones tapadas y las marcas de la pieza activa, en coordenadas del área (no engordan con el zoom).
  */
-export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: number; maqueta?: boolean}> = ({segmento, area, opacidad, maqueta = true}) => {
+export const CapaPantalla: React.FC<{
+  segmento: Segmento;
+  area: Rect;
+  opacidad: number;
+  maqueta?: boolean;
+  /** Radio de las esquinas (por defecto, el de la captura en el plano pantalla; 0 a todo el cuadro en completa). */
+  radio?: number;
+  /** Lo que se ve cuando la toma no tiene pantalla.mov y no es maqueta (p. ej. la animática de una toma solo con voz). */
+  vacio?: React.ReactNode;
+}> = ({segmento, area, opacidad, maqueta = true, radio, vacio = null}) => {
   const frame = useCurrentFrame();
   const tema = useTema();
   const transicion = Math.round(tema.planos.transicion * 1.2);
@@ -451,7 +460,7 @@ export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: n
         opacity: opacidad,
         transform: `scale(${0.96 + 0.04 * opacidad})`,
         overflow: 'hidden',
-        borderRadius: tema.radio.tarjeta * 0.6,
+        borderRadius: radio ?? tema.radio.tarjeta * 0.6,
         boxShadow: '0 30px 80px rgba(0,0,0,0.45)',
       }}
     >
@@ -461,7 +470,9 @@ export const CapaPantalla: React.FC<{segmento: Segmento; area: Rect; opacidad: n
             <PistaConRitmo clip={pantalla} ritmo={segmento.ritmo} encaje="fill" nombre="Pantalla" />
           ) : maqueta ? (
             <SinPantalla segmento={segmento} />
-          ) : null}
+          ) : (
+            vacio
+          )}
         </div>
         {piezas
           .filter((p) => p.pantalla!.fuente === 'recurso' && p.recurso_src)
@@ -506,7 +517,7 @@ export const IndicadorRitmo: React.FC<{segmento: Segmento}> = ({segmento}) => {
   const deClip = (): TramoRitmo | undefined => {
     for (const p of segmento.piezas) {
       if (!p.pantalla?.tramos?.length || frame < p.desde || frame >= p.desde + p.duracion) continue;
-      const enPlano = (segmento.composicion ?? []).some((c) => c.pieza === p.id && c.composicion === 'pantalla' && c.desde <= frame && frame < c.desde + c.duracion);
+      const enPlano = (segmento.composicion ?? []).some((c) => c.pieza === p.id && (c.composicion === 'pantalla' || c.composicion === 'completa') && c.desde <= frame && frame < c.desde + c.duracion);
       if (!enPlano) continue;
       const x = p.pantalla.tramos.find((r) => r.factor >= 1.5 && p.desde + r.desde <= frame && frame < p.desde + r.desde + r.duracion);
       if (x) return {...x, desde: p.desde + x.desde, factor: Math.round(x.factor * 10) / 10};

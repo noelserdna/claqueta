@@ -4,8 +4,8 @@
 
 Claqueta cubre el camino entero de un vídeo didáctico grabado con guion: lees cada toma en un teleprompter, se graba
 cámara, voz y pantalla en ficheros sincronizados, otro ordenador comprueba que se dijo el guion y saca los tiempos de
-cada palabra, y con eso se monta el vídeo final (presentador siempre en imagen, rótulos, slides, código, piezas de
-pantalla y subtítulos) sin abrir un editor de vídeo.
+cada palabra, y con eso se monta el vídeo final (presentador siempre en imagen —o, si se pide, vídeo o tramos a
+pantalla completa sin presentador—, rótulos, slides, código, piezas de pantalla y subtítulos) sin abrir un editor de vídeo.
 
 El montaje se describe en una **hoja de montaje** (JSON) por vídeo; Claqueta coloca cada pieza donde el presentador
 dice de verdad la frase que la ancla, aunque haya improvisado, y avisa de lo que no encaja.

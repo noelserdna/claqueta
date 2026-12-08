@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {combinarRegiones, construirPlan} from '../plan';
 import type {Montaje, Plan, Regiones} from '../plan';
-import {resolverTema} from '../escenas/tema';
+import {opcionesPlanDelTema, resolverTema} from '../escenas/tema';
 import {resumenVerificacion, verificarPlan} from '../escenas/verificar';
 import type {TemaProyecto} from '../escenas/tema';
 import {colorearCodigo} from './codigo';
@@ -59,7 +59,7 @@ const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60))
 
 const resumen = (plan: Plan) => {
   console.log(`\n${plan.video} · ${plan.titulo}`);
-  console.log(`${plan.segmentos.length} toma(s) · ${reloj(plan.duracion_s)} · ${plan.ancho}×${plan.alto} a ${plan.fps} fps${plan.maqueta ? ' · MAQUETA' : ''}\n`);
+  console.log(`${plan.segmentos.length} toma(s) · ${reloj(plan.duracion_s)} · ${plan.ancho}×${plan.alto} a ${plan.fps} fps${plan.maqueta ? ' · MAQUETA' : ''}${plan.presentador === false ? ' · SIN PRESENTADOR' : ''}\n`);
   for (const s of plan.segmentos) {
     const clips = (['camara', 'pantalla', 'voz'] as const).filter((c) => s.clips[c]).join('+') || 'sin clips';
     console.log(
@@ -185,6 +185,8 @@ const main = async () => {
       variante: o.variante ?? (typeof montaje.variante === 'string' ? montaje.variante : null),
       esquinas: temaResuelto.planos.pantalla.esquinas,
       transicion: temaResuelto.planos.transicion,
+      // Vídeo sin presentador y regla de los zooms juntos (el tema; la hoja, con su `presentador`, manda).
+      ...opcionesPlanDelTema(tema),
       ...(o['pausa-max'] === undefined ? {} : {pausa_max_s: o['pausa-max'] === 'no' ? null : numero('pausa-max', o['pausa-max'])}),
     });
   } catch (e) {
