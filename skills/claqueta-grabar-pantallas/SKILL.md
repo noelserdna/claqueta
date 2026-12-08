@@ -147,6 +147,9 @@ Para cada toma de plano `pantalla`/`demo` (o pieza que pida pantalla) que no ten
    el LEEME como «Lo que cambia respecto al guion».
 4. Una toma muy larga o con estados distintos se parte en varios clips seguidos (`toma-07a-…`, `toma-07b-…`).
 
+**Convierte cada clip a H.264 30 fps constantes antes de entregarlo** (el grabador deja HEVC de frecuencia variable y muy baja en pantallas quietas, y el render de Remotion se cae al leerlo: «Could not extract frame from compositor»). Guarda el original en `recursos/<vídeo>/originales-hevc/` y deja el convertido con el mismo nombre:
+`ffmpeg -i originales-hevc/X.mov -vf "fps=30,format=yuv420p" -c:v libx264 -preset veryfast -crf 18 -tune stillimage -an -movflags +faststart X.mov`.
+
 Nombres: el `recurso` que diga la pieza; si no, `toma-NN-<qué-se-ve>.mov` (en minúsculas, sin espacios).
 
 ## 6. Revisar fotogramas

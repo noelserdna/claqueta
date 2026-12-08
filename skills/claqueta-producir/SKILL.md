@@ -91,7 +91,7 @@ existente, **no** las cambies: la voz ya dice lo que dice; van al informe como d
      Si sale con errores de verificación (`camara`, `solape`, `fuera`, `tapar`, `vacio`, `transicion`), arréglalos en
      la hoja o en `regiones/` del proyecto (huecos sin clip, tapas que faltan) y repite. No uses `--sin-verificar`.
    - **Render** (largo: en segundo plano, que siga aunque se corte la sesión):
-     `nohup node bin/claqueta-montar.mjs <vídeo> --proyecto $P --tomas $C/clips --tiempos $C/hecho --hoja $S/<vídeo>.ajustado.json --salida $S/<vídeo>.mp4 --web > $S/<vídeo>.render.log 2>&1 &`
+     `systemd-run --user --unit=claqueta-<vídeo> --working-directory=<montador> bash -c "node bin/claqueta-montar.mjs <vídeo> --proyecto $P --tomas $C/clips --tiempos $C/hecho --hoja $S/<vídeo>.ajustado.json --salida $S/<vídeo>.mp4 --web > $S/<vídeo>.render.log 2>&1"` (no `nohup … &` por SSH: en WSL muere al cerrar la conexión; espera con `systemctl --user is-active claqueta-<vídeo>`)
      y espera a que aparezca el MP4 y el log termine. Con varios PC o Colab configurados, más rápido:
      `bin/claqueta-render-fondo.sh <vídeo>` (no admite `--hoja`: antes aplica la propuesta a la copia del PC con `claqueta-ajustar-montaje … --aplicar`; log en `$S/<vídeo>.render.log`, acaba en
      «FIN <código>»); ese render no hace la salida web, así que después
