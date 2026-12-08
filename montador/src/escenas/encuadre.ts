@@ -61,8 +61,8 @@ export const encuadreDeZoom = (r: Region, caja: Rect, w: number, h: number): Enc
 };
 
 /** Ken burns: crece del 100 % al 105 % desde el centro a lo largo de `avance` (0 → 1). */
-export const encuadreKenBurns = (avance: number, w: number, h: number): Encuadre => {
-  const s = 1 + KEN_BURNS * Math.min(1, Math.max(0, avance));
+export const encuadreKenBurns = (avance: number, w: number, h: number, cuanto = KEN_BURNS): Encuadre => {
+  const s = 1 + cuanto * Math.min(1, Math.max(0, avance));
   return {s, tx: (w * (1 - s)) / 2, ty: (h * (1 - s)) / 2};
 };
 
@@ -73,6 +73,8 @@ export interface Efecto {
   /** Caja de la fuente de este efecto. */
   caja: Rect;
   kenBurns: boolean;
+  /** Cuánto crece (por defecto, KEN_BURNS). */
+  kenBurnsCuanto?: number;
 }
 
 /** Encuadre al que se quiere llegar en el fotograma `f` (sin transición). */
@@ -80,7 +82,7 @@ const objetivo = (f: number, efectos: Efecto[], w: number, h: number): Encuadre 
   const e = efectos.find((x) => x.desde <= f && f < x.hasta);
   if (!e) return IDENTIDAD;
   if (e.zoom) return encuadreDeZoom(e.zoom, e.caja, w, h);
-  if (e.kenBurns) return encuadreKenBurns((f - e.desde) / Math.max(1, e.hasta - e.desde), w, h);
+  if (e.kenBurns) return encuadreKenBurns((f - e.desde) / Math.max(1, e.hasta - e.desde), w, h, e.kenBurnsCuanto);
   return IDENTIDAD;
 };
 

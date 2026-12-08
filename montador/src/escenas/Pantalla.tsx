@@ -440,7 +440,8 @@ export const CapaPantalla: React.FC<{
     hasta: p.desde + p.duracion + cola(p),
     zoom: p.pantalla!.zoom,
     caja: cajaDe(p),
-    kenBurns: !p.pantalla!.zoom,
+    kenBurns: !p.pantalla!.zoom && tema.kenBurns > 0,
+    kenBurnsCuanto: tema.kenBurns,
   }));
   if (opacidad <= 0.001) return null;
   const e: Encuadre = encuadreEn(frame, efectos, area.w, area.h, transicion);

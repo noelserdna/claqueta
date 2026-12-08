@@ -250,6 +250,7 @@ El aspecto lo marca el proyecto. Si `tema.json` no existe, se usa el tema de Cla
 | `tipografia.estilos_web_px` | Tamaño (`tam`, en px de página web), `peso`, `interlineado` y `mayusculas` de cada estilo. |
 | `tipografia.escala_video` | Por cuánto se multiplican los tamaños de web para el cuadro de 1920×1080 (2,6 si no se dice). El interlineado se limita a 1,4. |
 | `logo` | Ruta, relativa al proyecto, de un logotipo: va en todo el vídeo, salvo mientras haya una pieza con `sin_logo`. |
+| `ken_burns` | Zoom lento de las capturas que no traen zoom propio: cuánto crecen a lo largo de la pieza (`0.05` por defecto; `0` = quietas, a tamaño real). |
 | `logo_posicion` | Esquina del logotipo: `arriba-derecha` (por defecto), `abajo-derecha`, `abajo-izquierda` o `arriba-izquierda`. |
 | `planos` | Proporciones de los planos de composición (abajo). |
 | `shiki` | Tema de Shiki para el código (`github-dark`, `vitesse-dark`…). Si falta: `github-dark` o `github-light` según lo oscuro de `gris_codigo`. |

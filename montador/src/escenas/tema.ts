@@ -45,6 +45,8 @@ export interface Tema {
   logo: string | null;
   /** Esquina del logotipo: `arriba-derecha` (por defecto), `abajo-derecha`, `abajo-izquierda` o `arriba-izquierda`. */
   logoPosicion: Esquina;
+  /** Zoom lento de las capturas sin zoom propio: cuánto crecen a lo largo de la pieza (0,05 = 5 %; 0 = quietas). */
+  kenBurns: number;
   planos: Planos;
   /** Reglas automáticas de transición (docs/MONTAJE.md §3). */
   transiciones: {
@@ -103,6 +105,7 @@ export const TEMA_POR_DEFECTO: Tema = {
   nombre: 'Claqueta',
   logo: null,
   logoPosicion: 'arriba-derecha',
+  kenBurns: 0.05,
   planos: {
     transicion: 18,
     tarjeta: {radio: 28, borde: 3},
@@ -182,6 +185,8 @@ export interface TemaProyecto {
   logo?: string;
   /** Esquina del logotipo (por defecto, arriba a la derecha). */
   logo_posicion?: string;
+  /** Zoom lento de las capturas (0,05 por defecto; 0 = quietas). */
+  ken_burns?: number;
   /** Proporciones de los planos: cualquier trozo de `Planos` (`completa`, nombre antiguo de `sin_presentador`, vale). */
   planos?: DeepPartial<Planos> & {completa?: {margen?: number}};
   tipografia?: {
@@ -336,6 +341,7 @@ export const resolverTema = (proyecto: TemaProyecto | null | undefined): Tema =>
     estilo,
     logo: typeof p.logo === 'string' && p.logo && !p.logo.includes('..') ? `proyecto/${p.logo.replace(/^\.?\//, '')}` : null,
     logoPosicion: (['arriba-derecha', 'abajo-derecha', 'abajo-izquierda', 'arriba-izquierda'] as const).find((e) => e === p.logo_posicion) ?? d.logoPosicion,
+    kenBurns: typeof p.ken_burns === 'number' && p.ken_burns >= 0 && p.ken_burns <= 0.3 ? p.ken_burns : d.kenBurns,
     planos: mezclarProfundo(d.planos, p.planos),
     transiciones: {sin_presentador_si_zooms_juntos_s: umbralZooms(p)},
   };
