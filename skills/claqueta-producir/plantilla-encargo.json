@@ -1,0 +1,52 @@
+{
+  "_nota": "Encargo de Claqueta (docs/ENCARGO.md). Va en <proyecto>/encargo.json. Las claves que empiezan por _ se ignoran: bórralas o déjalas. Comprueba con: node bin/claqueta-encargo.mjs comprobar <proyecto>",
+  "version": 1,
+  "titulo": "Nombre del curso o de la tanda",
+
+  "videos": {
+    "_nota": "Un vídeo por clave: el nombre de su hoja (montaje/<vídeo>.json) sin .json. El valor cambia, solo para ese vídeo, lo que haga falta de lo de abajo ({} si nada).",
+    "01-intro": {},
+    "02-primer-paso": { "entorno": { "codigo": { "ref": "v0.2" } } }
+  },
+
+  "presentador": false,
+  "voz": "existente",
+  "tomas": "tomas",
+
+  "entorno": {
+    "sistema": "macos",
+    "codigo": {
+      "tipo": "zip",
+      "origen": "descargas/proyecto-de-ejemplo.zip",
+      "ref": null,
+      "carpeta_trabajo": "~/grabacion-{video}"
+    },
+    "preparar": [
+      "npm ci",
+      "cp .env.example .env"
+    ],
+    "reiniciar": [],
+    "servidores": [
+      { "nombre": "servidor", "orden": "npm run dev", "puerto": 3000, "listo": "escuchando en" }
+    ],
+    "claude_code": {
+      "argumentos": ["--permission-mode", "manual"],
+      "permitidas": [],
+      "prohibidas": [],
+      "mcp_config": null
+    },
+    "ventana": { "app": "Code", "ancho": 1600, "alto": 900 },
+    "letra": { "editor_pt": 18, "terminal_pt": 18 },
+    "notas": "Lo que no cabe en los campos: paneles, pestañas, qué tiene que estar abierto al empezar."
+  },
+
+  "privacidad": {
+    "tapar": ["usuario del sistema en rutas y prompts", "cabecera de bienvenida de Claude Code"],
+    "no_mostrar": ["correo personal", "otros proyectos", "historial del navegador"]
+  },
+
+  "entrega": {
+    "destino": "entregas/{video}",
+    "formatos": ["mp4_web", "vtt", "capitulos", "informe"]
+  }
+}

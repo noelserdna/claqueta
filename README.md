@@ -20,6 +20,7 @@ dice de verdad la frase que la ancla, aunque haya improvisado, y avisa de lo que
 | `montador/` | Monta el vídeo con Remotion a partir de la hoja de montaje, los clips y los tiempos. Render local o repartido entre varios PC y VM de Google Colab. TypeScript. | PC de proceso |
 | `claqueta`, `Claqueta.command` | Lanzador de un paso en el Mac: configura, compila el grabador si hace falta, arranca el prompter y abre el navegador. | Mac de grabación |
 | `ejemplo/` | Proyecto mínimo para probar sin contenido propio. | |
+| `skills/`, `bin/claqueta-encargo.mjs` | Skills de Claude Code para producir sin interfaz (`claqueta-producir`, `claqueta-grabar-pantallas`: grabar las demos, montar y entregar a partir de un encargo) y el validador del encargo. | Mac de grabación |
 
 ## Requisitos
 
@@ -106,6 +107,13 @@ El formato exacto está en [`docs/CONTRATO.md`](docs/CONTRATO.md) (guion, carpet
 7. **Parches**. Si hay que corregir un tramo, se renderizan solo esos rangos (`claqueta-render-repartido --rangos`)
    y `claqueta-parchear.py` los pega en el vídeo en un fotograma clave, sin recodificar el resto.
 
+**Sin interfaz, por encargo.** Quien encarga (una persona, otra sesión, un agente) deja en la carpeta del proyecto un
+`encargo.json` ([`docs/ENCARGO.md`](docs/ENCARGO.md)) y `node bin/claqueta-encargo.mjs comprobar <proyecto>` dice qué
+falta. Las skills de [`skills/`](skills/) hacen el resto con Claude Code: `claqueta-grabar-pantallas` graba en el Mac
+las demos de cada toma y las ancla a sus frases, y `claqueta-producir` lleva el vídeo de la voz al MP4 web con
+subtítulos y capítulos. Para instalarlas: `ln -s "$PWD/skills/claqueta-"* ~/.claude/skills/`. Lo propio de cada
+máquina va en `~/.claqueta/skills-local.md`, fuera del repositorio.
+
 **Sin presentador.** Un vídeo puede ir entero sin presentador (`"presentador": false` en la hoja o en `tema.json`) o
 tener tramos a pantalla completa (`"plano": "sin_presentador"`). Si la voz ya existe (generada o grabada aparte), la hoja
 lo dice con `"voz_existente": "voz/a01/toma-{nn}.mp3"`: el prompter graba solo la pantalla mientras suena ese audio
@@ -115,6 +123,7 @@ lo dice con `"voz_existente": "voz/a01/toma-{nn}.mp3"`: el prompter graba solo l
 
 | Documento | Contenido |
 |---|---|
+| [`docs/ENCARGO.md`](docs/ENCARGO.md) | El encargo: qué se entrega para producir sin preguntar (vídeos, voz, acciones, comprobaciones, entorno, privacidad, entrega) y cómo se comprueba. |
 | [`docs/CONTRATO.md`](docs/CONTRATO.md) | Formato del guion, carpetas de tomas y trozos, ficha de cada intento, protocolo prompter ↔ grabador, cola. |
 | [`docs/MONTAJE.md`](docs/MONTAJE.md) | Hoja de montaje, cálculo de la línea de tiempo, planos, tema, piezas de pantalla, regiones, montaje automático y verificación. |
 | [`docs/COLAB.md`](docs/COLAB.md) | Transcribir y renderizar en otros PC y en Google Colab: activar, costes, privacidad, VM calientes y medidas. |
@@ -127,6 +136,7 @@ lo dice con `"voz_existente": "voz/a01/toma-{nn}.mp3"`: el prompter graba solo l
 
 ```bash
 node --test prompter/tests/*.mjs         # prompter
+node --test encargo/tests/*.mjs          # validador del encargo
 cd montador && npm test                  # montador (vitest)
 cd procesador && uv run pytest           # procesador
 ```
