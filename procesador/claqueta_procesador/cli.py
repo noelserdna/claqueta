@@ -127,6 +127,10 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("transcribir", help="solo ASR: imprime las palabras con sus tiempos (JSON)")
     t.add_argument("audio")
 
+    px = sub.add_parser("proxies", help="hace ya los proxies de cámara pendientes (sin esperar al servicio) y sale")
+    px.add_argument("--cola", required=True, help="carpeta de la cola (contiene clips/)")
+    px.add_argument("videos", nargs="*", help="solo estos vídeos (carpetas de clips/); por defecto, todos")
+
     sub.add_parser("descargar-modelos", help="descarga y carga los modelos (para dejarlo listo sin red)")
 
     sv = sub.add_parser("servir", help="trabajador remoto: modelos cargados y una toma por línea JSON en la entrada (lo lanza otro PC por SSH)")
@@ -161,6 +165,15 @@ def main(argv: list[str] | None = None) -> int:
     _preparar_log(args.log, args.detalle)
     log = logging.getLogger("claqueta")
     log.info("Configuración: %s · hilos: %s", cfg["_fichero"] or "(valores por defecto)", cfg["general"]["hilos"])
+
+    if args.orden == "proxies":
+        from .proxies import Proxies
+
+        t0 = time.perf_counter()
+        p = Proxies(Path(os.path.expanduser(args.cola)) / "clips", cfg, solo=args.videos, una_pasada=True)
+        p.run()
+        log.info("Proxies hechos en %.0f s", time.perf_counter() - t0)
+        return 0
 
     from .procesar import Motores, escribir_json, procesar_carpeta
 

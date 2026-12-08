@@ -76,3 +76,21 @@ def test_obreros_en_paralelo_no_repiten_clip(tmp_path, monkeypatch):
         time.sleep(0.05)
     p.parar.set()
     assert sorted(hechos) == sorted(fs)
+
+
+def test_una_pasada_solo_los_videos_pedidos_y_acaba(tmp_path, monkeypatch):
+    a = _clip(tmp_path, "01-a/toma-01/intento-1", 120)
+    _clip(tmp_path, "02-b/toma-01/intento-1", 120)
+    monkeypatch.setattr(proxies, "leer_trabajadores", lambda _: [])
+    p = proxies.Proxies(tmp_path, {"general": {}, "proxy": {"sondeo_s": 0.05}}, solo=["01-a"], una_pasada=True)
+    p.local = ("ffmpeg", {})
+    hechos = []
+
+    def hacer(f, con):
+        hechos.append(f)
+        f.with_name(proxies.NOMBRE).write_bytes(b"p")
+        return True
+
+    p.hacer = hacer
+    p.run()  # vuelve solo cuando no queda nada pendiente
+    assert hechos == [a]

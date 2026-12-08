@@ -123,10 +123,12 @@ def pendientes(clips: Path, estabilidad_s: float = 20.0, ahora: float | None = N
 class Proxies(threading.Thread):
     """Hilo que vigila clips/ y hace los proxies que falten, de uno en uno."""
 
-    def __init__(self, clips: Path, cfg: dict):
+    def __init__(self, clips: Path, cfg: dict, solo: list[str] | None = None, una_pasada: bool = False):
         super().__init__(name="proxies", daemon=True)
         self.clips = Path(clips)
         self.cfg = cfg
+        self.solo = set(solo or [])          # solo estos vídeos (vacío = todos)
+        self.una_pasada = una_pasada         # al no quedar nada pendiente, los obreros acaban
         p = cfg.get("proxy", {})
         self.alto = int(p.get("alto", 1440))
         self.gop = int(p.get("gop", 15))
@@ -164,6 +166,8 @@ class Proxies(threading.Thread):
     def _siguiente(self) -> Path | None:
         with self.cerrojo:
             for f in pendientes(self.clips):
+                if self.solo and f.relative_to(self.clips).parts[0] not in self.solo:
+                    continue
                 if f not in self.en_curso:
                     self.en_curso.add(f)
                     return f
@@ -174,10 +178,14 @@ class Proxies(threading.Thread):
             f = None
             try:
                 if con != "local" and time.time() < self.fuera_hasta.get(con["nombre"], 0):
+                    if self.una_pasada:
+                        return  # ese PC ha fallado: lo que quede lo hacen los demás obreros
                     self.parar.wait(self.sondeo)
                     continue
                 f = self._siguiente()
                 if f is None:
+                    if self.una_pasada:
+                        return
                     self.parar.wait(self.sondeo)
                     continue
                 self.hacer(f, con)
