@@ -96,9 +96,26 @@ export const TarjetaPresentador: React.FC<{segmento: Segmento; tarjeta: Tarjeta;
   );
 };
 
-/** Logotipo del tema, arriba a la derecha, siempre. */
-export const Logo: React.FC = () => {
+/**
+ * Logotipo del tema, en la esquina `logo_posicion` del tema (arriba a la derecha si no se dice). Se oculta con un
+ * fundido corto mientras hay una pieza con `sin_logo` (portadas, pantallas de cierre).
+ */
+export const Logo: React.FC<{segmento?: Segmento}> = ({segmento}) => {
   const tema = useTema();
+  const frame = useCurrentFrame();
   if (!tema.logo) return null;
-  return <Img src={url(tema.logo)} style={{position: 'absolute', top: tema.margen.y - 16, right: tema.margen.x, height: 56, objectFit: 'contain'}} />;
+  const F = 8;
+  let visible = 1;
+  for (const p of segmento?.piezas ?? []) {
+    if (!p.sin_logo) continue;
+    const dentro = Math.min(frame - p.desde + F, p.desde + p.duracion - frame + F) / F;
+    visible = Math.min(visible, 1 - Math.max(0, Math.min(1, dentro)));
+  }
+  if (visible <= 0) return null;
+  const e = tema.logoPosicion;
+  const pos: React.CSSProperties = {
+    ...(e.startsWith('abajo') ? {bottom: tema.margen.y - 16} : {top: tema.margen.y - 16}),
+    ...(e.endsWith('izquierda') ? {left: tema.margen.x} : {right: tema.margen.x}),
+  };
+  return <Img src={url(tema.logo)} style={{position: 'absolute', ...pos, height: 56, objectFit: 'contain', opacity: visible}} />;
 };

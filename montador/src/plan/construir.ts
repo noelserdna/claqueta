@@ -381,6 +381,7 @@ const construirSegmento = (
       recurso_src: recursoSrc,
       montaje: p.montaje ?? '',
       antes_de_la_voz: esAntes,
+      ...(p.sin_logo ? {sin_logo: true} : {}),
       ...(ancla?.aviso ? {ancla_aviso: ancla.aviso} : {}),
       ...(fuente.tipo === 'toma' || fuente.tipo === 'recurso'
         ? {

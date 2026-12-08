@@ -27,6 +27,8 @@ export interface PiezaMontaje {
   pantalla?: PantallaMontaje | null;
   /** Fuerza el plano de composición: `camara`, `dividido`, `pantalla`, `dato` o `sin_presentador` (`completa`, nombre antiguo, vale). */
   plano?: string | null;
+  /** true: mientras está la pieza no se ve el logotipo del tema (portadas, pantallas de cierre). */
+  sin_logo?: boolean | null;
   /** La pieza sale cuando acaba esta frase de la toma (manda sobre `duracion_s`). */
   sale_en_frase?: string | null;
   /**
@@ -397,6 +399,8 @@ export interface PiezaPlan {
   recurso_src: string | null;
   montaje: string;
   antes_de_la_voz: boolean;
+  /** Mientras está, no se ve el logotipo del tema. */
+  sin_logo?: boolean;
   /** Plano de composición que pide (null = va encima sin cambiar el plano). */
   composicion?: Composicion | null;
   /** Ficha de glosario (composicion null): arriba a la derecha sobre la captura, o abajo junto a una slide. */

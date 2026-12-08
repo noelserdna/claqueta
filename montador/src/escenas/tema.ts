@@ -1,4 +1,5 @@
 // El aspecto de las escenas. Lo marca el PROYECTO con su `tema.json` (ver docs/MONTAJE.md);
+import type {Esquina} from '../plan/tipos';
 // si el proyecto no trae tema, se usa el de Claqueta, que es este de aquí abajo.
 // Todo son funciones puras: tema.json → Tema.
 import {SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S} from '../plan/composicion';
@@ -42,6 +43,8 @@ export interface Tema {
   nombre: string;
   /** Logotipo (ruta en la carpeta pública), arriba a la derecha en todo el vídeo. */
   logo: string | null;
+  /** Esquina del logotipo: `arriba-derecha` (por defecto), `abajo-derecha`, `abajo-izquierda` o `arriba-izquierda`. */
+  logoPosicion: Esquina;
   planos: Planos;
   /** Reglas automáticas de transición (docs/MONTAJE.md §3). */
   transiciones: {
@@ -99,6 +102,7 @@ export interface Tema {
 export const TEMA_POR_DEFECTO: Tema = {
   nombre: 'Claqueta',
   logo: null,
+  logoPosicion: 'arriba-derecha',
   planos: {
     transicion: 18,
     tarjeta: {radio: 28, borde: 3},
@@ -176,6 +180,8 @@ export interface TemaProyecto {
   nodos?: {nombre: string; fondo: string; borde: string}[];
   /** Ruta del logotipo, relativa al proyecto. */
   logo?: string;
+  /** Esquina del logotipo (por defecto, arriba a la derecha). */
+  logo_posicion?: string;
   /** Proporciones de los planos: cualquier trozo de `Planos` (`completa`, nombre antiguo de `sin_presentador`, vale). */
   planos?: DeepPartial<Planos> & {completa?: {margen?: number}};
   tipografia?: {
@@ -329,6 +335,7 @@ export const resolverTema = (proyecto: TemaProyecto | null | undefined): Tema =>
     },
     estilo,
     logo: typeof p.logo === 'string' && p.logo && !p.logo.includes('..') ? `proyecto/${p.logo.replace(/^\.?\//, '')}` : null,
+    logoPosicion: (['arriba-derecha', 'abajo-derecha', 'abajo-izquierda', 'arriba-izquierda'] as const).find((e) => e === p.logo_posicion) ?? d.logoPosicion,
     planos: mezclarProfundo(d.planos, p.planos),
     transiciones: {sin_presentador_si_zooms_juntos_s: umbralZooms(p)},
   };

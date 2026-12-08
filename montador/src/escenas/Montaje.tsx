@@ -130,7 +130,7 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
       {del('rotulo').map((p) => encima(p, bajoRotulo(haySubtitulos(plan, segmento, frame))))}
 
       <IndicadorRitmo segmento={segmento} />
-      <Logo />
+      <Logo segmento={segmento} />
 
       {plan.subtitulos ? (
         <Subtitulos frases={segmento.frases} ocultos={tramosSinSubtitulos(segmento)} derecha={tarjeta.marco > 0.5 && seVe(tarjeta) > 0.5 && !segmento.sin_presentador && tarjeta.y + tarjeta.h > 900 ? 1920 - tarjeta.x : 0} />

@@ -371,3 +371,12 @@ describe('fondo, acciones e intervalo', () => {
     }
   });
 });
+
+describe('sin_logo', () => {
+  it('pasa de la hoja a la pieza del plan solo si es true', () => {
+    const plan = construirPlan({tomas: [toma({piezas: [{id: 1, tipo: 'slide', entra_en_frase: null, texto: 'Portada', sin_logo: true}, {id: 2, tipo: 'slide', entra_en_frase: null, texto: 'Otra'}]})]}, [], {maqueta: true});
+    const piezas = plan.segmentos[0].piezas;
+    expect(piezas.find((p) => p.id === 1)?.sin_logo).toBe(true);
+    expect(piezas.find((p) => p.id === 2)?.sin_logo).toBeUndefined();
+  });
+});

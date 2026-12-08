@@ -100,6 +100,7 @@ Cualquier otro campo se conserva y se ignora.
 | `entra_en_dicho` | Lo que el presentador dice de verdad cuando entra la pieza (un trozo de lo dicho, tal cual o casi): manda sobre `entra_en_frase`. Lo escribe la pasada editorial o `claqueta-ajustar-montaje` cuando dijo otra cosa que el guion. |
 | `sale_en_dicho` | La pieza sale cuando acaba de decir esto (manda sobre `sale_en_frase`). |
 | `pantalla` | Opcional: fuente, zoom, marcas, tapar y código de una pieza de pantalla (§6). Normalmente va en `regiones/<vídeo>.json`, no en la hoja. |
+| `sin_logo` | Opcional: `true` oculta el logotipo del tema mientras está la pieza (portadas, pantallas de cierre), con un fundido corto. |
 | `plano` | Opcional: fuerza el plano de composición (`camara`, `dividido`, `pantalla`, `dato`, §3). |
 | `solo_variante` | Si está, la pieza solo se monta con `--variante <valor>`. |
 
@@ -248,7 +249,8 @@ El aspecto lo marca el proyecto. Si `tema.json` no existe, se usa el tema de Cla
 | `tipografia.tracking_em` | Espaciado entre letras. |
 | `tipografia.estilos_web_px` | Tamaño (`tam`, en px de página web), `peso`, `interlineado` y `mayusculas` de cada estilo. |
 | `tipografia.escala_video` | Por cuánto se multiplican los tamaños de web para el cuadro de 1920×1080 (2,6 si no se dice). El interlineado se limita a 1,4. |
-| `logo` | Ruta, relativa al proyecto, de un logotipo: va arriba a la derecha en todo el vídeo. |
+| `logo` | Ruta, relativa al proyecto, de un logotipo: va en todo el vídeo, salvo mientras haya una pieza con `sin_logo`. |
+| `logo_posicion` | Esquina del logotipo: `arriba-derecha` (por defecto), `abajo-derecha`, `abajo-izquierda` o `arriba-izquierda`. |
 | `planos` | Proporciones de los planos de composición (abajo). |
 | `shiki` | Tema de Shiki para el código (`github-dark`, `vitesse-dark`…). Si falta: `github-dark` o `github-light` según lo oscuro de `gris_codigo`. |
 | `montador` | Ajuste fino: cualquier trozo del tema ya resuelto (`radio`, `margen`, `camara`, `tiempo`, `color`…), ver `montador/src/escenas/tema.ts`. |
