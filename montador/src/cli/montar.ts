@@ -7,6 +7,7 @@ import {parseArgs} from 'node:util';
 import {combinarRegiones, construirPlan} from '../plan';
 import type {Montaje, Plan, Regiones} from '../plan';
 import {opcionesPlanDelTema, resolverTema} from '../escenas/tema';
+import {escribirTextosWeb, paraWeb} from './web';
 import {resumenVerificacion, verificarPlan} from '../escenas/verificar';
 import type {TemaProyecto} from '../escenas/tema';
 import {colorearCodigo} from './codigo';
@@ -46,6 +47,9 @@ const AYUDA = `claqueta-montar <vídeo> --proyecto <carpeta> [opciones]
   --escala <n>            1 = 1920×1080; 0.5 para una prueba rápida
   --crf <n>               calidad H.264 (18; más alto = más pequeño)
   --sin-normalizar        no pasa el audio a −16 LUFS al acabar
+  --web                   salida para la web: el MP4 en H.264 1080p30 con faststart y audio AAC mono, y junto a él
+                          <vídeo>.vtt (subtítulos), <vídeo>.capitulos.json y <vídeo>.capitulos.vtt (con --solo-plan,
+                          solo los textos)
   --sin-verificar         renderiza aunque la verificación del plan encuentre errores (presentador tapado o
                           fuera, textos que se pisan, cosas fuera de pantalla, zonas sin tapar)
 `;
@@ -109,6 +113,7 @@ const main = async () => {
       escala: {type: 'string'},
       crf: {type: 'string'},
       'sin-normalizar': {type: 'boolean', default: false},
+      web: {type: 'boolean', default: false},
       'sin-verificar': {type: 'boolean', default: false},
       ayuda: {type: 'boolean', short: 'h', default: false},
       help: {type: 'boolean', default: false},
@@ -214,6 +219,8 @@ const main = async () => {
   resumen(plan);
   console.log(`\n${resumenVerificacion(incidencias)}`);
   console.log(`\nPlan: ${rutaPlan}`);
+  // Para la web: subtítulos y capítulos ya con la línea de tiempo final (no hace falta el render).
+  if (o.web) for (const f of escribirTextosWeb(plan, montaje, salida.replace(/\.[^.]+$/, ''))) console.log(`Web: ${f}`);
   if (errores && !o['sin-verificar']) {
     return fallo(`La verificación del plan encontró ${errores} error(es) (arriba). Corrige la hoja o las regiones; --sin-verificar renderiza igual.`);
   }
@@ -292,6 +299,11 @@ const main = async () => {
     process.stdout.write('Normalizando a −16 LUFS… ');
     const r = await normalizar(salida);
     console.log(r.hecho ? `hecho (estaba a ${r.medido_lufs} LUFS)` : `no hace falta: ${r.motivo}`);
+  }
+  if (o.web) {
+    process.stdout.write('Para la web (H.264 1080p30, AAC mono, faststart)… ');
+    const r = await paraWeb(salida, {ancho: Math.round(plan.ancho * (numero('escala', o.escala) ?? 1)), alto: Math.round(plan.alto * (numero('escala', o.escala) ?? 1)), fps: plan.fps});
+    console.log(r.recodificado ? 'hecho (recodificado a 1920×1080 a 30 fps)' : 'hecho');
   }
   console.log(`\n✓ ${salida}  (${(statSync(salida).size / 1e6).toFixed(1)} MB)`);
   writeFileSync(

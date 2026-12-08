@@ -316,6 +316,9 @@ node bin/claqueta-montar.mjs 15-1.3.70 --proyecto ~/curso --maqueta --estudio
 - `--tema otro.json` usa otro tema; `--tema no`, el de Claqueta.
 - `--concurrencia` es 4 como mucho. `--escala 0.5` renderiza a 960×540 para una prueba rápida.
 - Antes de renderizar se **verifica el plan** (§9); con errores no renderiza (`--sin-verificar` para hacerlo igual). Con `--solo-plan` también verifica y sale con error si los hay.
+- `--web`: salida para publicar. Al acabar, el MP4 queda en **H.264 1920×1080 a 30 fps, audio AAC mono 48 kHz y `faststart`** (si el render ya es 1080p30 el vídeo se copia sin recodificar; si no, con `--escala` o `--fps`, se recodifica a 1080p30). Junto a él (también con `--solo-plan`, que no renderiza):
+  - `<vídeo>.vtt`: subtítulos WebVTT de 1-2 líneas de ≤ 42 caracteres, con los tiempos por palabra de lo que se dijo (`tiempos.json`), ya en la línea de tiempo final (recortes, portadas, acelerar, pausas y salidas en falso quitadas). Un subtítulo se corta al acabar la frase, en una pausa de más de 0,8 s o a los 7 s;
+  - `<vídeo>.capitulos.json` (`{video, titulo, duracion_s, capitulos: [{inicio_s, fin_s, titulo, tomas}]}`) y `<vídeo>.capitulos.vtt` (WebVTT `kind="chapters"`): un capítulo por toma con el `bloque` de la hoja (o su `etiqueta`); las tomas seguidas con el mismo título van en uno.
 - `node bin/claqueta-montar.mjs --ayuda` lista todas las opciones.
 - Tests del cálculo: `npm test`.
 

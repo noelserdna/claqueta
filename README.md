@@ -99,11 +99,17 @@ El formato exacto está en [`docs/CONTRATO.md`](docs/CONTRATO.md) (guion, carpet
    lo dicho (`claqueta-ajustar-montaje`) y renderiza un borrador de muestras: una imagen cada 2 s con el audio final.
 5. **Revisión**. `claqueta-revisar.sh` saca hojas de contacto, silencios y una transcripción del vídeo montado. El
    informe `<vídeo>.ajuste.md` señala piezas que no encajan, frases no dichas y tropiezos candidatos a quitar.
-6. **Render final** (PC). Con el borrador aprobado (o una revisión limpia) sale el vídeo a 1080p, a −16 LUFS. A
+6. **Render final** (PC). Con el borrador aprobado (o una revisión limpia) sale el vídeo a 1080p, a −16 LUFS (con
+   `--web`, además, AAC mono con `faststart`, subtítulos `.vtt` y capítulos). A
    mano: `node bin/claqueta-montar.mjs` (un PC), `node bin/claqueta-render-repartido.mjs` (varios PC y Colab) o
    `bin/claqueta-render-fondo.sh <vídeo>` (repartido, en segundo plano).
 7. **Parches**. Si hay que corregir un tramo, se renderizan solo esos rangos (`claqueta-render-repartido --rangos`)
    y `claqueta-parchear.py` los pega en el vídeo en un fotograma clave, sin recodificar el resto.
+
+**Sin presentador.** Un vídeo puede ir entero sin presentador (`"presentador": false` en la hoja o en `tema.json`) o
+tener tramos a pantalla completa (`"plano": "completa"`). Si la voz ya existe (generada o grabada aparte), la hoja
+lo dice con `"voz_existente": "voz/a01/toma-{nn}.mp3"`: el prompter graba solo la pantalla mientras suena ese audio
+(también sin interfaz, con `prompter/claqueta-grabar-voz.mjs`). Ver `docs/MONTAJE.md` §3 y `docs/CONTRATO.md` §2.
 
 ## Documentación
 
