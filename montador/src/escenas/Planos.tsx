@@ -64,7 +64,7 @@ export const TarjetaPresentador: React.FC<{segmento: Segmento; tarjeta: Tarjeta;
   const tema = useTema();
   const camara = segmento.clips.camara;
   const lleno = tarjeta.marco < 0.02;
-  // Plano completa o vídeo sin presentador: no hay tarjeta (ni vacía). Entre medias, sale o entra con un fundido.
+  // Plano sin_presentador o vídeo sin presentador: no hay tarjeta (ni vacía). Entre medias, sale o entra con un fundido.
   const opacidad = segmento.sin_presentador ? 0 : seVe(tarjeta);
   if (opacidad <= 0.001) return null;
   // Sin cámara y a pantalla completa: la animática de siempre.

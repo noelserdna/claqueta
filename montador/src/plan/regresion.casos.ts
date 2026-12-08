@@ -1,6 +1,7 @@
 // Casos de regresión: planes del ejemplo del repo (en maqueta, con el tema por defecto y con tomas «grabadas»
-// sintéticas), con su verificación. El fixture `fixtures/regresion.json` se sacó ANTES de añadir el plano «completa»
-// y el vídeo sin presentador: con las opciones por defecto, el plan tiene que salir idéntico.
+// sintéticas), con su verificación. El fixture `fixtures/regresion.json` se sacó en main, ANTES de añadir el plano
+// «sin_presentador» y el vídeo sin presentador. Con la regla de los zooms juntos APAGADA (null), el plan tiene que salir
+// idéntico; con la regla por defecto (2,5 s), regresion.test.ts dice qué cambia.
 // Para regenerarlo (solo si un cambio de comportamiento es a propósito):
 //   npx tsx src/plan/regresion.casos.ts > src/plan/fixtures/regresion.json
 import {readFileSync} from 'node:fs';
@@ -27,12 +28,17 @@ const grabadas = (hoja: Montaje): EntradaToma[] =>
     };
   });
 
-export const casosRegresion = (): Record<string, {plan: Plan; incidencias: unknown}> => {
+/**
+ * `zooms`: la regla de los zooms juntos (`sin_presentador_si_zooms_juntos_s`). null = apagada (como en main, con lo
+ * que se sacó el fixture); undefined = la de por defecto (2,5 s).
+ */
+export const casosRegresion = (zooms: number | null | undefined = null): Record<string, {plan: Plan; incidencias: unknown}> => {
   const tema = resolverTema(null);
-  const conTema = {esquinas: tema.planos.pantalla.esquinas, transicion: tema.planos.transicion};
+  const regla = zooms === undefined ? {} : {sin_presentador_si_zooms_juntos_s: zooms};
+  const conTema = {esquinas: tema.planos.pantalla.esquinas, transicion: tema.planos.transicion, ...regla};
   const hoja = ejemplo();
   const casos: Record<string, Plan> = {
-    maqueta: construirPlan(hoja),
+    maqueta: construirPlan(hoja, [], regla),
     maqueta_tema: construirPlan(hoja, [], conTema),
     grabadas: construirPlan(hoja, grabadas(hoja), {...conTema, maqueta: false}),
   };

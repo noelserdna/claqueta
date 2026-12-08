@@ -159,7 +159,8 @@ describe('código', () => {
         pieza({id: 3, entra_en_frase: 'tres cuatro cinco seis'}),
       ],
     });
-    const [s] = construirPlan({tomas: [t]}, [{...grabada, codigos}]).segmentos;
+    // Con la regla de los zooms juntos apagada: aquí se mira el plano que pide cada pieza, no la regla.
+    const [s] = construirPlan({tomas: [t]}, [{...grabada, codigos}], {sin_presentador_si_zooms_juntos_s: null}).segmentos;
     const [a, b] = s.piezas;
     expect(a).toMatchObject({escena: 'codigo', composicion: 'dividido'});
     expect(a.codigo!.antes).toMatchObject({fichero: 'src/a.mjs', primera: 1, resaltar: [[2, 2]]});
@@ -250,7 +251,11 @@ describe('planos de composición', () => {
 
   it('en el plan: toma de demo → pantalla; una slide la pasa a dividido', () => {
     const t = toma({piezas: [pieza({id: 1, tipo: 'slide', texto: 'Hola\nmundo', entra_en_frase: 'tres cuatro cinco seis', duracion_s: 2})]});
-    const [s] = construirPlan({tomas: [t]}, [grabada]).segmentos;
+    // Regla de los zooms juntos apagada: la slide de 2 s va en dividido.
+    const [s] = construirPlan({tomas: [t]}, [grabada], {sin_presentador_si_zooms_juntos_s: null}).segmentos;
     expect(s.composicion!.map((c) => c.composicion)).toEqual(['pantalla', 'dividido', 'pantalla']);
+    // Con la regla por defecto (2,5 s), los dos cambios (entra y sale) van a menos de 2,5 s: sin presentador.
+    const [e] = construirPlan({tomas: [t]}, [grabada]).segmentos;
+    expect(e.composicion!.map((c) => c.composicion)).toEqual(['pantalla', 'sin_presentador', 'pantalla']);
   });
 });

@@ -122,7 +122,7 @@ describe('piezas con clip', () => {
     expect(s.tapar).toHaveLength(1);
     expect(s.tapar![0].desde).toBeGreaterThan(p.desde);
     expect(s.notas.some((n) => n.startsWith('tapar:'))).toBe(false);
-    // Sin pantalla.mov, pero completa: no es maqueta.
+    // Sin pantalla.mov, pero sin_presentador: no es maqueta.
     expect(s.composicion!.some((c) => c.composicion === 'pantalla' && c.pieza === 1)).toBe(true);
   });
 

@@ -1,11 +1,12 @@
-// Plano «completa» (pantalla a todo el cuadro, sin presentador): vídeo entero sin presentador (uso 1), tramos en
-// completa dentro de un vídeo con presentador (uso 2) y la regla automática de los zooms juntos.
+// Plano «sin_presentador» (pantalla a todo el cuadro, sin presentador): vídeo entero sin presentador (uso 1), tramos en
+// sin_presentador dentro de un vídeo con presentador (uso 2) y la regla automática de los zooms juntos.
 import {describe, expect, it} from 'vitest';
 import {construirPlan} from '../plan/construir';
 import type {EntradaToma, Montaje, PiezaMontaje, Plan, Segmento, Tiempos, TomaMontaje} from '../plan/tipos';
 import {areaCapturaEn, disponer, opacidadPantalla, piezasDePantalla, tarjetasDurante, tramosDe} from './cajas';
 import {ENCOGE_FUNDIDO, estadoEn, seVe, tarjetaEn} from './encuadre';
-import {opcionesPlanDelTema, resolverTema} from './tema';
+import {avisosTema, opcionesPlanDelTema, resolverTema} from './tema';
+import type {TemaProyecto} from './tema';
 import {verificarPlan} from './verificar';
 
 const FPS = 30;
@@ -70,13 +71,13 @@ describe('uso 1: vídeo entero sin presentador', () => {
     expect(plan.segmentos.every((s) => s.sin_presentador)).toBe(true);
   });
 
-  it('todo va en completa: también la toma de cámara y las piezas forzadas a cámara o dividido', () => {
+  it('todo va en sin_presentador: también la toma de cámara y las piezas forzadas a cámara o dividido', () => {
     for (const s of plan.segmentos) {
-      expect(tramosDe(s).every((t) => t.composicion === 'completa')).toBe(true);
-      for (const p of s.piezas) expect([null, 'completa']).toContain(p.composicion ?? null);
+      expect(tramosDe(s).every((t) => t.composicion === 'sin_presentador')).toBe(true);
+      for (const p of s.piezas) expect([null, 'sin_presentador']).toContain(p.composicion ?? null);
     }
     const [s1] = plan.segmentos;
-    expect(s1.piezas.find((p) => p.id === 7)!.composicion).toBe('completa');
+    expect(s1.piezas.find((p) => p.id === 7)!.composicion).toBe('sin_presentador');
     expect(s1.piezas.find((p) => p.id === 6)!.composicion).toBeNull(); // el rótulo va encima, como siempre
   });
 
@@ -126,13 +127,13 @@ describe('uso 1: vídeo entero sin presentador', () => {
   });
 });
 
-describe('uso 2: tramos en completa dentro de un vídeo con presentador', () => {
-  it('cambios_plano a completa: la tarjeta sale con un fundido (encoge poco, sin zoom) y la captura crece hasta el cuadro', () => {
-    const hoja: Montaje = {tomas: [toma({plano: 'pantalla', cambios_plano: [{tras_frase: 'tres cuatro', plano: 'completa'}, {tras_frase: 'nueve diez', plano: 'pantalla'}]})]};
+describe('uso 2: tramos en sin_presentador dentro de un vídeo con presentador', () => {
+  it('cambios_plano a sin_presentador: la tarjeta sale con un fundido (encoge poco, sin zoom) y la captura crece hasta el cuadro', () => {
+    const hoja: Montaje = {tomas: [toma({plano: 'pantalla', cambios_plano: [{tras_frase: 'tres cuatro', plano: 'sin_presentador'}, {tras_frase: 'nueve diez', plano: 'pantalla'}]})]};
     const plan = construirPlan(hoja, [conCamara()], {fps: FPS, maqueta: false, transicion: T});
     const s = plan.segmentos[0];
-    expect(s.fondo.map((t) => t.completa ?? false)).toEqual([false, true, false]);
-    expect(tramosDe(s).map((t) => t.composicion)).toEqual(['pantalla', 'completa', 'pantalla']);
+    expect(s.fondo.map((t) => t.sin_presentador ?? false)).toEqual([false, true, false]);
+    expect(tramosDe(s).map((t) => t.composicion)).toEqual(['pantalla', 'sin_presentador', 'pantalla']);
     const entra = tramosDe(s)[1].desde;
     const tramos = tramosDe(s);
     const antes = tarjetaEn(estadoEn(entra - 1, tramos, T), tema);
@@ -158,12 +159,12 @@ describe('uso 2: tramos en completa dentro de un vídeo con presentador', () => 
     expect(errores(plan, hoja)).toEqual([]);
   });
 
-  it('de la cámara a completa: fundido encadenado (la captura entra mientras la tarjeta sale), nunca queda el fondo vacío', () => {
-    const hoja: Montaje = {tomas: [toma({cambios_plano: [{tras_frase: 'tres cuatro', plano: 'completa'}, {tras_frase: 'nueve diez', plano: 'camara'}]})]};
+  it('de la cámara a sin_presentador: fundido encadenado (la captura entra mientras la tarjeta sale), nunca queda el fondo vacío', () => {
+    const hoja: Montaje = {tomas: [toma({cambios_plano: [{tras_frase: 'tres cuatro', plano: 'sin_presentador'}, {tras_frase: 'nueve diez', plano: 'camara'}]})]};
     const plan = construirPlan(hoja, [conCamara()], {fps: FPS, maqueta: false, transicion: T});
     const s = plan.segmentos[0];
     const tramos = tramosDe(s);
-    expect(tramos.map((t) => t.composicion)).toEqual(['camara', 'completa', 'camara']);
+    expect(tramos.map((t) => t.composicion)).toEqual(['camara', 'sin_presentador', 'camara']);
     for (const k of [1, 2]) {
       for (let f = tramos[k].desde - 1; f <= tramos[k].desde + T; f++) {
         const tarjeta = seVe(tarjetaEn(estadoEn(f, tramos, T), tema));
@@ -173,13 +174,13 @@ describe('uso 2: tramos en completa dentro de un vídeo con presentador', () => 
     expect(errores(plan, hoja)).toEqual([]);
   });
 
-  it('pieza.plano completa: la captura de la pieza va a todo el cuadro, sin tarjeta, y vuelve la cámara después', () => {
-    const hoja: Montaje = {tomas: [toma({piezas: [pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 8}, entra_en_frase: 'cinco seis', duracion_s: 4, plano: 'completa'})]})]};
+  it('pieza.plano sin_presentador: la captura de la pieza va a todo el cuadro, sin tarjeta, y vuelve la cámara después', () => {
+    const hoja: Montaje = {tomas: [toma({piezas: [pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 8}, entra_en_frase: 'cinco seis', duracion_s: 4, plano: 'sin_presentador'})]})]};
     const plan = construirPlan(hoja, [conCamara()], {fps: FPS, maqueta: false, transicion: T});
     const s = plan.segmentos[0];
     const p = s.piezas[0];
-    expect(p.composicion).toBe('completa');
-    expect(tramosDe(s).map((t) => t.composicion)).toEqual(['camara', 'completa', 'camara']);
+    expect(p.composicion).toBe('sin_presentador');
+    expect(tramosDe(s).map((t) => t.composicion)).toEqual(['camara', 'sin_presentador', 'camara']);
     expect(piezasDePantalla(s)).toEqual([p]);
     const tramos = tramosDe(s);
     expect(seVe(tarjetaEn(estadoEn(p.desde + 5, tramos, T), tema))).toBe(0);
@@ -189,7 +190,7 @@ describe('uso 2: tramos en completa dentro de un vídeo con presentador', () => 
   });
 });
 
-describe('regla automática: completa si los zooms van muy juntos', () => {
+describe('regla automática: sin_presentador si los zooms van muy juntos', () => {
   // Dos capturas cortas seguidas con una slide en medio: cámara → pantalla → dividido → pantalla → cámara.
   const hoja: Montaje = {
     tomas: [
@@ -202,18 +203,28 @@ describe('regla automática: completa si los zooms van muy juntos', () => {
       }),
     ],
   };
-  const montar = (n?: number | null) => construirPlan(hoja, [conCamara()], {fps: FPS, maqueta: false, transicion: T, completa_si_zooms_juntos_s: n});
+  const montar = (n?: number | null) => construirPlan(hoja, [conCamara()], {fps: FPS, maqueta: false, transicion: T, sin_presentador_si_zooms_juntos_s: n});
 
-  it('apagada (por defecto, null o 0): el plan es el mismo que sin la opción', () => {
-    const base = construirPlan(hoja, [conCamara()], {fps: FPS, maqueta: false, transicion: T});
-    expect(montar(null)).toEqual(base);
+  it('apagada (null o 0): cada pieza va en su plano, con sus zooms', () => {
+    const base = montar(null);
     expect(montar(0)).toEqual(base);
     expect(tramosDe(base.segmentos[0]).map((t) => t.composicion)).toEqual(['camara', 'pantalla', 'camara', 'dividido', 'camara', 'pantalla', 'camara']);
-    expect(opcionesPlanDelTema({})).toEqual({});
-    expect(opcionesPlanDelTema({transiciones: {completa_si_zooms_juntos_s: null}})).toEqual({});
   });
 
-  it('encendida: los cambios a menos de N s van en completa (la tarjeta sale una vez y vuelve al final)', () => {
+  it('por defecto va encendida a 2,5 s (sin la opción, igual que con 2,5); el tema la apaga con null', () => {
+    expect(montar(undefined)).toEqual(montar(2.5));
+    expect(montar(undefined)).not.toEqual(montar(null));
+    expect(resolverTema(null).transiciones.sin_presentador_si_zooms_juntos_s).toBe(2.5);
+    expect(resolverTema({}).transiciones.sin_presentador_si_zooms_juntos_s).toBe(2.5);
+    expect(resolverTema({transiciones: {sin_presentador_si_zooms_juntos_s: null}}).transiciones.sin_presentador_si_zooms_juntos_s).toBeNull();
+    expect(opcionesPlanDelTema(null)).toEqual({sin_presentador_si_zooms_juntos_s: 2.5});
+    expect(opcionesPlanDelTema({})).toEqual({sin_presentador_si_zooms_juntos_s: 2.5});
+    expect(opcionesPlanDelTema({transiciones: {sin_presentador_si_zooms_juntos_s: null}})).toEqual({sin_presentador_si_zooms_juntos_s: null});
+    expect(opcionesPlanDelTema({transiciones: {sin_presentador_si_zooms_juntos_s: 0}})).toEqual({sin_presentador_si_zooms_juntos_s: null});
+    expect(opcionesPlanDelTema({presentador: false, transiciones: {sin_presentador_si_zooms_juntos_s: 4}})).toEqual({presentador: false, sin_presentador_si_zooms_juntos_s: 4});
+  });
+
+  it('encendida: los cambios a menos de N s van en sin_presentador (la tarjeta sale una vez y vuelve al final)', () => {
     const plan = montar(2.5);
     const s = plan.segmentos[0];
     const comp = tramosDe(s).map((t) => t.composicion);
@@ -221,12 +232,49 @@ describe('regla automática: completa si los zooms van muy juntos', () => {
     expect(comp[comp.length - 1]).toBe('camara');
     expect(comp).not.toContain('pantalla');
     expect(comp).not.toContain('dividido');
-    expect(s.piezas.filter((p) => p.composicion).every((p) => p.composicion === 'completa')).toBe(true);
+    expect(s.piezas.filter((p) => p.composicion).every((p) => p.composicion === 'sin_presentador')).toBe(true);
     expect(s.notas.some((n) => n.includes('cambios de plano muy seguidos'))).toBe(true);
     expect(errores(plan, hoja)).toEqual([]);
   });
 
   it('encendida con un umbral más corto que la separación: no cambia nada', () => {
     expect(montar(0.5)).toEqual(montar(null));
+  });
+});
+
+describe('nombre antiguo «completa»: se acepta como alias, con aviso', () => {
+  it('en la hoja: toma.plano, cambios_plano[].plano y pieza.plano', () => {
+    const nueva: Montaje = {tomas: [toma({cambios_plano: [{tras_frase: 'tres cuatro', plano: 'sin_presentador'}, {tras_frase: 'nueve diez', plano: 'camara'}]})]};
+    const vieja: Montaje = {tomas: [toma({cambios_plano: [{tras_frase: 'tres cuatro', plano: 'completa'}, {tras_frase: 'nueve diez', plano: 'camara'}]})]};
+    const a = construirPlan(nueva, [conCamara()], {fps: FPS, maqueta: false}).segmentos[0];
+    const b = construirPlan(vieja, [conCamara()], {fps: FPS, maqueta: false}).segmentos[0];
+    expect(b.composicion).toEqual(a.composicion);
+    expect(b.fondo).toEqual(a.fondo);
+    expect(b.notas.filter((n) => !a.notas.includes(n))).toEqual(['cambios_plano[0].plano «completa» ahora se llama «sin_presentador» (se acepta el nombre antiguo)']);
+
+    const conPieza = (plano: string): Montaje => ({
+      tomas: [toma({plano: plano === 'completa' ? 'completa' : 'sin_presentador', piezas: [pieza({id: 1, clip: {fichero: 'recursos/v/clip.mov', desde: 0, hasta: 8}, entra_en_frase: 'cinco seis', duracion_s: 4, plano})]})],
+    });
+    const c = construirPlan(conPieza('sin_presentador'), [conCamara()], {fps: FPS, maqueta: false}).segmentos[0];
+    const d = construirPlan(conPieza('completa'), [conCamara()], {fps: FPS, maqueta: false}).segmentos[0];
+    expect(d.piezas[0].composicion).toBe('sin_presentador');
+    expect(d.composicion).toEqual(c.composicion);
+    expect(d.notas.filter((n) => n.includes('«completa»'))).toEqual([
+      'plano «completa» ahora se llama «sin_presentador» (se acepta el nombre antiguo)',
+      'pieza 1: plano «completa» ahora se llama «sin_presentador» (se acepta el nombre antiguo)',
+    ]);
+  });
+
+  it('en el tema: planos.completa, montador.planos.completa y transiciones.completa_si_zooms_juntos_s', () => {
+    const viejo: TemaProyecto = {planos: {completa: {margen: 24}}, transiciones: {completa_si_zooms_juntos_s: null}};
+    expect(resolverTema(viejo).planos.sin_presentador.margen).toBe(24);
+    expect(resolverTema({montador: {planos: {completa: {margen: 12}}}} as never).planos.sin_presentador.margen).toBe(12);
+    expect(resolverTema(viejo).transiciones.sin_presentador_si_zooms_juntos_s).toBeNull();
+    expect(opcionesPlanDelTema(viejo)).toEqual({sin_presentador_si_zooms_juntos_s: null});
+    expect(opcionesPlanDelTema({transiciones: {completa_si_zooms_juntos_s: 3}})).toEqual({sin_presentador_si_zooms_juntos_s: 3});
+    // El nombre nuevo manda si vienen los dos.
+    expect(opcionesPlanDelTema({transiciones: {completa_si_zooms_juntos_s: 3, sin_presentador_si_zooms_juntos_s: 1}})).toEqual({sin_presentador_si_zooms_juntos_s: 1});
+    expect(avisosTema(viejo)).toHaveLength(2);
+    expect(avisosTema({planos: {sin_presentador: {margen: 0}}})).toEqual([]);
   });
 });

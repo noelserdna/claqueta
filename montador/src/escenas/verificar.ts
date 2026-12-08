@@ -1,7 +1,7 @@
 // Verificación del plan antes de renderizar: recorre el vídeo fotograma a fotograma con la misma geometría que las
 // escenas (cajas.ts) y comprueba que
 //  1. el presentador está en imagen siempre (hay cámara y nada la tapa: ni a la tarjeta ni a la cara a pantalla completa),
-//     salvo en el plano completa y en los vídeos sin presentador (`presentador: false`), donde no sale a propósito;
+//     salvo en el plano sin_presentador y en los vídeos sin presentador (`presentador: false`), donde no sale a propósito;
 //  2. las cajas de texto no se pisan entre ellas;
 //  3. nada se sale de la pantalla (ni el contenido de su hueco);
 //  4. lo que hay que tapar está tapado todo el rato que se ve (también mientras la captura se desvanece);
@@ -71,7 +71,7 @@ const pastillaRitmo = (s: Segmento, f: number, tema: Tema): Rect | null => {
   if (factor === null) {
     for (const p of s.piezas) {
       if (!p.pantalla?.tramos?.length || !activaEn(p, f)) continue;
-      const enPlano = tramosDe(s).some((c) => c.pieza === p.id && (c.composicion === 'pantalla' || c.composicion === 'completa') && c.desde <= f && f < c.desde + c.duracion);
+      const enPlano = tramosDe(s).some((c) => c.pieza === p.id && (c.composicion === 'pantalla' || c.composicion === 'sin_presentador') && c.desde <= f && f < c.desde + c.duracion);
       const x = enPlano ? p.pantalla.tramos.find((r) => r.factor >= 1.5 && p.desde + r.desde <= f && f < p.desde + r.desde + r.duracion) : undefined;
       if (x) factor = Math.round(x.factor * 10) / 10;
     }
@@ -150,7 +150,7 @@ export const verificarPlan = (plan: Plan, tema: Tema, opciones: OpcionesVerifica
       const estado = estadoEn(f, tramos, tema.planos.transicion);
       const tarjeta = tarjetaEn(estado, tema);
       const lleno = tarjeta.marco < 0.02;
-      // En completa no hay tarjeta; mientras sale o entra con su fundido, se ve a medias.
+      // En sin_presentador no hay tarjeta; mientras sale o entra con su fundido, se ve a medias.
       const visible = conPresentador ? seVe(tarjeta) : 0;
       const enTransicion = estado.anterior !== null;
       const seMueve = estado.anterior !== null && mueveTarjeta(estado.anterior, estado.actual);

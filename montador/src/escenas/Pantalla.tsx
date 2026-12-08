@@ -417,7 +417,7 @@ export const CapaPantalla: React.FC<{
   area: Rect;
   opacidad: number;
   maqueta?: boolean;
-  /** Radio de las esquinas (por defecto, el de la captura en el plano pantalla; 0 a todo el cuadro en completa). */
+  /** Radio de las esquinas (por defecto, el de la captura en el plano pantalla; 0 a todo el cuadro en sin_presentador). */
   radio?: number;
   /** Lo que se ve cuando la toma no tiene pantalla.mov y no es maqueta (p. ej. la animática de una toma solo con voz). */
   vacio?: React.ReactNode;
@@ -517,7 +517,7 @@ export const IndicadorRitmo: React.FC<{segmento: Segmento}> = ({segmento}) => {
   const deClip = (): TramoRitmo | undefined => {
     for (const p of segmento.piezas) {
       if (!p.pantalla?.tramos?.length || frame < p.desde || frame >= p.desde + p.duracion) continue;
-      const enPlano = (segmento.composicion ?? []).some((c) => c.pieza === p.id && (c.composicion === 'pantalla' || c.composicion === 'completa') && c.desde <= frame && frame < c.desde + c.duracion);
+      const enPlano = (segmento.composicion ?? []).some((c) => c.pieza === p.id && (c.composicion === 'pantalla' || c.composicion === 'sin_presentador') && c.desde <= frame && frame < c.desde + c.duracion);
       if (!enPlano) continue;
       const x = p.pantalla.tramos.find((r) => r.factor >= 1.5 && p.desde + r.desde <= frame && frame < p.desde + r.desde + r.duracion);
       if (x) return {...x, desde: p.desde + x.desde, factor: Math.round(x.factor * 10) / 10};

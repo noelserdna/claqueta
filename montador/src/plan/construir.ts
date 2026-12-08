@@ -1,9 +1,11 @@
 import {clasificar, esVideo, resolverSolapes, TIPOS_ADMITIDOS, vaAntesDeLaVoz} from './carriles';
 import {aIntervalos, codigoCercado, lenguajeDe, lineasDeNota, versionDeCodigo} from './codigo';
 import {
-  aCompleta,
+  aSinPresentador,
+  ALIAS_SIN_PRESENTADOR,
   anticiparTransiciones,
-  completaSiZoomsJuntos,
+  SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S,
+  sinPresentadorSiZoomsJuntos,
   composicionBase,
   composicionDePieza,
   esCaptura,
@@ -76,14 +78,17 @@ const PIEZA_POR_DEFECTO_S = 4;
 /** Tope de lo que se enseña una acción en la animática. */
 const ACCION_MAXIMO_S = 6;
 
-/** ¿Pide el plano `completa` (la pantalla a todo el cuadro, sin presentador)? */
-const esCompleta = (plano: unknown): boolean => normalizar(String(plano ?? '')) === 'completa';
+/** ¿Es el nombre antiguo del plano `sin_presentador` («completa»)? Se acepta como alias, con aviso en las notas. */
+const esAlias = (plano: unknown): boolean => normalizar(String(plano ?? '')) === ALIAS_SIN_PRESENTADOR;
+
+/** ¿Pide el plano `sin_presentador` (la pantalla a todo el cuadro, sin presentador)? */
+const esSinPresentador = (plano: unknown): boolean => normalizar(String(plano ?? '')) === 'sin_presentador' || esAlias(plano);
 
 const aPlano = (plano: string, avisar: (m: string) => void): Plano => {
   const p = normalizar(plano).replace('á', 'a');
   if (p === 'camara' || p === 'pantalla' || p === 'demo') return p;
-  // `completa` es la pantalla de la toma a todo el cuadro: de fondo, la pantalla.
-  if (p === 'completa') return 'pantalla';
+  // `sin_presentador` es la pantalla de la toma a todo el cuadro: de fondo, la pantalla.
+  if (p === 'sin_presentador' || p === ALIAS_SIN_PRESENTADOR) return 'pantalla';
   avisar(`plano «${plano}» desconocido: se trata como cámara`);
   return 'camara';
 };
@@ -151,7 +156,7 @@ const construirSegmento = (
     pausa_max_s?: number | null;
     /** false: vídeo sin presentador. */
     presentador?: boolean;
-    completa_si_zooms_juntos_s?: number | null;
+    sin_presentador_si_zooms_juntos_s?: number | null;
   },
   avisarPlan: (m: string) => void,
 ): Omit<Segmento, 'desde'> => {
@@ -161,6 +166,13 @@ const construirSegmento = (
   const tiempos = entrada?.tiempos ?? tiemposEstimados(toma, o.palabras_por_segundo);
   const plano = aPlano(String(toma.plano), avisar);
   const notas: string[] = [];
+  // Nombre antiguo del plano: «completa» se acepta como `sin_presentador`, con aviso.
+  const conAlias = [
+    ...(esAlias(toma.plano) ? ['plano'] : []),
+    ...(toma.cambios_plano ?? []).flatMap((c, k) => (esAlias(c.plano) ? [`cambios_plano[${k}].plano`] : [])),
+    ...(toma.piezas ?? []).flatMap((p) => (esAlias(p.plano) ? [`pieza ${p.id}: plano`] : [])),
+  ];
+  for (const donde of conAlias) notas.push(`${donde} «${ALIAS_SIN_PRESENTADOR}» ahora se llama «sin_presentador» (se acepta el nombre antiguo)`);
 
   // El veredicto solo informa: lo que el presentador marca como bueno es bueno (no frena ni descarta nada).
   if (reales && tiempos.veredicto && tiempos.veredicto !== 'ok') notas.push(`el procesador la dejó como «${tiempos.veredicto}» (solo informa)`);
@@ -501,19 +513,19 @@ const construirSegmento = (
     .map((c) => ({
       desde: entradaDeFrase(c.tras_frase, 'cambio de plano', true, c.tras_dicho),
       plano: aPlano(String(c.plano), avisar),
-      ...(esCompleta(c.plano) ? {completa: true as const} : {}),
+      ...(esSinPresentador(c.plano) ? {sin_presentador: true as const} : {}),
     }))
     .filter((c) => c.desde > 0 && c.desde < duracion)
     .sort((a, b) => a.desde - b.desde);
-  const cortes: Array<{desde: number; plano: Plano; completa?: true}> = [
-    {desde: 0, plano: sinPantalla ? ('camara' as Plano) : plano, ...(esCompleta(toma.plano) ? {completa: true as const} : {})},
+  const cortes: Array<{desde: number; plano: Plano; sin_presentador?: true}> = [
+    {desde: 0, plano: sinPantalla ? ('camara' as Plano) : plano, ...(esSinPresentador(toma.plano) ? {sin_presentador: true as const} : {})},
     ...cambios.map((c) => (sinPantalla && c.plano !== 'camara' ? {...c, plano: 'camara' as Plano} : c)),
   ];
   const fondo: TramoFondo[] = cortes
-    .map((c, k) => ({desde: c.desde, duracion: (cortes[k + 1]?.desde ?? duracion) - c.desde, plano: c.plano, ...(c.completa ? {completa: c.completa} : {})}))
+    .map((c, k) => ({desde: c.desde, duracion: (cortes[k + 1]?.desde ?? duracion) - c.desde, plano: c.plano, ...(c.sin_presentador ? {sin_presentador: c.sin_presentador} : {})}))
     .filter((t) => t.duracion > 0)
     // Vídeo sin presentador: todo el fondo es la pantalla de la toma a todo el cuadro (también en tomas de cámara).
-    .map((t) => (sinPresentador ? {...t, plano: t.plano === 'camara' ? ('pantalla' as Plano) : t.plano, completa: true as const} : t));
+    .map((t) => (sinPresentador ? {...t, plano: t.plano === 'camara' ? ('pantalla' as Plano) : t.plano, sin_presentador: true as const} : t));
 
   // 6. Clips: cada pista empieza donde le toca según su desfase (contrato §6).
   const pistas = entrada?.ficha?.pistas;
@@ -573,8 +585,8 @@ const construirSegmento = (
   const baseEn = (f: number): Composicion => composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano});
   for (const p of piezas) {
     const c = composicionDePieza(p, especialesHoja(p, piezasHoja)?.plano, baseEn(p.desde));
-    // Sin presentador, lo que pedía cámara, dividido, dato o pantalla va en completa (sin tarjeta).
-    p.composicion = sinPresentador ? aCompleta(c) : c;
+    // Sin presentador, lo que pedía cámara, dividido, dato o pantalla va en sin_presentador (sin tarjeta).
+    p.composicion = sinPresentador ? aSinPresentador(c) : c;
   }
   // Dos piezas a pantalla completa separadas por un hueco corto: la primera aguanta hasta la segunda,
   // para que no asome el fondo un instante entre ambas.
@@ -594,19 +606,19 @@ const construirSegmento = (
     piezas,
     (f) => {
       const c = composicionBase(fondo.find((t) => t.desde <= f && f < t.desde + t.duracion) ?? {plano});
-      return c === 'pantalla' || c === 'completa';
+      return c === 'pantalla' || c === 'sin_presentador';
     },
     Math.round(MINIMO_TROZO_S * fps),
   );
   piezas.splice(0, piezas.length, ...reparto.piezas);
   notas.push(...reparto.notas);
-  // Sin presentador, el glosario grande del hueco también va en completa.
-  if (sinPresentador) for (const p of piezas) p.composicion = aCompleta(p.composicion ?? null);
+  // Sin presentador, el glosario grande del hueco también va en sin_presentador.
+  if (sinPresentador) for (const p of piezas) p.composicion = aSinPresentador(p.composicion ?? null);
   let composicion = tramosDeComposicion(duracion, fondo, piezas, o.esquinas?.length ? o.esquinas : ESQUINAS);
-  // Regla automática (apagada por defecto): cambios de la tarjeta muy seguidos → lo de en medio, en completa.
-  const umbralZooms = o.completa_si_zooms_juntos_s;
+  // Regla automática (encendida por defecto a 2,5 s; null la apaga): cambios de la tarjeta muy seguidos → lo de en medio, en sin_presentador.
+  const umbralZooms = o.sin_presentador_si_zooms_juntos_s;
   if (!sinPresentador && typeof umbralZooms === 'number' && umbralZooms > 0) {
-    const r = completaSiZoomsJuntos(composicion, piezas, Math.round(umbralZooms * fps));
+    const r = sinPresentadorSiZoomsJuntos(composicion, piezas, Math.round(umbralZooms * fps));
     composicion = r.tramos;
     notas.push(...r.notas);
   }
@@ -840,7 +852,9 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
         transicion: opciones.transicion,
         pausa_max_s,
         presentador,
-        completa_si_zooms_juntos_s: opciones.completa_si_zooms_juntos_s ?? null,
+        // Sin decirlo, la regla va encendida (SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S); null o 0 la apagan.
+        sin_presentador_si_zooms_juntos_s:
+          opciones.sin_presentador_si_zooms_juntos_s === undefined ? SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S : opciones.sin_presentador_si_zooms_juntos_s,
       },
       avisar,
     );

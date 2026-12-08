@@ -2,7 +2,16 @@
 // Funciones puras. Ver docs/MONTAJE.md §3.
 import type {Composicion, Esquina, MarcaPlan, PiezaPlan, Region, TramoComposicion, TramoFondo} from './tipos';
 
-export const COMPOSICIONES: readonly Composicion[] = ['camara', 'dividido', 'pantalla', 'dato', 'completa'];
+export const COMPOSICIONES: readonly Composicion[] = ['camara', 'dividido', 'pantalla', 'dato', 'sin_presentador'];
+/**
+ * Regla de los zooms juntos (segundos): viene encendida a 2,5 s. Un tema la apaga con
+ * `transiciones.sin_presentador_si_zooms_juntos_s: null`; en `construirPlan`, la opción a null.
+ */
+export const SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S = 2.5;
+
+/** Nombre antiguo del plano `sin_presentador`: se acepta en la hoja como alias (con aviso en las notas). */
+export const ALIAS_SIN_PRESENTADOR = 'completa';
+
 export const ESQUINAS: readonly Esquina[] = ['abajo-derecha', 'abajo-izquierda', 'arriba-derecha', 'arriba-izquierda'];
 
 /** «49 % · no ha comenzado», «3× · más rápido», «1,2 M · tokens»: una línea de dato. */
@@ -15,7 +24,8 @@ export const esDato = (texto: string): boolean => {
 };
 
 const aComposicion = (v: unknown): Composicion | null => {
-  const s = String(v ?? '').toLowerCase().replace('á', 'a');
+  const s = String(v ?? '').trim().toLowerCase().replace('á', 'a');
+  if (s === ALIAS_SIN_PRESENTADOR) return 'sin_presentador';
   return (COMPOSICIONES as readonly string[]).includes(s) ? (s as Composicion) : null;
 };
 
@@ -83,21 +93,21 @@ export const elegirEsquina = (marcas: Pick<MarcaPlan, 'region'>[], zoom: Region 
 
 /**
  * Plano de partida de cada tramo de fondo: la toma de cámara, en cámara; la de pantalla o demo, en pantalla; un tramo
- * marcado `completa` (cambio de plano a `completa` o vídeo sin presentador), en completa.
+ * marcado `sin_presentador` (cambio de plano a `sin_presentador` o vídeo sin presentador), en sin_presentador.
  */
-export const composicionBase = (t: Pick<TramoFondo, 'plano'> & {completa?: boolean}): Composicion =>
-  t.completa ? 'completa' : t.plano === 'camara' ? 'camara' : 'pantalla';
+export const composicionBase = (t: Pick<TramoFondo, 'plano'> & {sin_presentador?: boolean}): Composicion =>
+  t.sin_presentador ? 'sin_presentador' : t.plano === 'camara' ? 'camara' : 'pantalla';
 
 /**
- * ¿Enseña la pieza la captura (la pantalla de la toma o un recurso)? En `pantalla`, siempre; en `completa`, si es una
- * escena de pantalla o recurso (una slide en `completa` va en el hueco, que entonces es todo el cuadro).
+ * ¿Enseña la pieza la captura (la pantalla de la toma o un recurso)? En `pantalla`, siempre; en `sin_presentador`, si es una
+ * escena de pantalla o recurso (una slide en `sin_presentador` va en el hueco, que entonces es todo el cuadro).
  */
 export const esCaptura = (p: {composicion?: Composicion | null; escena?: string}): boolean =>
-  p.composicion === 'pantalla' || (p.composicion === 'completa' && (p.escena === 'pantalla' || p.escena === 'recurso'));
+  p.composicion === 'pantalla' || (p.composicion === 'sin_presentador' && (p.escena === 'pantalla' || p.escena === 'recurso'));
 
-/** ¿Se pinta la slide como dato (cifra enorme + infografía)? En el plano dato o, en completa, si trae líneas de dato. */
+/** ¿Se pinta la slide como dato (cifra enorme + infografía)? En el plano dato o, en sin_presentador, si trae líneas de dato. */
 export const pintaComoDato = (p: Pick<PiezaPlan, 'composicion' | 'escena' | 'texto'>): boolean =>
-  p.escena === 'slide' && (p.composicion === 'dato' || (p.composicion === 'completa' && esDato(p.texto ?? '')));
+  p.escena === 'slide' && (p.composicion === 'dato' || (p.composicion === 'sin_presentador' && esDato(p.texto ?? '')));
 
 /**
  * Tramos de composición de un segmento: el plano base de cada tramo de fondo, con encima el que pide cada pieza
@@ -192,14 +202,14 @@ export const anticiparTransiciones = (
 };
 
 /**
- * Regla automática (opcional, apagada por defecto): cambios de plano muy seguidos. Cada vez que la tarjeta del
+ * Regla automática (encendida por defecto a 2,5 s; se apaga con null): cambios de plano muy seguidos. Cada vez que la tarjeta del
  * presentador cambia de sitio o de tamaño es un «zoom» (crece, encoge, cambia de esquina); si dos o más caen a menos
- * de `umbral` fotogramas uno de otro, lo de en medio (salvo la cámara a pantalla completa) se monta en `completa`:
+ * de `umbral` fotogramas uno de otro, lo de en medio (salvo la cámara a pantalla completa) se monta en `sin_presentador`:
  * la tarjeta sale una vez con un fundido y el contenido se sucede a pantalla completa, en vez de encadenar zooms.
  * Cambia `tramos` y la composición de las piezas que mandan en ellos, en su sitio. Devuelve los tramos (fundidos los
  * que quedan iguales seguidos) y notas de lo que ha cambiado.
  */
-export const completaSiZoomsJuntos = (
+export const sinPresentadorSiZoomsJuntos = (
   tramos: TramoComposicion[],
   piezas: Array<Pick<PiezaPlan, 'id' | 'composicion'>>,
   umbral: number,
@@ -215,25 +225,25 @@ export const completaSiZoomsJuntos = (
     if (g && tramos[k].desde - tramos[g[g.length - 1]].desde < umbral) g.push(k);
     else grupos.push([k]);
   }
-  const piezasACompleta = new Set<PiezaPlan['id']>();
-  const tramosACompleta = new Set<TramoComposicion>();
+  const piezasASinPresentador = new Set<PiezaPlan['id']>();
+  const tramosASinPresentador = new Set<TramoComposicion>();
   for (const g of grupos) {
     if (g.length < 2) continue;
     // Los tramos entre el primer cambio y el último (el último cambio es la salida del grupo).
     for (let k = g[0]; k < g[g.length - 1]; k++) {
       const t = tramos[k];
-      if (t.composicion === 'camara' || t.composicion === 'completa') continue;
-      tramosACompleta.add(t);
-      if (t.pieza !== null) piezasACompleta.add(t.pieza);
+      if (t.composicion === 'camara' || t.composicion === 'sin_presentador') continue;
+      tramosASinPresentador.add(t);
+      if (t.pieza !== null) piezasASinPresentador.add(t.pieza);
     }
   }
-  if (!tramosACompleta.size) return {tramos, notas};
-  // Una pieza que pasa a completa, pasa entera (todos sus tramos), para que su plano y el del tramo cuadren.
-  for (const t of tramos) if ((t.pieza !== null && piezasACompleta.has(t.pieza)) || tramosACompleta.has(t)) t.composicion = 'completa';
+  if (!tramosASinPresentador.size) return {tramos, notas};
+  // Una pieza que pasa a sin_presentador, pasa entera (todos sus tramos), para que su plano y el del tramo cuadren.
+  for (const t of tramos) if ((t.pieza !== null && piezasASinPresentador.has(t.pieza)) || tramosASinPresentador.has(t)) t.composicion = 'sin_presentador';
   for (const p of piezas) {
-    if (!piezasACompleta.has(p.id) || !p.composicion) continue;
-    notas.push(`pieza ${p.id}: cambios de plano muy seguidos; va en completa (${p.composicion} → completa)`);
-    p.composicion = 'completa';
+    if (!piezasASinPresentador.has(p.id) || !p.composicion) continue;
+    notas.push(`pieza ${p.id}: cambios de plano muy seguidos; va en sin_presentador (${p.composicion} → sin_presentador)`);
+    p.composicion = 'sin_presentador';
   }
   const fundidos: TramoComposicion[] = [];
   for (const t of tramos) {
@@ -245,10 +255,10 @@ export const completaSiZoomsJuntos = (
 };
 
 /**
- * Vídeo sin presentador: toda pieza que cambia el plano (cámara, dividido, dato, pantalla) va en `completa`, sin
+ * Vídeo sin presentador: toda pieza que cambia el plano (cámara, dividido, dato, pantalla) va en `sin_presentador`, sin
  * tarjeta; las que van encima sin cambiar el plano (rótulos, fichas de glosario) se quedan como están.
  */
-export const aCompleta = (c: Composicion | null): Composicion | null => (c ? 'completa' : null);
+export const aSinPresentador = (c: Composicion | null): Composicion | null => (c ? 'sin_presentador' : null);
 
 // --- reparto del cuadro entre piezas que se pisarían ------------------------------------------------
 

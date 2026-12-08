@@ -107,7 +107,7 @@ El formato exacto está en [`docs/CONTRATO.md`](docs/CONTRATO.md) (guion, carpet
    y `claqueta-parchear.py` los pega en el vídeo en un fotograma clave, sin recodificar el resto.
 
 **Sin presentador.** Un vídeo puede ir entero sin presentador (`"presentador": false` en la hoja o en `tema.json`) o
-tener tramos a pantalla completa (`"plano": "completa"`). Si la voz ya existe (generada o grabada aparte), la hoja
+tener tramos a pantalla completa (`"plano": "sin_presentador"`). Si la voz ya existe (generada o grabada aparte), la hoja
 lo dice con `"voz_existente": "voz/a01/toma-{nn}.mp3"`: el prompter graba solo la pantalla mientras suena ese audio
 (también sin interfaz, con `prompter/claqueta-grabar-voz.mjs`). Ver `docs/MONTAJE.md` §3 y `docs/CONTRATO.md` §2.
 

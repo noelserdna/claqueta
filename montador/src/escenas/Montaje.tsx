@@ -57,13 +57,13 @@ const SegmentoVista: React.FC<{segmento: Segmento; plan: Plan}> = ({segmento, pl
   const tarjeta = tarjetaEn(estado, tema);
   // La captura se desvanece al salir; al entrar, aparece cuando la tarjeta ya está quieta (no entra debajo de ella).
   const verPantalla = opacidadPantalla(segmento, frame, tema);
-  // La captura: en el plano pantalla, con su margen; en completa, todo el cuadro (y entre ambos crece o encoge).
+  // La captura: en el plano pantalla, con su margen; en sin_presentador, todo el cuadro (y entre ambos crece o encoge).
   const areaCaptura = areaCapturaEn(segmento, frame, tema);
-  const margenCompleta = tema.planos.completa.margen;
+  const margenSinPresentador = tema.planos.sin_presentador.margen;
   const radioCaptura = (() => {
     const radio = tema.radio.tarjeta * 0.6;
-    if (margenCompleta > 0) return radio;
-    // A sangre en completa: sin esquinas redondeadas (las va perdiendo mientras crece).
+    if (margenSinPresentador > 0) return radio;
+    // A sangre en sin_presentador: sin esquinas redondeadas (las va perdiendo mientras crece).
     const m = tema.planos.pantalla.margen;
     return m > 0 ? radio * Math.min(1, Math.max(0, areaCaptura.x / m)) : 0;
   })();

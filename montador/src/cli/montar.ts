@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {combinarRegiones, construirPlan} from '../plan';
 import type {Montaje, Plan, Regiones} from '../plan';
-import {opcionesPlanDelTema, resolverTema} from '../escenas/tema';
+import {avisosTema, opcionesPlanDelTema, resolverTema} from '../escenas/tema';
 import {escribirTextosWeb, paraWeb} from './web';
 import {resumenVerificacion, verificarPlan} from '../escenas/verificar';
 import type {TemaProyecto} from '../escenas/tema';
@@ -197,7 +197,7 @@ const main = async () => {
   } catch (e) {
     return fallo((e as Error).message);
   }
-  plan.avisos.unshift(...avisosRegiones, ...avisosDisco);
+  plan.avisos.unshift(...avisosTema(tema), ...avisosRegiones, ...avisosDisco);
   plan.avisos.push(...(await colorearCodigo(plan, temaResuelto.color.codigo, typeof tema?.shiki === 'string' ? tema.shiki : null)));
   if (plan.maqueta && !o.maqueta) {
     resumen(plan);

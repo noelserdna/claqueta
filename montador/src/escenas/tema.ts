@@ -1,6 +1,7 @@
 // El aspecto de las escenas. Lo marca el PROYECTO con su `tema.json` (ver docs/MONTAJE.md);
 // si el proyecto no trae tema, se usa el de Claqueta, que es este de aquí abajo.
 // Todo son funciones puras: tema.json → Tema.
+import {SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S} from '../plan/composicion';
 
 export interface Estilo {
   /** Tamaño en píxeles sobre un cuadro de 1080 de alto. */
@@ -32,8 +33,8 @@ export interface Planos {
     /** Hueco libre junto al presentador para un elemento gráfico: [x, y, ancho, alto]. */
     hueco: [number, number, number, number];
   };
-  /** Plano `completa` (sin presentador): la captura ocupa todo el cuadro, con este margen en px (0 = a sangre). */
-  completa: {margen: number};
+  /** Plano `sin_presentador`: la captura ocupa todo el cuadro, sin tarjeta, con este margen en px (0 = a sangre). */
+  sin_presentador: {margen: number};
   fondo: {brillo: boolean; reticula: boolean};
 }
 
@@ -42,6 +43,11 @@ export interface Tema {
   /** Logotipo (ruta en la carpeta pública), arriba a la derecha en todo el vídeo. */
   logo: string | null;
   planos: Planos;
+  /** Reglas automáticas de transición (docs/MONTAJE.md §3). */
+  transiciones: {
+    /** Cambios de la tarjeta a menos de estos segundos → lo de en medio, en `sin_presentador`. null = apagada. */
+    sin_presentador_si_zooms_juntos_s: number | null;
+  };
   color: {
     /** Detrás de todo (bandas al encajar una pantalla que no es 16:9). */
     fondo: string;
@@ -99,9 +105,11 @@ export const TEMA_POR_DEFECTO: Tema = {
     dividido: {contenido: 0.6, tarjeta: [0.625, 0.1, 0.335, 0.8]},
     pantalla: {margen: 40, tarjeta: {ancho: 0.2, aspecto: 0.8, margen: 40}, esquinas: ['abajo-derecha', 'abajo-izquierda', 'arriba-derecha', 'arriba-izquierda']},
     camara: {hueco: [0.05, 0.12, 0.3, 0.6]},
-    completa: {margen: 0},
+    sin_presentador: {margen: 0},
     fondo: {brillo: true, reticula: true},
   },
+  // La regla de los zooms juntos viene encendida (2,5 s); un tema la apaga con null.
+  transiciones: {sin_presentador_si_zooms_juntos_s: SIN_PRESENTADOR_SI_ZOOMS_JUNTOS_S},
   color: {
     fondo: '#0B0E12',
     papel: '#11161D',
@@ -168,8 +176,8 @@ export interface TemaProyecto {
   nodos?: {nombre: string; fondo: string; borde: string}[];
   /** Ruta del logotipo, relativa al proyecto. */
   logo?: string;
-  /** Proporciones de los planos: cualquier trozo de `Planos`. */
-  planos?: DeepPartial<Planos>;
+  /** Proporciones de los planos: cualquier trozo de `Planos` (`completa`, nombre antiguo de `sin_presentador`, vale). */
+  planos?: DeepPartial<Planos> & {completa?: {margen?: number}};
   tipografia?: {
     familia?: string;
     fuente_google?: string;
@@ -184,7 +192,12 @@ export interface TemaProyecto {
   presentador?: boolean;
   /** Reglas automáticas de transición. Ver docs/MONTAJE.md §3. */
   transiciones?: {
-    /** Si dos o más cambios de plano caen a menos de estos segundos, lo de en medio va en `completa`. null = apagada. */
+    /**
+     * Si dos o más cambios de plano caen a menos de estos segundos, lo de en medio va en `sin_presentador`.
+     * Sin decirlo, 2,5 s; null (o 0) = apagada.
+     */
+    sin_presentador_si_zooms_juntos_s?: number | null;
+    /** Nombre antiguo de `sin_presentador_si_zooms_juntos_s` (se acepta, con aviso). */
     completa_si_zooms_juntos_s?: number | null;
   };
   [otro: string]: unknown;
@@ -245,8 +258,9 @@ const mezclarProfundo = <T,>(base: T, extra: unknown): T => {
  * Convierte el `tema.json` de un proyecto en el tema que usan las escenas.
  * Lo que el proyecto no diga se queda como en el tema por defecto.
  */
-export const resolverTema = (p: TemaProyecto | null | undefined): Tema => {
-  if (!p || typeof p !== 'object') return TEMA_POR_DEFECTO;
+export const resolverTema = (proyecto: TemaProyecto | null | undefined): Tema => {
+  if (!proyecto || typeof proyecto !== 'object') return TEMA_POR_DEFECTO;
+  const p = sinAliasTema(proyecto).tema;
   const d = TEMA_POR_DEFECTO;
   const modo = p.modo === 'claro' ? 'claro' : 'oscuro';
   const papel = p.papel?.[modo] ?? {};
@@ -316,8 +330,48 @@ export const resolverTema = (p: TemaProyecto | null | undefined): Tema => {
     estilo,
     logo: typeof p.logo === 'string' && p.logo && !p.logo.includes('..') ? `proyecto/${p.logo.replace(/^\.?\//, '')}` : null,
     planos: mezclarProfundo(d.planos, p.planos),
+    transiciones: {sin_presentador_si_zooms_juntos_s: umbralZooms(p)},
   };
   return mezclarProfundo(tema, p.montador);
+};
+
+type Objeto = Record<string, unknown>;
+const esObjeto = (v: unknown): v is Objeto => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** `planos.completa` → `planos.sin_presentador` (nombre antiguo del plano), sin pisar el nuevo si vienen los dos. */
+const planosSinAlias = (planos: unknown, donde: string, avisos: string[]): unknown => {
+  if (!esObjeto(planos) || !('completa' in planos)) return planos;
+  const {completa, ...resto} = planos;
+  avisos.push(`tema: «${donde}.completa» ahora se llama «${donde}.sin_presentador» (se acepta el nombre antiguo)`);
+  return {...resto, sin_presentador: esObjeto(resto.sin_presentador) ? {...(completa as Objeto), ...resto.sin_presentador} : completa};
+};
+
+/**
+ * Nombres antiguos del tema.json (el plano se llamaba `completa`): `planos.completa`, `montador.planos.completa` y
+ * `transiciones.completa_si_zooms_juntos_s` se aceptan como alias del nombre nuevo, con un aviso.
+ */
+export const sinAliasTema = (p: TemaProyecto): {tema: TemaProyecto; avisos: string[]} => {
+  const avisos: string[] = [];
+  const tema: TemaProyecto = {...p};
+  if (p.planos !== undefined) tema.planos = planosSinAlias(p.planos, 'planos', avisos) as TemaProyecto['planos'];
+  if (esObjeto(p.montador) && 'planos' in p.montador) {
+    tema.montador = {...p.montador, planos: planosSinAlias(p.montador.planos, 'montador.planos', avisos)} as TemaProyecto['montador'];
+  }
+  const tr = p.transiciones;
+  if (esObjeto(tr) && 'completa_si_zooms_juntos_s' in tr) {
+    const {completa_si_zooms_juntos_s: antiguo, ...resto} = tr;
+    avisos.push('tema: «transiciones.completa_si_zooms_juntos_s» ahora se llama «transiciones.sin_presentador_si_zooms_juntos_s» (se acepta el nombre antiguo)');
+    tema.transiciones = 'sin_presentador_si_zooms_juntos_s' in resto ? resto : {...resto, sin_presentador_si_zooms_juntos_s: antiguo};
+  }
+  return {tema, avisos};
+};
+
+/** Umbral de la regla de los zooms juntos: lo que diga el tema (null o 0 la apagan) o, sin decirlo, el de por defecto. */
+const umbralZooms = (p: TemaProyecto): number | null => {
+  const tr = p.transiciones;
+  if (!esObjeto(tr) || !('sin_presentador_si_zooms_juntos_s' in tr)) return TEMA_POR_DEFECTO.transiciones.sin_presentador_si_zooms_juntos_s;
+  const n = tr.sin_presentador_si_zooms_juntos_s;
+  return typeof n === 'number' && n > 0 ? n : null;
 };
 
 /** Fondo CSS de las piezas «de marca»: el degradado si lo hay; si no, el color de énfasis. */
@@ -337,10 +391,13 @@ export const css = (tema: Tema, nombre: keyof Tema['estilo'], tam?: number): Rec
 };
 
 /** Lo que el tema.json decide del plan (no del aspecto): si hay presentador y la regla de los zooms juntos. */
-export const opcionesPlanDelTema = (p: TemaProyecto | null | undefined): {presentador?: boolean; completa_si_zooms_juntos_s?: number | null} => {
-  const n = p?.transiciones?.completa_si_zooms_juntos_s;
+export const opcionesPlanDelTema = (p: TemaProyecto | null | undefined): {presentador?: boolean; sin_presentador_si_zooms_juntos_s: number | null} => {
+  const tema = p && typeof p === 'object' ? sinAliasTema(p).tema : {};
   return {
-    ...(typeof p?.presentador === 'boolean' ? {presentador: p.presentador} : {}),
-    ...(typeof n === 'number' && n > 0 ? {completa_si_zooms_juntos_s: n} : {}),
+    ...(typeof tema.presentador === 'boolean' ? {presentador: tema.presentador} : {}),
+    sin_presentador_si_zooms_juntos_s: umbralZooms(tema),
   };
 };
+
+/** Avisos del tema.json para el plan (nombres antiguos que se aceptan como alias). */
+export const avisosTema = (p: TemaProyecto | null | undefined): string[] => (p && typeof p === 'object' ? sinAliasTema(p).avisos : []);

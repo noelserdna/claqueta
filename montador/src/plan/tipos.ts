@@ -25,7 +25,7 @@ export interface PiezaMontaje {
   solo_variante?: string | null;
   /** Qué hacer sobre la grabación de pantalla o el recurso (zoom, marcas, tapar, código). Ver docs/MONTAJE.md §6. */
   pantalla?: PantallaMontaje | null;
-  /** Fuerza el plano de composición: `camara`, `dividido`, `pantalla`, `dato` o `completa` (sin presentador). */
+  /** Fuerza el plano de composición: `camara`, `dividido`, `pantalla`, `dato` o `sin_presentador` (`completa`, nombre antiguo, vale). */
   plano?: string | null;
   /** La pieza sale cuando acaba esta frase de la toma (manda sobre `duracion_s`). */
   sale_en_frase?: string | null;
@@ -199,7 +199,7 @@ export interface TomaMontaje {
   /** Texto libre (queda como nota hasta que tenga región) o una región que tapar. */
   tapar?: Array<string | TaparMontaje>;
   acelerar?: AcelerarMontaje[];
-  /** `plano` puede ser también `completa`: desde ahí, la pantalla de la toma ocupa todo el cuadro, sin presentador. */
+  /** `plano` puede ser también `sin_presentador`: desde ahí, la pantalla de la toma ocupa todo el cuadro, sin presentador. */
   cambios_plano?: {tras_frase: string | null; tras_dicho?: string | null; plano: Plano | string}[];
   /** Pausa más larga que se deja dentro de la toma (s); lo que pase se corta. null = no se corta. Manda sobre la del vídeo. */
   pausa_max_s?: number | null;
@@ -220,7 +220,7 @@ export interface Montaje {
   /** Pausa más larga dentro de las tomas (s); lo que pase se corta, disimulado. null = no se corta. */
   pausa_max_s?: number | null;
   /**
-   * false: vídeo entero sin presentador (todo en el plano `completa`, sin tarjeta). Manda sobre el `presentador`
+   * false: vídeo entero sin presentador (todo en el plano `sin_presentador`, sin tarjeta). Manda sobre el `presentador`
    * del tema. Ver docs/MONTAJE.md §3.
    */
   presentador?: boolean | null;
@@ -357,10 +357,11 @@ export interface OpcionesPlan {
   /** false: vídeo sin presentador (el `presentador` del tema.json). La hoja (`Montaje.presentador`) manda sobre esto. */
   presentador?: boolean | null;
   /**
-   * Regla automática (el `transiciones.completa_si_zooms_juntos_s` del tema): si dos o más cambios de la tarjeta del
-   * presentador caen a menos de estos segundos, lo de en medio se monta en `completa`. null/0 = apagada (por defecto).
+   * Regla automática (el `transiciones.sin_presentador_si_zooms_juntos_s` del tema): si dos o más cambios de la tarjeta del
+   * presentador caen a menos de estos segundos, lo de en medio se monta en `sin_presentador`. Sin decirlo, 2,5 s;
+   * null/0 = apagada.
    */
-  completa_si_zooms_juntos_s?: number | null;
+  sin_presentador_si_zooms_juntos_s?: number | null;
 }
 
 // --- salida -------------------------------------------------------------------
@@ -409,7 +410,7 @@ export interface PiezaPlan {
 }
 
 /** Planos de composición (docs/MONTAJE.md §3). */
-export type Composicion = 'camara' | 'dividido' | 'pantalla' | 'dato' | 'completa';
+export type Composicion = 'camara' | 'dividido' | 'pantalla' | 'dato' | 'sin_presentador';
 export type Esquina = 'abajo-derecha' | 'abajo-izquierda' | 'arriba-derecha' | 'arriba-izquierda';
 
 export interface TramoComposicion {
@@ -545,8 +546,8 @@ export interface TramoFondo {
   desde: number;
   duracion: number;
   plano: Plano;
-  /** Plano `completa`: la pantalla de la toma ocupa todo el cuadro y no hay tarjeta del presentador. */
-  completa?: true;
+  /** Plano `sin_presentador`: la pantalla de la toma ocupa todo el cuadro y no hay tarjeta del presentador. */
+  sin_presentador?: true;
 }
 
 export interface AccionPlan {
@@ -577,7 +578,7 @@ export interface Segmento {
   solo_voz?: boolean;
   /** true si la toma se grabó y su toma.json no trae pista de cámara: no se dibuja el hueco de la cámara. */
   sin_camara?: boolean;
-  /** true si el vídeo va sin presentador (`presentador: false`): todo en `completa`, la cámara no se pinta ni se pide. */
+  /** true si el vídeo va sin presentador (`presentador: false`): todo en `sin_presentador`, la cámara no se pinta ni se pide. */
   sin_presentador?: boolean;
   frases: FrasePlan[];
   piezas: PiezaPlan[];
