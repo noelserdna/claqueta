@@ -1,0 +1,3255 @@
+{
+ "maqueta": {
+  "plan": {
+   "version": 1,
+   "video": "demo",
+   "codigo": "demo",
+   "titulo": "Claqueta en un minuto",
+   "fps": 30,
+   "ancho": 1920,
+   "alto": 1080,
+   "duracion": 1170,
+   "duracion_s": 39,
+   "maqueta": true,
+   "marcadores": true,
+   "subtitulos": false,
+   "segmentos": [
+    {
+     "toma": 1,
+     "bloque": "Gancho",
+     "plano": "camara",
+     "duracion": 300,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 10
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "plano": "camara"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Hola, esto es Claqueta.",
+       "desde": 0,
+       "hasta": 55,
+       "palabras": [
+        {
+         "w": "Hola,",
+         "desde": 0,
+         "hasta": 12
+        },
+        {
+         "w": "esto",
+         "desde": 12,
+         "hasta": 24
+        },
+        {
+         "w": "es",
+         "desde": 24,
+         "hasta": 30
+        },
+        {
+         "w": "Claqueta.",
+         "desde": 30,
+         "hasta": 55
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Un prompter que graba UNA toma cada vez.",
+       "desde": 55,
+       "hasta": 164,
+       "palabras": [
+        {
+         "w": "Un",
+         "desde": 55,
+         "hasta": 61
+        },
+        {
+         "w": "prompter",
+         "desde": 61,
+         "hasta": 89
+        },
+        {
+         "w": "que",
+         "desde": 89,
+         "hasta": 99
+        },
+        {
+         "w": "graba",
+         "desde": 99,
+         "hasta": 116
+        },
+        {
+         "w": "una",
+         "enfasis": true,
+         "desde": 116,
+         "hasta": 126
+        },
+        {
+         "w": "toma",
+         "desde": 126,
+         "hasta": 140
+        },
+        {
+         "w": "cada",
+         "desde": 140,
+         "hasta": 153
+        },
+        {
+         "w": "vez.",
+         "desde": 153,
+         "hasta": 164
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Si te equivocas, repites solo esa toma.",
+       "desde": 164,
+       "hasta": 259,
+       "palabras": [
+        {
+         "w": "Si",
+         "desde": 164,
+         "hasta": 170
+        },
+        {
+         "w": "te",
+         "desde": 170,
+         "hasta": 176
+        },
+        {
+         "w": "equivocas,",
+         "desde": 176,
+         "hasta": 204
+        },
+        {
+         "w": "repites",
+         "desde": 204,
+         "hasta": 225
+        },
+        {
+         "w": "solo",
+         "desde": 225,
+         "hasta": 238
+        },
+        {
+         "w": "esa",
+         "desde": 238,
+         "hasta": 247
+        },
+        {
+         "w": "toma.",
+         "desde": 247,
+         "hasta": 259
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "Vamos a verlo.",
+       "desde": 259,
+       "hasta": 300,
+       "palabras": [
+        {
+         "w": "Vamos",
+         "desde": 259,
+         "hasta": 278
+        },
+        {
+         "w": "a",
+         "desde": 278,
+         "hasta": 281
+        },
+        {
+         "w": "verlo.",
+         "desde": 281,
+         "hasta": 300
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 1,
+       "tipo": "slide",
+       "carril": "slide",
+       "escena": "slide",
+       "desde": 0,
+       "duracion": 90,
+       "t_s": 0,
+       "texto": "Claqueta en un minuto\nGrabar por tomas, montar sin tocar nada",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Portada: va ANTES de la voz.",
+       "antes_de_la_voz": true,
+       "composicion": "dividido"
+      },
+      {
+       "id": 2,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 55,
+       "duracion": 120,
+       "t_s": 1.83,
+       "texto": "Una toma cada vez",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 3,
+       "tipo": "glosario",
+       "carril": "glosario",
+       "escena": "glosario",
+       "desde": 164,
+       "duracion": 136,
+       "t_s": 5.47,
+       "texto": "TOMA: un trozo del guion que se graba de una vez\nGlosario · n.º 1",
+       "glosario_n": 1,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": "dividido",
+       "lugar": null
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 259,
+       "accion": "mirar",
+       "detalle": "a cámara",
+       "duracion": 41
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 90,
+       "composicion": "dividido",
+       "pieza": 1,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 90,
+       "duracion": 56,
+       "composicion": "camara",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 146,
+       "duracion": 154,
+       "composicion": "dividido",
+       "pieza": 3,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [],
+     "desde": 0
+    },
+    {
+     "toma": 2,
+     "bloque": "Bloque 1 · El guion (1/2)",
+     "plano": "pantalla",
+     "duracion": 300,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 10
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "plano": "pantalla"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Esto que ves es el guion.",
+       "desde": 0,
+       "hasta": 69,
+       "palabras": [
+        {
+         "w": "Esto",
+         "desde": 0,
+         "hasta": 15
+        },
+        {
+         "w": "que",
+         "desde": 15,
+         "hasta": 26
+        },
+        {
+         "w": "ves",
+         "desde": 26,
+         "hasta": 36
+        },
+        {
+         "w": "es",
+         "desde": 36,
+         "hasta": 44
+        },
+        {
+         "w": "el",
+         "desde": 44,
+         "hasta": 51
+        },
+        {
+         "w": "guion.",
+         "desde": 51,
+         "hasta": 69
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Cada línea es una FRASE que se lee.",
+       "desde": 69,
+       "hasta": 162,
+       "palabras": [
+        {
+         "w": "Cada",
+         "desde": 69,
+         "hasta": 83
+        },
+        {
+         "w": "línea",
+         "desde": 83,
+         "hasta": 100
+        },
+        {
+         "w": "es",
+         "desde": 100,
+         "hasta": 107
+        },
+        {
+         "w": "una",
+         "desde": 107,
+         "hasta": 117
+        },
+        {
+         "w": "frase",
+         "enfasis": true,
+         "desde": 117,
+         "hasta": 134
+        },
+        {
+         "w": "que",
+         "desde": 134,
+         "hasta": 144
+        },
+        {
+         "w": "se",
+         "desde": 144,
+         "hasta": 151
+        },
+        {
+         "w": "lee.",
+         "desde": 151,
+         "hasta": 162
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Las líneas con dos flechas son acciones.",
+       "desde": 162,
+       "hasta": 242,
+       "palabras": [
+        {
+         "w": "Las",
+         "desde": 162,
+         "hasta": 169
+        },
+        {
+         "w": "líneas",
+         "desde": 169,
+         "hasta": 184
+        },
+        {
+         "w": "con",
+         "desde": 184,
+         "hasta": 191
+        },
+        {
+         "w": "dos",
+         "desde": 191,
+         "hasta": 198
+        },
+        {
+         "w": "flechas",
+         "desde": 198,
+         "hasta": 215
+        },
+        {
+         "w": "son",
+         "desde": 215,
+         "hasta": 223
+        },
+        {
+         "w": "acciones.",
+         "desde": 223,
+         "hasta": 242
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "No se leen: se hacen.",
+       "desde": 242,
+       "hasta": 300,
+       "palabras": [
+        {
+         "w": "No",
+         "desde": 242,
+         "hasta": 250
+        },
+        {
+         "w": "se",
+         "desde": 250,
+         "hasta": 258
+        },
+        {
+         "w": "leen:",
+         "desde": 258,
+         "hasta": 273
+        },
+        {
+         "w": "se",
+         "desde": 273,
+         "hasta": 281
+        },
+        {
+         "w": "hacen.",
+         "desde": 281,
+         "hasta": 300
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 4,
+       "tipo": "captura_señalada",
+       "carril": "marcador",
+       "escena": "marcador",
+       "desde": 69,
+       "duracion": 90,
+       "t_s": 12.3,
+       "texto": "Una línea = una frase",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Recuadro sobre la segunda línea del fichero.",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 5,
+       "tipo": "tabla",
+       "carril": "slide",
+       "escena": "tabla",
+       "desde": 162,
+       "duracion": 138,
+       "t_s": 15.4,
+       "texto": "Empieza por | Qué es | ¿Se lee?\n(nada) | frase | sí\n>> | acción | no\n(( )) | nota | según salga",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "A pantalla completa hasta el final de la toma.",
+       "antes_de_la_voz": false,
+       "composicion": "dividido"
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 0,
+       "accion": "abrir",
+       "detalle": "el fichero 01-demo.txt",
+       "duracion": 180
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 144,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 144,
+       "duracion": 156,
+       "composicion": "dividido",
+       "pieza": 5,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [
+      "tapar: nombre de usuario en la barra de título"
+     ],
+     "desde": 300
+    },
+    {
+     "toma": 3,
+     "bloque": "Bloque 1 · El guion (2/2)",
+     "plano": "demo",
+     "duracion": 270,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 9
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 270,
+       "plano": "demo"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Ahora lo pruebo en el terminal.",
+       "desde": 0,
+       "hasta": 85,
+       "palabras": [
+        {
+         "w": "Ahora",
+         "desde": 0,
+         "hasta": 17
+        },
+        {
+         "w": "lo",
+         "desde": 17,
+         "hasta": 24
+        },
+        {
+         "w": "pruebo",
+         "desde": 24,
+         "hasta": 44
+        },
+        {
+         "w": "en",
+         "desde": 44,
+         "hasta": 51
+        },
+        {
+         "w": "el",
+         "desde": 51,
+         "hasta": 58
+        },
+        {
+         "w": "terminal.",
+         "desde": 58,
+         "hasta": 85
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Ha respondido a la primera.",
+       "desde": 85,
+       "hasta": 156,
+       "palabras": [
+        {
+         "w": "Ha",
+         "desde": 85,
+         "hasta": 92
+        },
+        {
+         "w": "respondido",
+         "desde": 92,
+         "hasta": 124
+        },
+        {
+         "w": "a",
+         "desde": 124,
+         "hasta": 127
+        },
+        {
+         "w": "la",
+         "desde": 127,
+         "hasta": 134
+        },
+        {
+         "w": "primera.",
+         "desde": 134,
+         "hasta": 156
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Y con eso ya está grabada la demo.",
+       "desde": 156,
+       "hasta": 270,
+       "palabras": [
+        {
+         "w": "Y",
+         "desde": 156,
+         "hasta": 161
+        },
+        {
+         "w": "con",
+         "desde": 161,
+         "hasta": 174
+        },
+        {
+         "w": "eso",
+         "desde": 174,
+         "hasta": 187
+        },
+        {
+         "w": "ya",
+         "desde": 187,
+         "hasta": 196
+        },
+        {
+         "w": "está",
+         "desde": 196,
+         "hasta": 213
+        },
+        {
+         "w": "grabada",
+         "desde": 213,
+         "hasta": 244
+        },
+        {
+         "w": "la",
+         "desde": 244,
+         "hasta": 253
+        },
+        {
+         "w": "demo.",
+         "desde": 253,
+         "hasta": 270
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 6,
+       "tipo": "aviso",
+       "carril": "aviso",
+       "escena": "aviso",
+       "desde": 85,
+       "duracion": 120,
+       "t_s": 22.83,
+       "texto": "Si da error, se repite solo esta toma",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 7,
+       "tipo": "inserto",
+       "carril": "marcador",
+       "escena": "marcador",
+       "desde": 156,
+       "duracion": 60,
+       "t_s": 25.2,
+       "texto": "Espera recortada",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Chapa al volver del corte.",
+       "antes_de_la_voz": false,
+       "composicion": null
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 85,
+       "accion": "teclear",
+       "detalle": "echo \"hola, claqueta\"",
+       "duracion": 180
+      },
+      {
+       "desde": 85,
+       "accion": "esperar",
+       "detalle": "a que responda",
+       "duracion": 180
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 270,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 270,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [
+      "acelerar desde «Ahora lo pruebo en el terminal.»: espera de la respuesta"
+     ],
+     "desde": 600
+    },
+    {
+     "toma": 4,
+     "bloque": "Cierre",
+     "plano": "camara",
+     "duracion": 300,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 10
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "plano": "camara"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Eso es TODO.",
+       "desde": 0,
+       "hasta": 39,
+       "palabras": [
+        {
+         "w": "Eso",
+         "desde": 0,
+         "hasta": 13
+        },
+        {
+         "w": "es",
+         "desde": 13,
+         "hasta": 22
+        },
+        {
+         "w": "todo.",
+         "enfasis": true,
+         "desde": 22,
+         "hasta": 39
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Pulsa B si la toma ha salido buena.",
+       "desde": 39,
+       "hasta": 143,
+       "palabras": [
+        {
+         "w": "Pulsa",
+         "desde": 39,
+         "hasta": 58
+        },
+        {
+         "w": "B",
+         "desde": 58,
+         "hasta": 62
+        },
+        {
+         "w": "si",
+         "desde": 62,
+         "hasta": 70
+        },
+        {
+         "w": "la",
+         "desde": 70,
+         "hasta": 78
+        },
+        {
+         "w": "toma",
+         "desde": 78,
+         "hasta": 93
+        },
+        {
+         "w": "ha",
+         "desde": 93,
+         "hasta": 101
+        },
+        {
+         "w": "salido",
+         "desde": 101,
+         "hasta": 124
+        },
+        {
+         "w": "buena.",
+         "desde": 124,
+         "hasta": 143
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Pulsa R si la quieres repetir.",
+       "desde": 143,
+       "hasta": 222,
+       "palabras": [
+        {
+         "w": "Pulsa",
+         "desde": 143,
+         "hasta": 160
+        },
+        {
+         "w": "R",
+         "desde": 160,
+         "hasta": 163
+        },
+        {
+         "w": "si",
+         "desde": 163,
+         "hasta": 170
+        },
+        {
+         "w": "la",
+         "desde": 170,
+         "hasta": 176
+        },
+        {
+         "w": "quieres",
+         "desde": 176,
+         "hasta": 199
+        },
+        {
+         "w": "repetir.",
+         "desde": 199,
+         "hasta": 222
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "Nos vemos en el siguiente vídeo.",
+       "desde": 222,
+       "hasta": 300,
+       "palabras": [
+        {
+         "w": "Nos",
+         "desde": 222,
+         "hasta": 231
+        },
+        {
+         "w": "vemos",
+         "desde": 231,
+         "hasta": 246
+        },
+        {
+         "w": "en",
+         "desde": 246,
+         "hasta": 252
+        },
+        {
+         "w": "el",
+         "desde": 252,
+         "hasta": 258
+        },
+        {
+         "w": "siguiente",
+         "desde": 258,
+         "hasta": 285
+        },
+        {
+         "w": "vídeo.",
+         "desde": 285,
+         "hasta": 300
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 8,
+       "tipo": "analogia",
+       "carril": "slide",
+       "escena": "analogia",
+       "desde": 0,
+       "duracion": 150,
+       "t_s": 29,
+       "texto": "Como una claqueta de cine\nCada toma lleva su número\nLa buena se queda; las demás, no",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Tarjeta a pantalla completa.",
+       "antes_de_la_voz": false,
+       "composicion": "dividido"
+      },
+      {
+       "id": 9,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 39,
+       "duracion": 104,
+       "t_s": 30.3,
+       "texto": "B = buena",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 10,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 143,
+       "duracion": 90,
+       "t_s": 33.77,
+       "texto": "R = repetir",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      }
+     ],
+     "acciones": [],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 150,
+       "composicion": "dividido",
+       "pieza": 8,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 150,
+       "duracion": 150,
+       "composicion": "camara",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [],
+     "desde": 870
+    }
+   ],
+   "avisos": [
+    "toma 2: pieza 4 (captura_señalada): no hay recurso ni pantalla.mov; solo sale como marcador en la maqueta",
+    "toma 3: pieza 7 (inserto): no hay recurso ni pantalla.mov; solo sale como marcador en la maqueta"
+   ]
+  },
+  "incidencias": [
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 1,
+    "t_s": 0,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 2,
+    "t_s": 10,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "tapar",
+    "toma": 2,
+    "t_s": 10,
+    "dura_s": 0.03,
+    "mensaje": "hay que tapar «nombre de usuario en la barra de título» y no tiene región"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 3,
+    "t_s": 20,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 4,
+    "t_s": 29,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   }
+  ]
+ },
+ "maqueta_tema": {
+  "plan": {
+   "version": 1,
+   "video": "demo",
+   "codigo": "demo",
+   "titulo": "Claqueta en un minuto",
+   "fps": 30,
+   "ancho": 1920,
+   "alto": 1080,
+   "duracion": 1170,
+   "duracion_s": 39,
+   "maqueta": true,
+   "marcadores": true,
+   "subtitulos": false,
+   "segmentos": [
+    {
+     "toma": 1,
+     "bloque": "Gancho",
+     "plano": "camara",
+     "duracion": 300,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 10
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "plano": "camara"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Hola, esto es Claqueta.",
+       "desde": 0,
+       "hasta": 55,
+       "palabras": [
+        {
+         "w": "Hola,",
+         "desde": 0,
+         "hasta": 12
+        },
+        {
+         "w": "esto",
+         "desde": 12,
+         "hasta": 24
+        },
+        {
+         "w": "es",
+         "desde": 24,
+         "hasta": 30
+        },
+        {
+         "w": "Claqueta.",
+         "desde": 30,
+         "hasta": 55
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Un prompter que graba UNA toma cada vez.",
+       "desde": 55,
+       "hasta": 164,
+       "palabras": [
+        {
+         "w": "Un",
+         "desde": 55,
+         "hasta": 61
+        },
+        {
+         "w": "prompter",
+         "desde": 61,
+         "hasta": 89
+        },
+        {
+         "w": "que",
+         "desde": 89,
+         "hasta": 99
+        },
+        {
+         "w": "graba",
+         "desde": 99,
+         "hasta": 116
+        },
+        {
+         "w": "una",
+         "enfasis": true,
+         "desde": 116,
+         "hasta": 126
+        },
+        {
+         "w": "toma",
+         "desde": 126,
+         "hasta": 140
+        },
+        {
+         "w": "cada",
+         "desde": 140,
+         "hasta": 153
+        },
+        {
+         "w": "vez.",
+         "desde": 153,
+         "hasta": 164
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Si te equivocas, repites solo esa toma.",
+       "desde": 164,
+       "hasta": 259,
+       "palabras": [
+        {
+         "w": "Si",
+         "desde": 164,
+         "hasta": 170
+        },
+        {
+         "w": "te",
+         "desde": 170,
+         "hasta": 176
+        },
+        {
+         "w": "equivocas,",
+         "desde": 176,
+         "hasta": 204
+        },
+        {
+         "w": "repites",
+         "desde": 204,
+         "hasta": 225
+        },
+        {
+         "w": "solo",
+         "desde": 225,
+         "hasta": 238
+        },
+        {
+         "w": "esa",
+         "desde": 238,
+         "hasta": 247
+        },
+        {
+         "w": "toma.",
+         "desde": 247,
+         "hasta": 259
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "Vamos a verlo.",
+       "desde": 259,
+       "hasta": 300,
+       "palabras": [
+        {
+         "w": "Vamos",
+         "desde": 259,
+         "hasta": 278
+        },
+        {
+         "w": "a",
+         "desde": 278,
+         "hasta": 281
+        },
+        {
+         "w": "verlo.",
+         "desde": 281,
+         "hasta": 300
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 1,
+       "tipo": "slide",
+       "carril": "slide",
+       "escena": "slide",
+       "desde": 0,
+       "duracion": 90,
+       "t_s": 0,
+       "texto": "Claqueta en un minuto\nGrabar por tomas, montar sin tocar nada",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Portada: va ANTES de la voz.",
+       "antes_de_la_voz": true,
+       "composicion": "dividido"
+      },
+      {
+       "id": 2,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 55,
+       "duracion": 120,
+       "t_s": 1.83,
+       "texto": "Una toma cada vez",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 3,
+       "tipo": "glosario",
+       "carril": "glosario",
+       "escena": "glosario",
+       "desde": 164,
+       "duracion": 136,
+       "t_s": 5.47,
+       "texto": "TOMA: un trozo del guion que se graba de una vez\nGlosario · n.º 1",
+       "glosario_n": 1,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": "dividido",
+       "lugar": null
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 259,
+       "accion": "mirar",
+       "detalle": "a cámara",
+       "duracion": 41
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 90,
+       "composicion": "dividido",
+       "pieza": 1,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 90,
+       "duracion": 56,
+       "composicion": "camara",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 146,
+       "duracion": 154,
+       "composicion": "dividido",
+       "pieza": 3,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [],
+     "desde": 0
+    },
+    {
+     "toma": 2,
+     "bloque": "Bloque 1 · El guion (1/2)",
+     "plano": "pantalla",
+     "duracion": 300,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 10
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "plano": "pantalla"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Esto que ves es el guion.",
+       "desde": 0,
+       "hasta": 69,
+       "palabras": [
+        {
+         "w": "Esto",
+         "desde": 0,
+         "hasta": 15
+        },
+        {
+         "w": "que",
+         "desde": 15,
+         "hasta": 26
+        },
+        {
+         "w": "ves",
+         "desde": 26,
+         "hasta": 36
+        },
+        {
+         "w": "es",
+         "desde": 36,
+         "hasta": 44
+        },
+        {
+         "w": "el",
+         "desde": 44,
+         "hasta": 51
+        },
+        {
+         "w": "guion.",
+         "desde": 51,
+         "hasta": 69
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Cada línea es una FRASE que se lee.",
+       "desde": 69,
+       "hasta": 162,
+       "palabras": [
+        {
+         "w": "Cada",
+         "desde": 69,
+         "hasta": 83
+        },
+        {
+         "w": "línea",
+         "desde": 83,
+         "hasta": 100
+        },
+        {
+         "w": "es",
+         "desde": 100,
+         "hasta": 107
+        },
+        {
+         "w": "una",
+         "desde": 107,
+         "hasta": 117
+        },
+        {
+         "w": "frase",
+         "enfasis": true,
+         "desde": 117,
+         "hasta": 134
+        },
+        {
+         "w": "que",
+         "desde": 134,
+         "hasta": 144
+        },
+        {
+         "w": "se",
+         "desde": 144,
+         "hasta": 151
+        },
+        {
+         "w": "lee.",
+         "desde": 151,
+         "hasta": 162
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Las líneas con dos flechas son acciones.",
+       "desde": 162,
+       "hasta": 242,
+       "palabras": [
+        {
+         "w": "Las",
+         "desde": 162,
+         "hasta": 169
+        },
+        {
+         "w": "líneas",
+         "desde": 169,
+         "hasta": 184
+        },
+        {
+         "w": "con",
+         "desde": 184,
+         "hasta": 191
+        },
+        {
+         "w": "dos",
+         "desde": 191,
+         "hasta": 198
+        },
+        {
+         "w": "flechas",
+         "desde": 198,
+         "hasta": 215
+        },
+        {
+         "w": "son",
+         "desde": 215,
+         "hasta": 223
+        },
+        {
+         "w": "acciones.",
+         "desde": 223,
+         "hasta": 242
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "No se leen: se hacen.",
+       "desde": 242,
+       "hasta": 300,
+       "palabras": [
+        {
+         "w": "No",
+         "desde": 242,
+         "hasta": 250
+        },
+        {
+         "w": "se",
+         "desde": 250,
+         "hasta": 258
+        },
+        {
+         "w": "leen:",
+         "desde": 258,
+         "hasta": 273
+        },
+        {
+         "w": "se",
+         "desde": 273,
+         "hasta": 281
+        },
+        {
+         "w": "hacen.",
+         "desde": 281,
+         "hasta": 300
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 4,
+       "tipo": "captura_señalada",
+       "carril": "marcador",
+       "escena": "marcador",
+       "desde": 69,
+       "duracion": 90,
+       "t_s": 12.3,
+       "texto": "Una línea = una frase",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Recuadro sobre la segunda línea del fichero.",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 5,
+       "tipo": "tabla",
+       "carril": "slide",
+       "escena": "tabla",
+       "desde": 162,
+       "duracion": 138,
+       "t_s": 15.4,
+       "texto": "Empieza por | Qué es | ¿Se lee?\n(nada) | frase | sí\n>> | acción | no\n(( )) | nota | según salga",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "A pantalla completa hasta el final de la toma.",
+       "antes_de_la_voz": false,
+       "composicion": "dividido"
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 0,
+       "accion": "abrir",
+       "detalle": "el fichero 01-demo.txt",
+       "duracion": 180
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 144,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 144,
+       "duracion": 156,
+       "composicion": "dividido",
+       "pieza": 5,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [
+      "tapar: nombre de usuario en la barra de título"
+     ],
+     "desde": 300
+    },
+    {
+     "toma": 3,
+     "bloque": "Bloque 1 · El guion (2/2)",
+     "plano": "demo",
+     "duracion": 270,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 9
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 270,
+       "plano": "demo"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Ahora lo pruebo en el terminal.",
+       "desde": 0,
+       "hasta": 85,
+       "palabras": [
+        {
+         "w": "Ahora",
+         "desde": 0,
+         "hasta": 17
+        },
+        {
+         "w": "lo",
+         "desde": 17,
+         "hasta": 24
+        },
+        {
+         "w": "pruebo",
+         "desde": 24,
+         "hasta": 44
+        },
+        {
+         "w": "en",
+         "desde": 44,
+         "hasta": 51
+        },
+        {
+         "w": "el",
+         "desde": 51,
+         "hasta": 58
+        },
+        {
+         "w": "terminal.",
+         "desde": 58,
+         "hasta": 85
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Ha respondido a la primera.",
+       "desde": 85,
+       "hasta": 156,
+       "palabras": [
+        {
+         "w": "Ha",
+         "desde": 85,
+         "hasta": 92
+        },
+        {
+         "w": "respondido",
+         "desde": 92,
+         "hasta": 124
+        },
+        {
+         "w": "a",
+         "desde": 124,
+         "hasta": 127
+        },
+        {
+         "w": "la",
+         "desde": 127,
+         "hasta": 134
+        },
+        {
+         "w": "primera.",
+         "desde": 134,
+         "hasta": 156
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Y con eso ya está grabada la demo.",
+       "desde": 156,
+       "hasta": 270,
+       "palabras": [
+        {
+         "w": "Y",
+         "desde": 156,
+         "hasta": 161
+        },
+        {
+         "w": "con",
+         "desde": 161,
+         "hasta": 174
+        },
+        {
+         "w": "eso",
+         "desde": 174,
+         "hasta": 187
+        },
+        {
+         "w": "ya",
+         "desde": 187,
+         "hasta": 196
+        },
+        {
+         "w": "está",
+         "desde": 196,
+         "hasta": 213
+        },
+        {
+         "w": "grabada",
+         "desde": 213,
+         "hasta": 244
+        },
+        {
+         "w": "la",
+         "desde": 244,
+         "hasta": 253
+        },
+        {
+         "w": "demo.",
+         "desde": 253,
+         "hasta": 270
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 6,
+       "tipo": "aviso",
+       "carril": "aviso",
+       "escena": "aviso",
+       "desde": 85,
+       "duracion": 120,
+       "t_s": 22.83,
+       "texto": "Si da error, se repite solo esta toma",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 7,
+       "tipo": "inserto",
+       "carril": "marcador",
+       "escena": "marcador",
+       "desde": 156,
+       "duracion": 60,
+       "t_s": 25.2,
+       "texto": "Espera recortada",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Chapa al volver del corte.",
+       "antes_de_la_voz": false,
+       "composicion": null
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 85,
+       "accion": "teclear",
+       "detalle": "echo \"hola, claqueta\"",
+       "duracion": 180
+      },
+      {
+       "desde": 85,
+       "accion": "esperar",
+       "detalle": "a que responda",
+       "duracion": 180
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 270,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 270,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [
+      "acelerar desde «Ahora lo pruebo en el terminal.»: espera de la respuesta"
+     ],
+     "desde": 600
+    },
+    {
+     "toma": 4,
+     "bloque": "Cierre",
+     "plano": "camara",
+     "duracion": 300,
+     "antes": 0,
+     "tiempos": "estimados",
+     "recorte": {
+      "inicio_s": 0,
+      "fin_s": 10
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "plano": "camara"
+      }
+     ],
+     "clips": {
+      "camara": null,
+      "pantalla": null,
+      "voz": null
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Eso es TODO.",
+       "desde": 0,
+       "hasta": 39,
+       "palabras": [
+        {
+         "w": "Eso",
+         "desde": 0,
+         "hasta": 13
+        },
+        {
+         "w": "es",
+         "desde": 13,
+         "hasta": 22
+        },
+        {
+         "w": "todo.",
+         "enfasis": true,
+         "desde": 22,
+         "hasta": 39
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Pulsa B si la toma ha salido buena.",
+       "desde": 39,
+       "hasta": 143,
+       "palabras": [
+        {
+         "w": "Pulsa",
+         "desde": 39,
+         "hasta": 58
+        },
+        {
+         "w": "B",
+         "desde": 58,
+         "hasta": 62
+        },
+        {
+         "w": "si",
+         "desde": 62,
+         "hasta": 70
+        },
+        {
+         "w": "la",
+         "desde": 70,
+         "hasta": 78
+        },
+        {
+         "w": "toma",
+         "desde": 78,
+         "hasta": 93
+        },
+        {
+         "w": "ha",
+         "desde": 93,
+         "hasta": 101
+        },
+        {
+         "w": "salido",
+         "desde": 101,
+         "hasta": 124
+        },
+        {
+         "w": "buena.",
+         "desde": 124,
+         "hasta": 143
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Pulsa R si la quieres repetir.",
+       "desde": 143,
+       "hasta": 222,
+       "palabras": [
+        {
+         "w": "Pulsa",
+         "desde": 143,
+         "hasta": 160
+        },
+        {
+         "w": "R",
+         "desde": 160,
+         "hasta": 163
+        },
+        {
+         "w": "si",
+         "desde": 163,
+         "hasta": 170
+        },
+        {
+         "w": "la",
+         "desde": 170,
+         "hasta": 176
+        },
+        {
+         "w": "quieres",
+         "desde": 176,
+         "hasta": 199
+        },
+        {
+         "w": "repetir.",
+         "desde": 199,
+         "hasta": 222
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "Nos vemos en el siguiente vídeo.",
+       "desde": 222,
+       "hasta": 300,
+       "palabras": [
+        {
+         "w": "Nos",
+         "desde": 222,
+         "hasta": 231
+        },
+        {
+         "w": "vemos",
+         "desde": 231,
+         "hasta": 246
+        },
+        {
+         "w": "en",
+         "desde": 246,
+         "hasta": 252
+        },
+        {
+         "w": "el",
+         "desde": 252,
+         "hasta": 258
+        },
+        {
+         "w": "siguiente",
+         "desde": 258,
+         "hasta": 285
+        },
+        {
+         "w": "vídeo.",
+         "desde": 285,
+         "hasta": 300
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 8,
+       "tipo": "analogia",
+       "carril": "slide",
+       "escena": "analogia",
+       "desde": 0,
+       "duracion": 150,
+       "t_s": 29,
+       "texto": "Como una claqueta de cine\nCada toma lleva su número\nLa buena se queda; las demás, no",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Tarjeta a pantalla completa.",
+       "antes_de_la_voz": false,
+       "composicion": "dividido"
+      },
+      {
+       "id": 9,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 39,
+       "duracion": 104,
+       "t_s": 30.3,
+       "texto": "B = buena",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 10,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 143,
+       "duracion": 90,
+       "t_s": 33.77,
+       "texto": "R = repetir",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      }
+     ],
+     "acciones": [],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 300,
+       "origen_s": 0,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 150,
+       "composicion": "dividido",
+       "pieza": 8,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 150,
+       "duracion": 150,
+       "composicion": "camara",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [],
+     "desde": 870
+    }
+   ],
+   "avisos": [
+    "toma 2: pieza 4 (captura_señalada): no hay recurso ni pantalla.mov; solo sale como marcador en la maqueta",
+    "toma 3: pieza 7 (inserto): no hay recurso ni pantalla.mov; solo sale como marcador en la maqueta"
+   ]
+  },
+  "incidencias": [
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 1,
+    "t_s": 0,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 2,
+    "t_s": 10,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "tapar",
+    "toma": 2,
+    "t_s": 10,
+    "dura_s": 0.03,
+    "mensaje": "hay que tapar «nombre de usuario en la barra de título» y no tiene región"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 3,
+    "t_s": 20,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   },
+   {
+    "nivel": "aviso",
+    "regla": "camara",
+    "toma": 4,
+    "t_s": 29,
+    "dura_s": 0.03,
+    "mensaje": "la toma no tiene clip de cámara: el presentador no sale"
+   }
+  ]
+ },
+ "grabadas": {
+  "plan": {
+   "version": 1,
+   "video": "demo",
+   "codigo": "demo",
+   "titulo": "Claqueta en un minuto",
+   "fps": 30,
+   "ancho": 1920,
+   "alto": 1080,
+   "duracion": 1110,
+   "duracion_s": 37,
+   "maqueta": false,
+   "marcadores": false,
+   "subtitulos": false,
+   "segmentos": [
+    {
+     "toma": 1,
+     "bloque": "Gancho",
+     "plano": "camara",
+     "duracion": 285,
+     "antes": 0,
+     "tiempos": "reales",
+     "recorte": {
+      "inicio_s": 0.25,
+      "fin_s": 9.75
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 285,
+       "plano": "camara"
+      }
+     ],
+     "clips": {
+      "camara": {
+       "src": "tomas/toma-01/intento-1/camara.mov",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 8,
+       "desfase_s": 0
+      },
+      "pantalla": {
+       "src": "tomas/toma-01/intento-1/pantalla.mov",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 1,
+       "desfase_s": -0.2
+      },
+      "voz": {
+       "src": "tomas/toma-01/intento-1/voz.wav",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 8,
+       "desfase_s": 0
+      }
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Hola, esto es Claqueta.",
+       "desde": 0,
+       "hasta": 47,
+       "palabras": [
+        {
+         "w": "Hola,",
+         "desde": 0,
+         "hasta": 5
+        },
+        {
+         "w": "esto",
+         "desde": 5,
+         "hasta": 17
+        },
+        {
+         "w": "es",
+         "desde": 17,
+         "hasta": 23
+        },
+        {
+         "w": "Claqueta.",
+         "desde": 23,
+         "hasta": 47
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Un prompter que graba UNA toma cada vez.",
+       "desde": 47,
+       "hasta": 156,
+       "palabras": [
+        {
+         "w": "Un",
+         "desde": 47,
+         "hasta": 54
+        },
+        {
+         "w": "prompter",
+         "desde": 54,
+         "hasta": 81
+        },
+        {
+         "w": "que",
+         "desde": 81,
+         "hasta": 91
+        },
+        {
+         "w": "graba",
+         "desde": 91,
+         "hasta": 108
+        },
+        {
+         "w": "una",
+         "enfasis": true,
+         "desde": 108,
+         "hasta": 119
+        },
+        {
+         "w": "toma",
+         "desde": 119,
+         "hasta": 132
+        },
+        {
+         "w": "cada",
+         "desde": 132,
+         "hasta": 146
+        },
+        {
+         "w": "vez.",
+         "desde": 146,
+         "hasta": 156
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Si te equivocas, repites solo esa toma.",
+       "desde": 156,
+       "hasta": 252,
+       "palabras": [
+        {
+         "w": "Si",
+         "desde": 156,
+         "hasta": 162
+        },
+        {
+         "w": "te",
+         "desde": 162,
+         "hasta": 168
+        },
+        {
+         "w": "equivocas,",
+         "desde": 168,
+         "hasta": 196
+        },
+        {
+         "w": "repites",
+         "desde": 196,
+         "hasta": 218
+        },
+        {
+         "w": "solo",
+         "desde": 218,
+         "hasta": 230
+        },
+        {
+         "w": "esa",
+         "desde": 230,
+         "hasta": 239
+        },
+        {
+         "w": "toma.",
+         "desde": 239,
+         "hasta": 252
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "Vamos a verlo.",
+       "desde": 252,
+       "hasta": 285,
+       "palabras": [
+        {
+         "w": "Vamos",
+         "desde": 252,
+         "hasta": 270
+        },
+        {
+         "w": "a",
+         "desde": 270,
+         "hasta": 274
+        },
+        {
+         "w": "verlo.",
+         "desde": 274,
+         "hasta": 285
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 1,
+       "tipo": "slide",
+       "carril": "slide",
+       "escena": "slide",
+       "desde": 0,
+       "duracion": 90,
+       "t_s": 0,
+       "texto": "Claqueta en un minuto\nGrabar por tomas, montar sin tocar nada",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Portada: va ANTES de la voz.",
+       "antes_de_la_voz": true,
+       "composicion": "dividido"
+      },
+      {
+       "id": 2,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 47,
+       "duracion": 120,
+       "t_s": 1.57,
+       "texto": "Una toma cada vez",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 3,
+       "tipo": "glosario",
+       "carril": "glosario",
+       "escena": "glosario",
+       "desde": 156,
+       "duracion": 129,
+       "t_s": 5.2,
+       "texto": "TOMA: un trozo del guion que se graba de una vez\nGlosario · n.º 1",
+       "glosario_n": 1,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": "dividido",
+       "lugar": null
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 252,
+       "accion": "mirar",
+       "detalle": "a cámara",
+       "duracion": 33
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 285,
+       "origen_s": 0.25,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 90,
+       "composicion": "dividido",
+       "pieza": 1,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 90,
+       "duracion": 48,
+       "composicion": "camara",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 138,
+       "duracion": 147,
+       "composicion": "dividido",
+       "pieza": 3,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [],
+     "desde": 0
+    },
+    {
+     "toma": 2,
+     "bloque": "Bloque 1 · El guion (1/2)",
+     "plano": "pantalla",
+     "duracion": 285,
+     "antes": 0,
+     "tiempos": "reales",
+     "recorte": {
+      "inicio_s": 0.25,
+      "fin_s": 9.75
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 285,
+       "plano": "pantalla"
+      }
+     ],
+     "clips": {
+      "camara": {
+       "src": "tomas/toma-02/intento-1/camara.mov",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 8,
+       "desfase_s": 0
+      },
+      "pantalla": {
+       "src": "tomas/toma-02/intento-1/pantalla.mov",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 1,
+       "desfase_s": -0.2
+      },
+      "voz": {
+       "src": "tomas/toma-02/intento-1/voz.wav",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 8,
+       "desfase_s": 0
+      }
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Esto que ves es el guion.",
+       "desde": 0,
+       "hasta": 62,
+       "palabras": [
+        {
+         "w": "Esto",
+         "desde": 0,
+         "hasta": 7
+        },
+        {
+         "w": "que",
+         "desde": 7,
+         "hasta": 18
+        },
+        {
+         "w": "ves",
+         "desde": 18,
+         "hasta": 29
+        },
+        {
+         "w": "es",
+         "desde": 29,
+         "hasta": 36
+        },
+        {
+         "w": "el",
+         "desde": 36,
+         "hasta": 44
+        },
+        {
+         "w": "guion.",
+         "desde": 44,
+         "hasta": 62
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Cada línea es una FRASE que se lee.",
+       "desde": 62,
+       "hasta": 154,
+       "palabras": [
+        {
+         "w": "Cada",
+         "desde": 62,
+         "hasta": 75
+        },
+        {
+         "w": "línea",
+         "desde": 75,
+         "hasta": 92
+        },
+        {
+         "w": "es",
+         "desde": 92,
+         "hasta": 99
+        },
+        {
+         "w": "una",
+         "desde": 99,
+         "hasta": 110
+        },
+        {
+         "w": "frase",
+         "enfasis": true,
+         "desde": 110,
+         "hasta": 127
+        },
+        {
+         "w": "que",
+         "desde": 127,
+         "hasta": 137
+        },
+        {
+         "w": "se",
+         "desde": 137,
+         "hasta": 144
+        },
+        {
+         "w": "lee.",
+         "desde": 144,
+         "hasta": 154
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Las líneas con dos flechas son acciones.",
+       "desde": 154,
+       "hasta": 235,
+       "palabras": [
+        {
+         "w": "Las",
+         "desde": 154,
+         "hasta": 161
+        },
+        {
+         "w": "líneas",
+         "desde": 161,
+         "hasta": 176
+        },
+        {
+         "w": "con",
+         "desde": 176,
+         "hasta": 183
+        },
+        {
+         "w": "dos",
+         "desde": 183,
+         "hasta": 191
+        },
+        {
+         "w": "flechas",
+         "desde": 191,
+         "hasta": 208
+        },
+        {
+         "w": "son",
+         "desde": 208,
+         "hasta": 215
+        },
+        {
+         "w": "acciones.",
+         "desde": 215,
+         "hasta": 235
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "No se leen: se hacen.",
+       "desde": 235,
+       "hasta": 285,
+       "palabras": [
+        {
+         "w": "No",
+         "desde": 235,
+         "hasta": 243
+        },
+        {
+         "w": "se",
+         "desde": 243,
+         "hasta": 250
+        },
+        {
+         "w": "leen:",
+         "desde": 250,
+         "hasta": 266
+        },
+        {
+         "w": "se",
+         "desde": 266,
+         "hasta": 273
+        },
+        {
+         "w": "hacen.",
+         "desde": 273,
+         "hasta": 285
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 4,
+       "tipo": "captura_señalada",
+       "carril": "slide",
+       "escena": "pantalla",
+       "desde": 62,
+       "duracion": 90,
+       "t_s": 11.57,
+       "texto": "Una línea = una frase",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Recuadro sobre la segunda línea del fichero.",
+       "antes_de_la_voz": false,
+       "pantalla": {
+        "fuente": "toma",
+        "aspecto": 1.7777777777777777,
+        "inicio_s": 0,
+        "zoom": null,
+        "marcas": []
+       },
+       "composicion": "pantalla"
+      },
+      {
+       "id": 5,
+       "tipo": "tabla",
+       "carril": "slide",
+       "escena": "tabla",
+       "desde": 172,
+       "duracion": 113,
+       "t_s": 15.23,
+       "texto": "Empieza por | Qué es | ¿Se lee?\n(nada) | frase | sí\n>> | acción | no\n(( )) | nota | según salga",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "A pantalla completa hasta el final de la toma.",
+       "antes_de_la_voz": false,
+       "composicion": "dividido"
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 0,
+       "accion": "abrir",
+       "detalle": "el fichero 01-demo.txt",
+       "duracion": 180
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 285,
+       "origen_s": 0.25,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 62,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 62,
+       "duracion": 90,
+       "composicion": "pantalla",
+       "pieza": 4,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 152,
+       "duracion": 2,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 154,
+       "duracion": 131,
+       "composicion": "dividido",
+       "pieza": 5,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [
+      "tapar: nombre de usuario en la barra de título",
+      "pieza 5: entra 18 fotograma(s) más tarde, cuando la tarjeta del presentador ya está quieta"
+     ],
+     "desde": 285
+    },
+    {
+     "toma": 3,
+     "bloque": "Bloque 1 · El guion (2/2)",
+     "plano": "demo",
+     "duracion": 255,
+     "antes": 0,
+     "tiempos": "reales",
+     "recorte": {
+      "inicio_s": 0.25,
+      "fin_s": 8.75
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 255,
+       "plano": "demo"
+      }
+     ],
+     "clips": {
+      "camara": {
+       "src": "tomas/toma-03/intento-1/camara.mov",
+       "desde": 0,
+       "duracion": 255,
+       "saltar": 8,
+       "desfase_s": 0
+      },
+      "pantalla": {
+       "src": "tomas/toma-03/intento-1/pantalla.mov",
+       "desde": 0,
+       "duracion": 255,
+       "saltar": 1,
+       "desfase_s": -0.2
+      },
+      "voz": {
+       "src": "tomas/toma-03/intento-1/voz.wav",
+       "desde": 0,
+       "duracion": 255,
+       "saltar": 8,
+       "desfase_s": 0
+      }
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Ahora lo pruebo en el terminal.",
+       "desde": 0,
+       "hasta": 78,
+       "palabras": [
+        {
+         "w": "Ahora",
+         "desde": 0,
+         "hasta": 10
+        },
+        {
+         "w": "lo",
+         "desde": 10,
+         "hasta": 16
+        },
+        {
+         "w": "pruebo",
+         "desde": 16,
+         "hasta": 37
+        },
+        {
+         "w": "en",
+         "desde": 37,
+         "hasta": 44
+        },
+        {
+         "w": "el",
+         "desde": 44,
+         "hasta": 50
+        },
+        {
+         "w": "terminal.",
+         "desde": 50,
+         "hasta": 78
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Ha respondido a la primera.",
+       "desde": 78,
+       "hasta": 149,
+       "palabras": [
+        {
+         "w": "Ha",
+         "desde": 78,
+         "hasta": 84
+        },
+        {
+         "w": "respondido",
+         "desde": 84,
+         "hasta": 117
+        },
+        {
+         "w": "a",
+         "desde": 117,
+         "hasta": 120
+        },
+        {
+         "w": "la",
+         "desde": 120,
+         "hasta": 126
+        },
+        {
+         "w": "primera.",
+         "desde": 126,
+         "hasta": 149
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Y con eso ya está grabada la demo.",
+       "desde": 149,
+       "hasta": 255,
+       "palabras": [
+        {
+         "w": "Y",
+         "desde": 149,
+         "hasta": 153
+        },
+        {
+         "w": "con",
+         "desde": 153,
+         "hasta": 166
+        },
+        {
+         "w": "eso",
+         "desde": 166,
+         "hasta": 179
+        },
+        {
+         "w": "ya",
+         "desde": 179,
+         "hasta": 188
+        },
+        {
+         "w": "está",
+         "desde": 188,
+         "hasta": 206
+        },
+        {
+         "w": "grabada",
+         "desde": 206,
+         "hasta": 236
+        },
+        {
+         "w": "la",
+         "desde": 236,
+         "hasta": 245
+        },
+        {
+         "w": "demo.",
+         "desde": 245,
+         "hasta": 255
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 6,
+       "tipo": "aviso",
+       "carril": "aviso",
+       "escena": "aviso",
+       "desde": 78,
+       "duracion": 120,
+       "t_s": 21.6,
+       "texto": "Si da error, se repite solo esta toma",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 7,
+       "tipo": "inserto",
+       "carril": "slide",
+       "escena": "pantalla",
+       "desde": 149,
+       "duracion": 60,
+       "t_s": 23.97,
+       "texto": "Espera recortada",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Chapa al volver del corte.",
+       "antes_de_la_voz": false,
+       "pantalla": {
+        "fuente": "toma",
+        "aspecto": 1.7777777777777777,
+        "inicio_s": 0,
+        "zoom": null,
+        "marcas": []
+       },
+       "composicion": "pantalla"
+      }
+     ],
+     "acciones": [
+      {
+       "desde": 78,
+       "accion": "teclear",
+       "detalle": "echo \"hola, claqueta\"",
+       "duracion": 177
+      },
+      {
+       "desde": 78,
+       "accion": "esperar",
+       "detalle": "a que responda",
+       "duracion": 177
+      }
+     ],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 255,
+       "origen_s": 0.25,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 149,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 149,
+       "duracion": 60,
+       "composicion": "pantalla",
+       "pieza": 7,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 209,
+       "duracion": 46,
+       "composicion": "pantalla",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [
+      "acelerar desde «Ahora lo pruebo en el terminal.» (espera de la respuesta): no hay espera que acelerar (0.0 s)"
+     ],
+     "desde": 570
+    },
+    {
+     "toma": 4,
+     "bloque": "Cierre",
+     "plano": "camara",
+     "duracion": 285,
+     "antes": 0,
+     "tiempos": "reales",
+     "recorte": {
+      "inicio_s": 0.25,
+      "fin_s": 9.75
+     },
+     "fondo": [
+      {
+       "desde": 0,
+       "duracion": 285,
+       "plano": "camara"
+      }
+     ],
+     "clips": {
+      "camara": {
+       "src": "tomas/toma-04/intento-1/camara.mov",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 8,
+       "desfase_s": 0
+      },
+      "pantalla": {
+       "src": "tomas/toma-04/intento-1/pantalla.mov",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 1,
+       "desfase_s": -0.2
+      },
+      "voz": {
+       "src": "tomas/toma-04/intento-1/voz.wav",
+       "desde": 0,
+       "duracion": 285,
+       "saltar": 8,
+       "desfase_s": 0
+      }
+     },
+     "frases": [
+      {
+       "i": 0,
+       "texto": "Eso es TODO.",
+       "desde": 0,
+       "hasta": 32,
+       "palabras": [
+        {
+         "w": "Eso",
+         "desde": 0,
+         "hasta": 6
+        },
+        {
+         "w": "es",
+         "desde": 6,
+         "hasta": 14
+        },
+        {
+         "w": "todo.",
+         "enfasis": true,
+         "desde": 14,
+         "hasta": 32
+        }
+       ]
+      },
+      {
+       "i": 1,
+       "texto": "Pulsa B si la toma ha salido buena.",
+       "desde": 32,
+       "hasta": 136,
+       "palabras": [
+        {
+         "w": "Pulsa",
+         "desde": 32,
+         "hasta": 51
+        },
+        {
+         "w": "B",
+         "desde": 51,
+         "hasta": 55
+        },
+        {
+         "w": "si",
+         "desde": 55,
+         "hasta": 63
+        },
+        {
+         "w": "la",
+         "desde": 63,
+         "hasta": 70
+        },
+        {
+         "w": "toma",
+         "desde": 70,
+         "hasta": 86
+        },
+        {
+         "w": "ha",
+         "desde": 86,
+         "hasta": 93
+        },
+        {
+         "w": "salido",
+         "desde": 93,
+         "hasta": 117
+        },
+        {
+         "w": "buena.",
+         "desde": 117,
+         "hasta": 136
+        }
+       ]
+      },
+      {
+       "i": 2,
+       "texto": "Pulsa R si la quieres repetir.",
+       "desde": 136,
+       "hasta": 214,
+       "palabras": [
+        {
+         "w": "Pulsa",
+         "desde": 136,
+         "hasta": 152
+        },
+        {
+         "w": "R",
+         "desde": 152,
+         "hasta": 156
+        },
+        {
+         "w": "si",
+         "desde": 156,
+         "hasta": 162
+        },
+        {
+         "w": "la",
+         "desde": 162,
+         "hasta": 169
+        },
+        {
+         "w": "quieres",
+         "desde": 169,
+         "hasta": 191
+        },
+        {
+         "w": "repetir.",
+         "desde": 191,
+         "hasta": 214
+        }
+       ]
+      },
+      {
+       "i": 3,
+       "texto": "Nos vemos en el siguiente vídeo.",
+       "desde": 214,
+       "hasta": 285,
+       "palabras": [
+        {
+         "w": "Nos",
+         "desde": 214,
+         "hasta": 223
+        },
+        {
+         "w": "vemos",
+         "desde": 223,
+         "hasta": 238
+        },
+        {
+         "w": "en",
+         "desde": 238,
+         "hasta": 244
+        },
+        {
+         "w": "el",
+         "desde": 244,
+         "hasta": 250
+        },
+        {
+         "w": "siguiente",
+         "desde": 250,
+         "hasta": 277
+        },
+        {
+         "w": "vídeo.",
+         "desde": 277,
+         "hasta": 285
+        }
+       ]
+      }
+     ],
+     "piezas": [
+      {
+       "id": 8,
+       "tipo": "analogia",
+       "carril": "slide",
+       "escena": "analogia",
+       "desde": 0,
+       "duracion": 150,
+       "t_s": 27.5,
+       "texto": "Como una claqueta de cine\nCada toma lleva su número\nLa buena se queda; las demás, no",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "Tarjeta a pantalla completa.",
+       "antes_de_la_voz": false,
+       "composicion": "dividido"
+      },
+      {
+       "id": 9,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 32,
+       "duracion": 104,
+       "t_s": 28.57,
+       "texto": "B = buena",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      },
+      {
+       "id": 10,
+       "tipo": "rotulo_inferior",
+       "carril": "rotulo",
+       "escena": "rotulo",
+       "desde": 136,
+       "duracion": 90,
+       "t_s": 32.03,
+       "texto": "R = repetir",
+       "glosario_n": null,
+       "recurso": null,
+       "recurso_src": null,
+       "montaje": "",
+       "antes_de_la_voz": false,
+       "composicion": null
+      }
+     ],
+     "acciones": [],
+     "ritmo": [
+      {
+       "desde": 0,
+       "duracion": 285,
+       "origen_s": 0.25,
+       "factor": 1
+      }
+     ],
+     "tapar": [],
+     "aspecto_pantalla": 1.7777777777777777,
+     "composicion": [
+      {
+       "desde": 0,
+       "duracion": 150,
+       "composicion": "dividido",
+       "pieza": 8,
+       "esquina": "abajo-derecha"
+      },
+      {
+       "desde": 150,
+       "duracion": 135,
+       "composicion": "camara",
+       "pieza": null,
+       "esquina": "abajo-derecha"
+      }
+     ],
+     "notas": [],
+     "desde": 825
+    }
+   ],
+   "avisos": [
+    "toma 2: hay que tapar «nombre de usuario en la barra de título» y no tiene región: ponla en regiones/<vídeo>.json"
+   ]
+  },
+  "incidencias": [
+   {
+    "nivel": "aviso",
+    "regla": "tapar",
+    "toma": 2,
+    "t_s": 9.5,
+    "dura_s": 0.03,
+    "mensaje": "hay que tapar «nombre de usuario en la barra de título» y no tiene región"
+   }
+  ]
+ }
+}
