@@ -1,0 +1,26 @@
+# Configuración de Claqueta en el Mac de grabación (la lee ./claqueta).
+#
+# ./claqueta la crea sola la primera vez, preguntando, en ~/.claqueta.toml. Este fichero es solo de muestra:
+# cópialo a ~/.claqueta.toml (o a ./claqueta.config.json en formato JSON, o indica otro con CLAQUETA_CONFIG=…)
+# y cambia los valores. Rutas absolutas o con ~.
+
+# Carpeta del proyecto: la que tiene prompter/*.txt (un guion por vídeo) y, si lo hay, montaje/*.json
+proyecto = "~/videos/mi-curso"
+
+# Dónde se guardan las tomas grabadas (mejor en un disco externo)
+tomas = "/Volumes/DiscoExterno/claqueta-tomas/mi-curso"
+
+# PC que transcribe y monta: destino de rsync sobre SSH (un alias de ~/.ssh/config vale). Sin él, solo se graba.
+# pc = "usuario@mi-pc:~/claqueta/cola"
+
+# Carpeta local de la cola; por defecto <tomas>/_compartida
+# compartida = "~/claqueta-compartida"
+
+# Puerto del prompter (http://localhost:4700)
+# puerto = 4700
+
+# Ejecutable del grabador; por defecto grabador/.build/release/claqueta-grabador
+# grabador = "/ruta/a/claqueta-grabador"
+
+# Dónde transcribe el PC al arrancar Claqueta: local · colab · ssh · todo (ver docs/COLAB.md)
+# transcribir = "local"

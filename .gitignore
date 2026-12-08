@@ -1,6 +1,38 @@
+# Sistema y dependencias
+.DS_Store
 .build/
 node_modules/
-.DS_Store
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Medios y salidas (nunca al repo)
 *.mov
 *.wav
+*.flac
+*.mp4
+*.mkv
+*.log
+
+# Configuración personal: se copia de los ficheros de ejemplo y no se versiona
 /claqueta.config.json
+/.claqueta.toml
+/trabajadores.json
+.env
+.env.*
+
+# Credenciales y llaves (Colab, SSH entre PC)
+.colab/
+.trabajadores/
+id_ed25519*
+id_rsa*
+credenciales*.json
+sesiones.json
+
+# Carpetas de trabajo del PC de la cola, por si se trabaja dentro del repo
+/cola/
+/salida/
+/modelos/
+/proyectos/
+/parches/
+/herramientas/

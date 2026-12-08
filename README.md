@@ -1,40 +1,136 @@
 # Claqueta
 
-Estudio de grabación y montaje para vídeos con guion, toma a toma.
+**Estudio de grabación y montaje para vídeos con presentador y guion, toma a toma.**
 
-Lees cada toma en un teleprompter, se graba con su nombre, otro ordenador saca el texto con sus segundos y con eso se monta el vídeo con rótulos, slides y escenas animadas.
+Claqueta cubre el camino entero de un vídeo didáctico grabado con guion: lees cada toma en un teleprompter, se graba
+cámara, voz y pantalla en ficheros sincronizados, otro ordenador comprueba que se dijo el guion y saca los tiempos de
+cada palabra, y con eso se monta el vídeo final (presentador siempre en imagen, rótulos, slides, código, piezas de
+pantalla y subtítulos) sin abrir un editor de vídeo.
 
-> Estado: en construcción. Lo primero que funciona es el prompter y el grabador.
+El montaje se describe en una **hoja de montaje** (JSON) por vídeo; Claqueta coloca cada pieza donde el presentador
+dice de verdad la frase que la ancla, aunque haya improvisado, y avisa de lo que no encaja.
 
 ## Piezas
 
 | Carpeta | Qué es | Dónde corre |
 |---|---|---|
-| `prompter/` | Página web local con la toma actual, el tablero del vídeo y las teclas o el pedal. Node, sin dependencias. | Mac de grabación |
-| `grabador/` | Programa sin ventana que graba cámara, micrófono y una ventana en ficheros separados y sincronizados. Swift. | Mac de grabación |
-| `procesador/` | Comprueba que se dijo el guion y saca los tiempos por palabra y frase. | Otro ordenador |
-| `montador/` | Monta el vídeo a partir de los clips, los tiempos y la hoja de montaje. | Otro ordenador |
-| `docs/CONTRATO.md` | Formatos de ficheros y protocolo entre las piezas. | |
-| `docs/COLAB.md` | Transcribir y renderizar también en otros PC y en Google Colab (activar, costes, privacidad). | |
+| [`prompter/`](prompter/README.md) | Teleprompter web local: la toma actual, el tablero del vídeo, teclas o pedal, modo cristal. Node, sin dependencias. | Mac de grabación |
+| [`grabador/`](grabador/README.md) | Programa sin ventana que graba cámara, micrófono y una ventana en ficheros separados y sincronizados. Swift (AVFoundation + ScreenCaptureKit). | Mac de grabación |
+| [`procesador/`](procesador/README.md) | Cola de tomas: transcribe (faster-whisper), alinea palabra a palabra (wav2vec2), compara con el guion y da un veredicto; hace proxies ligeros de la cámara. Python. | PC de proceso (Linux/WSL2) |
+| `montador/` | Monta el vídeo con Remotion a partir de la hoja de montaje, los clips y los tiempos. Render local o repartido entre varios PC y VM de Google Colab. TypeScript. | PC de proceso |
+| `claqueta`, `Claqueta.command` | Lanzador de un paso en el Mac: configura, compila el grabador si hace falta, arranca el prompter y abre el navegador. | Mac de grabación |
 | `ejemplo/` | Proyecto mínimo para probar sin contenido propio. | |
 
-## Empezar (Mac)
+## Requisitos
+
+- **Mac de grabación**: macOS 14 o posterior (probado en macOS 26, Apple Silicon), Command Line Tools con Swift 6
+  (`xcode-select --install`), Node 22 o posterior. Sin Swift, el prompter funciona en modo simulado.
+- **PC de proceso**: Linux o Windows con WSL2, Python 3.12 con [uv](https://docs.astral.sh/uv/), Node 22, `rsync`
+  y acceso SSH sin contraseña desde el Mac. Unos 6 GB de disco para dependencias y modelos.
+- **GPU (opcional)**: una NVIDIA con CUDA acelera la transcripción y hace los proxies con NVENC.
+- **Google Colab (opcional)**: para transcribir en una T4 y renderizar en varias VM a la vez. Gasta unidades de
+  cómputo de tu cuenta; ver [`docs/COLAB.md`](docs/COLAB.md).
+
+El Mac y el PC pueden ser la misma máquina para probar, pero el diseño es grabar en uno y procesar en otro.
+
+## Instalación
+
+En el **Mac**:
 
 ```bash
-./claqueta        # o doble clic en Claqueta.command
+git clone https://github.com/noelserdna/claqueta.git
+cd claqueta
+./claqueta --simulado        # prueba sin cámara con el proyecto de ejemplo
 ```
 
-La primera vez pregunta dónde está el proyecto (la carpeta con `prompter/*.txt`), dónde guardar las tomas y, si lo hay, el PC que procesa (`usuario@host:~/claqueta/cola`, por rsync sobre SSH). Lo guarda en `~/.claqueta.toml`. Después compila el grabador si hace falta, arranca el prompter y abre el navegador. Si ya está en marcha, solo abre el navegador.
+En el **PC de proceso** (la carpeta de trabajo por convención es `~/claqueta`):
 
-Para probar sin cámara ni contenido propio: `./claqueta --simulado` con el proyecto `ejemplo`.
+```bash
+git clone https://github.com/noelserdna/claqueta.git ~/claqueta
+cd ~/claqueta/procesador && uv sync && uv run claqueta-procesador descargar-modelos
+cd ~/claqueta/montador && npm ci
+```
 
-Más rápido con otras máquinas: `./claqueta transcribir todo` (el PC reparte las tomas con otro PC con GPU y una
-GPU de Google Colab) y el render repartido. Todo en [`docs/COLAB.md`](docs/COLAB.md); `./claqueta --ayuda`.
+Para dejar el procesador y el montaje automático como servicios de systemd de usuario, ver
+[`procesador/README.md`](procesador/README.md) y [`docs/MONTAJE.md`](docs/MONTAJE.md) §8.
 
-macOS pide permiso de cámara, micrófono y grabación de pantalla para la aplicación de terminal desde la que se lanza.
+## Configuración
 
-Teclas, pedal, teleprompter de cristal y transporte al PC: [`prompter/README.md`](prompter/README.md).
+Ningún dato personal va en el código: todo se lee de ficheros fuera del repositorio (ignorados por git).
+
+| Fichero | Dónde | Para qué | Muestra |
+|---|---|---|---|
+| `~/.claqueta.toml` | Mac | proyecto, carpeta de tomas, PC de proceso, puerto. `./claqueta` lo crea preguntando la primera vez. | [`.claqueta.toml.ejemplo`](.claqueta.toml.ejemplo) |
+| `procesador/config.toml` | PC | modelos, umbrales del veredicto, Colab, proxies. También `$CLAQUETA_CONFIG`. | el propio fichero, comentado |
+| `~/claqueta/trabajadores.json` | PC | otros PC por SSH (transcribir, renderizar, proxies) y ajustes de Colab. | [`trabajadores.ejemplo.json`](trabajadores.ejemplo.json) |
+| `~/claqueta/claqueta.env` | PC | opcional: `CLAQUETA_PROYECTO=…` para el servicio de montaje automático. | |
+| `~/claqueta/.colab/`, `~/claqueta/.trabajadores/` | PC | credenciales de Colab y llave SSH hacia los otros PC. **Nunca** en el repo. | |
+
+Variables de entorno útiles: `CLAQUETA_CONFIG`, `CLAQUETA_NO_ABRIR` (Mac); `CLAQUETA_DIR`, `CLAQUETA_PROYECTO`,
+`CLAQUETA_COLA`, `CLAQUETA_SALIDA`, `CLAQUETA_PROCESADOR`, `CLAQUETA_TRABAJADORES` (PC).
+
+## Un proyecto
+
+Un proyecto es una carpeta tuya, fuera de este repositorio:
+
+```
+mi-curso/
+  prompter/01-intro.txt      guion que se lee, por tomas (=== TOMA 1 · … ===)
+  montaje/01-intro.json      hoja de montaje: planos, piezas, rótulos, slides, código…
+  regiones/01-intro.json     zonas de la pantalla grabada (para recortar, tapar, señalar)
+  tema.json                  colores, letras y estilo de las piezas
+  recursos/01-intro/         imágenes y clips que usa la hoja
+```
+
+El formato exacto está en [`docs/CONTRATO.md`](docs/CONTRATO.md) (guion, carpetas, protocolo) y
+[`docs/MONTAJE.md`](docs/MONTAJE.md) (hoja de montaje, tema, regiones).
+
+## Flujo de trabajo
+
+1. **Grabar** (Mac). `./claqueta` abre el prompter. Cada toma se graba con su nombre; si no cabe en una pantalla del
+   cristal se graba por trozos. Al marcar una toma como buena, su voz y su guion viajan por rsync a la cola del PC, y
+   los clips después, en segundo plano.
+2. **Transcribir y comprobar** (PC). El procesador vigila la cola, transcribe, alinea y deja `tiempos.json` con lo
+   que se dijo y cuándo, y un veredicto (`ok`, `revisar`, `falsa`) que solo informa. Puede repartir las tomas con
+   otros PC y Colab: `./claqueta transcribir todo`.
+3. **Proxies** (PC). Cada clip de cámara recibe un `camara.proxy.mp4` (1440p, H.264, GOP corto) que el montador usa
+   en lugar del 4K. Se hacen solos; para no esperar: `claqueta-procesador proxies --cola ~/claqueta/cola [vídeo…]`.
+4. **Borrador** (PC). Con todas las tomas listas, `claqueta-montar-listos` (servicio con temporizador) ajusta la hoja a
+   lo dicho (`claqueta-ajustar-montaje`) y renderiza un borrador de muestras: una imagen cada 2 s con el audio final.
+5. **Revisión**. `claqueta-revisar.sh` saca hojas de contacto, silencios y una transcripción del vídeo montado. El
+   informe `<vídeo>.ajuste.md` señala piezas que no encajan, frases no dichas y tropiezos candidatos a quitar.
+6. **Render final** (PC). Con el borrador aprobado (o una revisión limpia) sale el vídeo a 1080p, a −16 LUFS. A
+   mano: `node bin/claqueta-montar.mjs` (un PC), `node bin/claqueta-render-repartido.mjs` (varios PC y Colab) o
+   `bin/claqueta-render-fondo.sh <vídeo>` (repartido, en segundo plano).
+7. **Parches**. Si hay que corregir un tramo, se renderizan solo esos rangos (`claqueta-render-repartido --rangos`)
+   y `claqueta-parchear.py` los pega en el vídeo en un fotograma clave, sin recodificar el resto.
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`docs/CONTRATO.md`](docs/CONTRATO.md) | Formato del guion, carpetas de tomas y trozos, ficha de cada intento, protocolo prompter ↔ grabador, cola. |
+| [`docs/MONTAJE.md`](docs/MONTAJE.md) | Hoja de montaje, cálculo de la línea de tiempo, planos, tema, piezas de pantalla, regiones, montaje automático y verificación. |
+| [`docs/COLAB.md`](docs/COLAB.md) | Transcribir y renderizar en otros PC y en Google Colab: activar, costes, privacidad, VM calientes y medidas. |
+| [`docs/MONTAJE-origen-miseia.md`](docs/MONTAJE-origen-miseia.md) | Especificación original de los ficheros de grabación del primer proyecto que usó Claqueta. |
+| [`prompter/README.md`](prompter/README.md) | Teclas, pedal, teleprompter de cristal y envío al PC. |
+| [`grabador/README.md`](grabador/README.md) | Compilar, permisos de macOS, sincronía y formatos. |
+| [`procesador/README.md`](procesador/README.md) | Instalar, servicio, cola, comparación con el guion, vocabulario y velocidad medida. |
+
+## Pruebas
+
+```bash
+node --test prompter/tests/*.mjs         # prompter
+cd montador && npm test                  # montador (vitest)
+cd procesador && uv run pytest           # procesador
+```
+
+## Privacidad
+
+Las tomas, los guiones y los proyectos viven en tus carpetas, fuera del repositorio. Con Colab activado, lo que sube
+es el audio de cada toma y su guion (para transcribir) o los clips del vídeo (para renderizar); ver
+[`docs/COLAB.md`](docs/COLAB.md).
 
 ## Licencia
 
-MIT.
+[MIT](LICENSE) © 2026 Andres Leon.

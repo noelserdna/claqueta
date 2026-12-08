@@ -2,14 +2,17 @@
 # (cola/clips) y tiempos (cola/hecho). Deja el MP4 y su .log en ~/claqueta/salida.
 # Instalar:  systemctl --user link ~/claqueta/montador/servicio/claqueta-montaje.service
 #            systemctl --user enable --now ~/claqueta/montador/servicio/claqueta-montaje.timer
-# El proyecto (montaje/, regiones/, tema.json, recursos/) va en ~/claqueta/proyectos/mi-proyecto: cambia la ruta si es otro.
+# El proyecto (montaje/, regiones/, tema.json, recursos/): por defecto ~/claqueta/proyectos/mi-proyecto. Para otro,
+# pon CLAQUETA_PROYECTO=/ruta/al/proyecto en ~/claqueta/claqueta.env (sin tocar este fichero).
 [Unit]
 Description=Claqueta · montaje automático de los vídeos con todas las tomas listas
 
 [Service]
 Type=oneshot
 WorkingDirectory=%h/claqueta/montador
-ExecStart=/usr/bin/node %h/claqueta/montador/bin/claqueta-montar-listos.mjs --proyecto %h/claqueta/proyectos/mi-proyecto --cola %h/claqueta/cola --salida %h/claqueta/salida
+Environment=CLAQUETA_PROYECTO=%h/claqueta/proyectos/mi-proyecto
+EnvironmentFile=-%h/claqueta/claqueta.env
+ExecStart=/usr/bin/node %h/claqueta/montador/bin/claqueta-montar-listos.mjs --proyecto ${CLAQUETA_PROYECTO} --cola %h/claqueta/cola --salida %h/claqueta/salida
 StandardOutput=append:%h/claqueta/montaje.log
 StandardError=append:%h/claqueta/montaje.log
 Nice=15
