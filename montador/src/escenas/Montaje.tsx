@@ -152,7 +152,7 @@ export const Montaje: React.FC<PropsMontaje> = ({plan, tema: temaProyecto, fuent
   const tema = useMemo(() => resolverTema(temaProyecto), [temaProyecto]);
   cargarFuentes(fuentes?.length ? [...FUENTES_POR_DEFECTO, ...fuentes] : FUENTES_POR_DEFECTO);
   return (
-    <ProveedorTema tema={tema} etiqueta={plan.codigo}>
+    <ProveedorTema tema={tema} etiqueta={plan.etiqueta ?? plan.codigo}>
       <AbsoluteFill style={{background: tema.color.fondo}}>
         {plan.segmentos.map((s) => (
           <Sequence key={s.toma} from={s.desde} durationInFrames={s.duracion} name={`Toma ${s.toma} · ${s.bloque}`}>

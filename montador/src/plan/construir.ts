@@ -875,6 +875,7 @@ export const construirPlan = (montaje: Montaje, tomas: EntradaToma[] = [], opcio
     version: 1,
     video: o.video ?? montaje.codigo ?? 'video',
     codigo: montaje.codigo ?? '',
+    ...(typeof montaje.etiqueta === 'string' ? {etiqueta: montaje.etiqueta} : {}),
     titulo: montaje.titulo ?? '',
     fps: o.fps,
     ancho: o.ancho,

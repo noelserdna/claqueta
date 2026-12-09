@@ -57,6 +57,7 @@ Con eso calcula un **plan** (la línea de tiempo, en fotogramas) y lo renderiza 
 |---|---|---|
 | `tomas` | sí | Las tomas, en el orden en que salen. |
 | `codigo` | no | Código corto. Sale en la pastilla de las slides. |
+| `etiqueta` | no | Texto de la pastilla de las slides, si no es el `codigo`. `""` = sin pastilla (útil si el código interno no es el que ve el público). |
 | `titulo` | no | Título, para los listados. |
 | `variante` | no | Variante que se monta por defecto (la que se grabó): las piezas con otro `solo_variante` se omiten. `--variante` manda. |
 | `presentador` | no | `false`: el vídeo entero va **sin presentador**, todo en el plano `sin_presentador` (§3). Manda sobre el `presentador` del tema; `true` lo pone aunque el tema diga `false`. Por defecto, con presentador. |

@@ -220,6 +220,8 @@ export interface TomaMontaje {
 
 export interface Montaje {
   codigo?: string;
+  /** Texto de la pastilla de las slides; por defecto, el `codigo`. `""` = sin pastilla (p. ej. si el código interno no es el que ve el alumno). */
+  etiqueta?: string | null;
   titulo?: string;
   /** Pausa más larga dentro de las tomas (s); lo que pase se corta, disimulado. null = no se corta. */
   pausa_max_s?: number | null;
@@ -608,6 +610,8 @@ export interface Plan {
   video: string;
   /** Código corto del vídeo (el `codigo` de la hoja). */
   codigo: string;
+  /** Texto de la pastilla de las slides (`etiqueta` de la hoja; si no, el código). Vacío = sin pastilla. */
+  etiqueta?: string;
   titulo: string;
   fps: number;
   ancho: number;
