@@ -9,7 +9,9 @@ import { spawn } from 'node:child_process';
 // Comillas para el shell remoto; «~/…» se deja expandir a la carpeta personal.
 const q1 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const q = (s) => (String(s).startsWith('~/') ? `"$HOME"/${q1(String(s).slice(2))}` : s === '~' ? '"$HOME"' : q1(s));
-const FICHEROS_CLIP = (f) => f.endsWith('.mov') || f === 'voz.wav';
+// «._x»: ficheros AppleDouble que macOS crea en discos exFAT/FAT (atributos extendidos); no son de la toma.
+const NO_ES_DE_MAC = (f) => !f.startsWith('._');
+const FICHEROS_CLIP = (f) => NO_ES_DE_MAC(f) && (f.endsWith('.mov') || f === 'voz.wav');
 
 /**
  * @param {object} o
@@ -135,7 +137,7 @@ export function crearSincro(o) {
         if (mk.codigo !== 0) throw new Error(mk.error);
         // toma.json va el último: su llegada indica que la entrada está completa.
         for (const extra of [['--exclude', 'toma.json'], []]) {
-          const r = await rsync(['-a', '--timeout=20', '--exclude', '*.tmp', ...extra, origen, destino(`entrada/${e}`)]);
+          const r = await rsync(['-a', '--timeout=20', '--exclude', '*.tmp', '--exclude', '._*', ...extra, origen, destino(`entrada/${e}`)]);
           if (r.codigo !== 0) throw new Error(r.error || `rsync salió con ${r.codigo}`);
         }
         subidas.add(e);
@@ -198,7 +200,7 @@ export function crearSincro(o) {
           if (mk.codigo !== 0) throw new Error(mk.error);
           const limite = Number(o.bwlimit()) > 0 ? [`--bwlimit=${Math.round(o.bwlimit())}`] : [];
           const r = await rsync(['-a', '--partial', '--timeout=30', ...limite,
-            '--include', '*.mov', '--include', 'voz.wav', '--include', 'toma.json', '--exclude', '*',
+            '--exclude', '._*', '--include', '*.mov', '--include', 'voz.wav', '--include', 'toma.json', '--exclude', '*',
             `${b.dir}/`, destino(rel)], (p) => { procClips = p; });
           procClips = null;
           if (r.senal || o.grabando()) { cambiar({ clips_pausado: true, clips_subiendo: null }); return; } // pausado: se reanuda al parar
@@ -238,7 +240,7 @@ export function crearSincro(o) {
     let bytes = 0, intentos = 0, omitidos = 0;
     await conectar();
     for (const b of o.buenas().filter((x) => (!video || x.video === video) && x.ficha.clips?.verificado)) {
-      const videos = fs.readdirSync(b.dir).filter((f) => f.endsWith('.mov'));
+      const videos = fs.readdirSync(b.dir).filter((f) => NO_ES_DE_MAC(f) && f.endsWith('.mov'));
       if (!videos.length) continue;
       const v = await verificar(b); // se comprueba otra vez justo antes de borrar
       if (!v.iguales) { omitidos += 1; continue; }
