@@ -1,0 +1,35 @@
+// Opciones de claqueta-montar (node:util parseArgs). Aparte para que claqueta-render-repartido sepa cuáles llevan valor
+// y se las pase todas tal cual a claqueta-montar --solo-plan.
+import type {ParseArgsConfig} from 'node:util';
+
+export const OPCIONES_MONTAR = {
+  proyecto: {type: 'string'},
+  tomas: {type: 'string'},
+  tiempos: {type: 'string'},
+  hoja: {type: 'string'},
+  regiones: {type: 'string'},
+  repos: {type: 'string'},
+  maqueta: {type: 'boolean', default: false},
+  salida: {type: 'string'},
+  'desde-toma': {type: 'string'},
+  'hasta-toma': {type: 'string'},
+  estudio: {type: 'boolean', default: false},
+  'solo-plan': {type: 'boolean', default: false},
+  subtitulos: {type: 'boolean', default: false},
+  marcadores: {type: 'boolean'},
+  'sin-marcadores': {type: 'boolean'},
+  variante: {type: 'string'},
+  tema: {type: 'string'},
+  margen: {type: 'string'},
+  'pausa-max': {type: 'string'},
+  'sin-proxy': {type: 'boolean', default: false},
+  fps: {type: 'string'},
+  concurrencia: {type: 'string'},
+  escala: {type: 'string'},
+  crf: {type: 'string'},
+  'sin-normalizar': {type: 'boolean', default: false},
+  web: {type: 'boolean', default: false},
+  'sin-verificar': {type: 'boolean', default: false},
+  ayuda: {type: 'boolean', short: 'h', default: false},
+  help: {type: 'boolean', default: false},
+} as const satisfies NonNullable<ParseArgsConfig['options']>;

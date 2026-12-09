@@ -76,7 +76,10 @@ node bin/claqueta-render-repartido.mjs 04-1.1.50 --proyecto ~/claqueta/proyectos
 node bin/claqueta-render-repartido.mjs --ayuda
 ```
 
-Admite las mismas opciones que `claqueta-montar` (se le pasan tal cual para el plan) y además:
+Admite todas las opciones de `claqueta-montar` (se le pasan tal cual a su `--solo-plan`, también `--hoja` y `--web`;
+una opción que no es de ninguno de los dos es un error). Con `--web` deja lo mismo que `claqueta-montar --web`: el
+`.vtt` y los capítulos junto al MP4 y, al acabar, el MP4 en H.264 1080p30, AAC mono y faststart (con el mismo código;
+no con `--frames`, `--rangos` ni `--muestras`). Además:
 `--usar local,ssh,colab` (o nombres), `--colab N` (VM a la vez; por defecto 3, lo que admite la cuenta),
 `--sin-colab`, `--tramo N` (fotogramas por tramo), `--frames a-b` (solo un trozo, para medir),
 `--trabajadores fichero.json`. El montaje automático lo usa con `claqueta-montar-listos.mjs --repartido`.

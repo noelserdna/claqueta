@@ -5,6 +5,7 @@
 # el MP4 y su log en la carpeta de salida:
 #   <salida>/<vídeo>.mp4          el vídeo
 #   <salida>/<vídeo>.render.log   la salida del render; acaba en «FIN <código>»
+# Las opciones van tal cual a claqueta-render-repartido (p. ej. --hoja <f.json> --web: también .vtt y capítulos).
 #
 # Con systemd de usuario va como unidad transitoria «render-<vídeo>» (systemctl --user status render-<vídeo>);
 # si no, con nohup.
@@ -15,7 +16,7 @@
 #   CLAQUETA_COLA       cola del procesador (por defecto $CLAQUETA_DIR/cola)
 #   CLAQUETA_SALIDA     dónde dejar el vídeo (por defecto $CLAQUETA_DIR/salida)
 set -u
-[ $# -ge 1 ] && [ "${1#-}" = "$1" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -ge 1 ] && [ "${1#-}" = "$1" ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 V=$1; shift
 D=${CLAQUETA_DIR:-$HOME/claqueta}
 COLA=${CLAQUETA_COLA:-$D/cola}

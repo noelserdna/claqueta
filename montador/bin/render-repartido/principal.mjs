@@ -14,8 +14,11 @@ const RUNNER = join(BIN, 'claqueta-render-trabajador.mjs');
 export const AYUDA = `claqueta-render-repartido <vídeo> --proyecto <carpeta> [opciones de claqueta-montar] [opciones del reparto]
 
 Monta como claqueta-montar, pero reparte los fotogramas entre este PC, los PC del fichero de trabajadores y
-varias VM de Google Colab, todos a la vez. Las opciones de claqueta-montar (--tomas, --tiempos, --maqueta,
---tema, --desde-toma…) se le pasan tal cual; --escala, --crf y --concurrencia valen para todos los trabajadores.
+varias VM de Google Colab, todos a la vez. Todas las opciones de claqueta-montar (--tomas, --tiempos, --hoja,
+--maqueta, --tema, --desde-toma…) se le pasan tal cual al calcular el plan; --escala, --crf y --concurrencia valen
+para todos los trabajadores. Con --web, como claqueta-montar --web: <vídeo>.vtt, <vídeo>.capitulos.json y
+<vídeo>.capitulos.vtt junto al MP4 y, al acabar, el MP4 en H.264 1080p30, AAC mono y faststart (no con --frames,
+--rangos ni --muestras, que no sacan el vídeo entero).
 
 Reparto:
   --trabajadores <f.json>  máquinas por SSH y ajustes de Colab (por defecto ~/claqueta/trabajadores.json)
@@ -50,9 +53,13 @@ const MIAS = {
   help: 'b',
 };
 // De las de claqueta-montar, las que también hacen falta aquí (se le siguen pasando).
-const COMPARTIDAS = ['proyecto', 'tomas', 'tema', 'salida', 'escala', 'crf', 'concurrencia', 'sin-normalizar', 'maqueta'];
+const COMPARTIDAS = ['proyecto', 'tomas', 'tema', 'salida', 'escala', 'crf', 'concurrencia', 'sin-normalizar', 'maqueta', 'hoja', 'web'];
 
-const leerArgs = (argv) => {
+/**
+ * Separa las opciones del reparto (`mias`) de las de claqueta-montar, que van todas a `resto` para su --solo-plan;
+ * `opcionesMontar` (las de su parseArgs) dice cuáles llevan valor. De estas, las de `COMPARTIDAS`, también en `comp`.
+ */
+export const leerArgs = (argv, opcionesMontar) => {
   const mias = {};
   const comp = {};
   const resto = [];
@@ -71,10 +78,11 @@ const leerArgs = (argv) => {
       mias[k] = MIAS[k] === 'b' ? true : v;
       continue;
     }
+    if (!opcionesMontar[k]) throw new Error(`Opción desconocida: --${k} (ni del reparto ni de claqueta-montar).`);
     resto.push(a);
-    const necesitaValor = !['maqueta', 'sin-normalizar', 'sin-verificar', 'estudio', 'solo-plan', 'subtitulos', 'marcadores', 'sin-marcadores', 'ayuda', 'help'].includes(k);
-    if (necesitaValor && v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+    if (opcionesMontar[k].type === 'string' && v === undefined) {
       v = argv[++i];
+      if (v === undefined) throw new Error(`--${k} necesita un valor.`);
       resto.push(v);
     }
     if (COMPARTIDAS.includes(k)) comp[k] = v ?? true;
@@ -144,8 +152,18 @@ const tamanoCarpeta = (d) => {
 };
 
 export const main = async (argv) => {
-  const {mias, comp, resto, video} = leerArgs(argv);
+  const {OPCIONES_MONTAR} = await import('../../src/cli/opciones.ts');
+  let args;
+  try {
+    args = leerArgs(argv, OPCIONES_MONTAR);
+  } catch (e) {
+    console.error(`${e.message}\n\n${AYUDA}`);
+    process.exit(2);
+  }
+  const {mias, comp, resto, video} = args;
   if (mias.ayuda || mias.help) return void console.log(AYUDA);
+  const web = Boolean(comp.web) && !mias.frames && !mias.rangos && !mias.muestras;
+  if (comp.web && !web) log('--web con --frames, --rangos o --muestras: se escriben los subtítulos y capítulos, pero el vídeo no se convierte');
   if (!video || !comp.proyecto) {
     console.error(`Falta el vídeo o --proyecto.\n\n${AYUDA}`);
     process.exit(2);
@@ -168,6 +186,7 @@ export const main = async (argv) => {
   const {prepararFuentes} = await import('../../src/cli/fuentes.ts');
   const {carpetaDelVideo} = await import('../../src/cli/descubrir.ts');
   const {normalizar, buscarFfmpeg} = await import('../../src/cli/normalizar.ts');
+  const {acabarParaWeb} = await import('../../src/cli/web.ts');
   const rutaTema = comp.tema === 'no' ? null : resolve(typeof comp.tema === 'string' ? comp.tema : join(proyecto, 'tema.json'));
   const tema = rutaTema && existsSync(rutaTema) ? leerJson(rutaTema) : null;
   const trabajo = join(dirname(salida), '.claqueta', `${basename(salida).replace(/\.[^.]+$/, '')}-repartido`);
@@ -285,6 +304,7 @@ export const main = async (argv) => {
   // Velocidades medidas en renders anteriores (fps por trabajador): para decidir cuándo repetir un tramo atrasado.
   const rutaVel = casa('~/claqueta/.render-velocidades.json');
   const velAnterior = leerJson(rutaVel, {}) ?? {};
+  mkdirSync(dirname(rutaVel), {recursive: true});
 
   let cerrando = false;
   const cerrarTodo = async () => {
@@ -474,6 +494,8 @@ export const main = async (argv) => {
     const n = await normalizar(salida);
     log(n.hecho ? `Normalizado (estaba a ${n.medido_lufs} LUFS)` : `Sin normalizar: ${n.motivo}`);
   }
+  // Para la web, lo mismo que claqueta-montar --web (los textos ya los escribió su --solo-plan).
+  if (web) await acabarParaWeb(salida, plan, comp.escala ? Number(comp.escala) : 1);
 
   // 8. Informe y velocidades.
   const total_s = (Date.now() - t0) / 1000;

@@ -104,13 +104,15 @@ existente, **no** las cambies: la voz ya dice lo que dice; van al informe como d
      `node bin/claqueta-montar.mjs <vídeo> --proyecto $P --tomas $C/clips --tiempos $C/hecho --hoja $S/<vídeo>.ajustado.json --salida $S/<vídeo>.mp4 --solo-plan --web`.
      Si sale con errores de verificación (`camara`, `solape`, `fuera`, `tapar`, `vacio`, `transicion`), arréglalos en
      la hoja o en `regiones/` del proyecto (huecos sin clip, tapas que faltan) y repite. No uses `--sin-verificar`.
-   - **Render** (largo: en segundo plano, que siga aunque se corte la sesión):
+   - **Render** (largo: en segundo plano, que siga aunque se corte la sesión). **Con varios PC o Colab
+     configurados** (hay `~/claqueta/trabajadores.json` y la configuración local autoriza el render repartido), el
+     repartido directamente, con las mismas opciones y `--web`:
+     `bin/claqueta-render-fondo.sh <vídeo> --hoja $S/<vídeo>.ajustado.json --web` (log en `$S/<vídeo>.render.log`,
+     acaba en «FIN <código>»; espera con `systemctl --user is-active render-<vídeo>`). Pasa a `claqueta-montar
+     --solo-plan` todas sus opciones (`--hoja`, `--web`…) y, al acabar, deja el MP4 en H.264 1080p30, AAC mono y
+     faststart, con `.vtt` y capítulos, igual que `claqueta-montar --web`. **Sin trabajadores**, en este PC:
      `systemd-run --user --unit=claqueta-<vídeo> --working-directory=<montador> bash -c "node bin/claqueta-montar.mjs <vídeo> --proyecto $P --tomas $C/clips --tiempos $C/hecho --hoja $S/<vídeo>.ajustado.json --salida $S/<vídeo>.mp4 --web > $S/<vídeo>.render.log 2>&1"` (no `nohup … &` por SSH: en WSL muere al cerrar la conexión; espera con `systemctl --user is-active claqueta-<vídeo>`)
-     y espera a que aparezca el MP4 y el log termine. Con varios PC o Colab configurados, más rápido:
-     `bin/claqueta-render-fondo.sh <vídeo>` (no admite `--hoja`: antes aplica la propuesta a la copia del PC con `claqueta-ajustar-montaje … --aplicar`; log en `$S/<vídeo>.render.log`, acaba en
-     «FIN <código>»); ese render no hace la salida web, así que después
-     `ffmpeg -i $S/<vídeo>.mp4 -c:v copy -c:a aac -ac 1 -ar 48000 -movflags +faststart $S/<vídeo>.web.mp4` y los
-     textos (`.vtt`, capítulos) del paso anterior.
+     y espera a que aparezca el MP4 y el log termine.
    - Si el PC tiene el **montaje automático** (`claqueta-montar-listos`, temporizador), también puede hacer el
      borrador y su revisión solo: `node bin/claqueta-montar-listos.mjs --proyecto $P --cola $C --salida $S --video <vídeo>`.
      Su vídeo final no es la salida web: la entrega sigue siendo la de arriba.
@@ -120,8 +122,8 @@ existente, **no** las cambies: la voz ya dice lo que dice; van al informe como d
 
 ## 4. Recoger y entregar (siempre el último paso)
 
-Baja de `<pc>:~/claqueta/salida/` a una carpeta local `<salida>` lo del vídeo (`rsync -a`): `<vídeo>.mp4` (o
-`<vídeo>.web.mp4`), `.vtt`, `.capitulos.json`, `.capitulos.vtt` y `.plan.json`. Escribe tus notas para el informe
+Baja de `<pc>:~/claqueta/salida/` a una carpeta local `<salida>` lo del vídeo (`rsync -a`): `<vídeo>.mp4`, `.vtt`,
+`.capitulos.json`, `.capitulos.vtt` y `.plan.json`. Escribe tus notas para el informe
 (§5: decisiones pendientes, lo que no cuadró del `.ajuste.md`, qué se hizo) en `<salida>/<vídeo>.notas.md` y entrega:
 
 ```bash

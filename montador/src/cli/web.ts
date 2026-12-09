@@ -46,3 +46,14 @@ export const paraWeb = async (fichero: string, render: {ancho: number; alto: num
   renameSync(temporal, fichero);
   return {recodificado: !yaVale};
 };
+
+/**
+ * El último paso de `--web` (claqueta-montar y claqueta-render-repartido): con el MP4 ya hecho y normalizado, lo deja
+ * para la web con `paraWeb`. `escala` es la del render (`--escala`); los textos los escribe `escribirTextosWeb` con el plan.
+ */
+export const acabarParaWeb = async (salida: string, plan: Pick<Plan, 'ancho' | 'alto' | 'fps'>, escala = 1): Promise<{recodificado: boolean}> => {
+  process.stdout.write('Para la web (H.264 1080p30, AAC mono, faststart)… ');
+  const r = await paraWeb(salida, {ancho: Math.round(plan.ancho * escala), alto: Math.round(plan.alto * escala), fps: plan.fps});
+  console.log(r.recodificado ? 'hecho (recodificado a 1920×1080 a 30 fps)' : 'hecho');
+  return r;
+};

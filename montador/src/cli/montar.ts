@@ -7,7 +7,8 @@ import {parseArgs} from 'node:util';
 import {combinarRegiones, construirPlan} from '../plan';
 import type {Montaje, Plan, Regiones} from '../plan';
 import {avisosTema, opcionesPlanDelTema, resolverTema} from '../escenas/tema';
-import {escribirTextosWeb, paraWeb} from './web';
+import {acabarParaWeb, escribirTextosWeb} from './web';
+import {OPCIONES_MONTAR} from './opciones';
 import {resumenVerificacion, verificarPlan} from '../escenas/verificar';
 import type {TemaProyecto} from '../escenas/tema';
 import {colorearCodigo} from './codigo';
@@ -87,37 +88,7 @@ const resumen = (plan: Plan) => {
 const main = async () => {
   const {values: o, positionals} = parseArgs({
     allowPositionals: true,
-    options: {
-      proyecto: {type: 'string'},
-      tomas: {type: 'string'},
-      tiempos: {type: 'string'},
-      hoja: {type: 'string'},
-      regiones: {type: 'string'},
-      repos: {type: 'string'},
-      maqueta: {type: 'boolean', default: false},
-      salida: {type: 'string'},
-      'desde-toma': {type: 'string'},
-      'hasta-toma': {type: 'string'},
-      estudio: {type: 'boolean', default: false},
-      'solo-plan': {type: 'boolean', default: false},
-      subtitulos: {type: 'boolean', default: false},
-      marcadores: {type: 'boolean'},
-      'sin-marcadores': {type: 'boolean'},
-      variante: {type: 'string'},
-      tema: {type: 'string'},
-      margen: {type: 'string'},
-      'pausa-max': {type: 'string'},
-      'sin-proxy': {type: 'boolean', default: false},
-      fps: {type: 'string'},
-      concurrencia: {type: 'string'},
-      escala: {type: 'string'},
-      crf: {type: 'string'},
-      'sin-normalizar': {type: 'boolean', default: false},
-      web: {type: 'boolean', default: false},
-      'sin-verificar': {type: 'boolean', default: false},
-      ayuda: {type: 'boolean', short: 'h', default: false},
-      help: {type: 'boolean', default: false},
-    },
+    options: OPCIONES_MONTAR,
   });
   if (o.ayuda || o.help) return void console.log(AYUDA);
   const video = positionals[0]?.replace(/\.(json|txt)$/, '');
@@ -300,11 +271,7 @@ const main = async () => {
     const r = await normalizar(salida);
     console.log(r.hecho ? `hecho (estaba a ${r.medido_lufs} LUFS)` : `no hace falta: ${r.motivo}`);
   }
-  if (o.web) {
-    process.stdout.write('Para la web (H.264 1080p30, AAC mono, faststart)… ');
-    const r = await paraWeb(salida, {ancho: Math.round(plan.ancho * (numero('escala', o.escala) ?? 1)), alto: Math.round(plan.alto * (numero('escala', o.escala) ?? 1)), fps: plan.fps});
-    console.log(r.recodificado ? 'hecho (recodificado a 1920×1080 a 30 fps)' : 'hecho');
-  }
+  if (o.web) await acabarParaWeb(salida, plan, numero('escala', o.escala) ?? 1);
   console.log(`\n✓ ${salida}  (${(statSync(salida).size / 1e6).toFixed(1)} MB)`);
   writeFileSync(
     join(trabajo, 'render.json'),
