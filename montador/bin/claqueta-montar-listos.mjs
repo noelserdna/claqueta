@@ -262,7 +262,10 @@ for (const video of videos) {
   const aprobado = mtime(join(SALIDA, `${video}.aprobado`)) > mtime(borrador);
   const limpio = est.revision_fin && !(est.revision_problemas ?? []).length;
   if (!(revisando ? aprobado : limpio || aprobado)) {
-    const motivo = revisando ? 'en revisión a mano' : 'la revisión automática encontró problemas';
+    const caducado = existsSync(join(SALIDA, `${video}.aprobado`)) && !aprobado;
+    const motivo = caducado
+      ? 'el visto bueno es anterior al borrador nuevo (cambió la hoja o una toma): hay que volver a aprobarlo'
+      : revisando ? 'en revisión a mano' : 'la revisión automática encontró problemas';
     if (est.esperando !== motivo) {
       log(`${video}: el final espera (${motivo}); se lanza al aparecer ${join(SALIDA, `${video}.aprobado`)}`);
       guardar({esperando: motivo});
