@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {construirPlan} from './construir';
 import {ejemplo} from './regresion.casos';
 import type {EntradaToma, Montaje, Tiempos} from './tipos';
-import {capitulosDe, relojVtt, subtitulosDe, vttCapitulos, vttSubtitulos} from './web';
+import {capitulosDe, palabrasDe, relojVtt, subtitulosDe, vttCapitulos, vttSubtitulos} from './web';
 
 const FPS = 30;
 const palabras = (texto: string, inicio: number, paso: number) => texto.split(' ').map((w, k) => ({w, inicio: inicio + k * paso, fin: inicio + k * paso + paso * 0.8}));
@@ -93,5 +93,58 @@ describe('capítulos', () => {
   it('el ejemplo', () => {
     const p = construirPlan(ejemplo());
     expect(capitulosDe(p, ejemplo()).map((c) => c.titulo)).toEqual(['Gancho', 'Bloque 1 · El guion (1/2)', 'Bloque 1 · El guion (2/2)', 'Cierre']);
+  });
+});
+
+describe('subtítulos con el texto del guion', () => {
+  // Lo que dijo el ASR: sin puntuación ni mayúsculas, sin tildes en «qué» y con «Cloud» por «Claude».
+  const G1 = '¿Y qué hace Claude Code, exactamente, cuando le pedís algo?';
+  const ASR1 = 'y que hace cloud code exactamente cuando le pedis algo';
+  const G2 = 'Lo veremos, paso a paso, en la próxima lección.';
+  const ASR2 = 'nada que ver con el guion aquí';
+  const t: Tiempos = {
+    duracion_s: 10,
+    voz: {inicio: 1, fin: 8},
+    frases: [
+      {i: 0, texto: G1, inicio: 1, fin: 4, dicho: palabras(ASR1, 1, 0.3)},
+      {i: 1, texto: G2, inicio: 5, fin: 8, dicho: palabras(ASR2, 5, 0.5)},
+    ],
+  };
+  const h: Montaje = {tomas: [{n: 1, plano: 'camara', texto: [G1, G2]}]};
+  const plan = construirPlan(h, [{n: 1, tiempos: t, ficha: {toma: 1, pistas: {voz: {fichero: 'voz.wav', inicio_s: 0}}}, clips: {voz: 'v.wav'}}], {fps: FPS, pausa_max_s: null});
+  const subs = subtitulosDe(plan);
+  const texto = subs.map((s) => s.lineas.join(' ')).join(' ');
+  const seg = plan.segmentos[0];
+  const enVideo = (f: number) => (seg.desde + f) / FPS;
+
+  it('con su puntuación, sus mayúsculas y sus tildes, aunque el ASR oyera otra cosa', () => {
+    expect(texto).toBe(`${G1} ${G2}`);
+    for (const s of subs) for (const l of s.lineas) expect(l.length).toBeLessThanOrEqual(42);
+  });
+
+  it('cada palabra con el reloj de la dicha que le corresponde; la mal oída, entre sus vecinas', () => {
+    const f = seg.frases[0];
+    // «¿Y» empieza con «y» dicha; «Claude» (que el ASR oyó «cloud») cae entre «hace» y «code».
+    expect(subs[0].desde_s).toBeCloseTo(enVideo(f.palabras[0].desde), 6);
+    const ws = palabrasDe(plan);
+    const de = (w: string) => ws.find((x) => x.w === w)!;
+    const dicha = (k: number) => ({desde: enVideo(f.palabras[k].desde), hasta: enVideo(f.palabras[k].hasta)});
+    expect(de('qué').desde_s).toBeCloseTo(dicha(1).desde, 6);
+    expect(de('exactamente,').desde_s).toBeCloseTo(dicha(5).desde, 6);
+    expect(de('Claude').desde_s).toBeCloseTo(dicha(2).hasta, 6);
+    expect(de('Claude').hasta_s).toBeCloseTo(dicha(4).desde, 6);
+    const tras = subs.find((s) => s.lineas.join(' ').startsWith('Lo veremos'))!;
+    expect(tras).toBeDefined();
+    // La frase que no casa en nada se reparte por toda la frase: empieza con ella y acaba con ella.
+    const f2 = seg.frases[1];
+    expect(tras.desde_s).toBeCloseTo(enVideo(f2.desde), 6);
+    expect(subs[subs.length - 1].hasta_s).toBeCloseTo(enVideo(f2.hasta), 6);
+  });
+
+  it('corta tras los signos de puntuación', () => {
+    // La primera frase no cabe en una línea: las líneas acaban en coma o en el cierre.
+    const lineas = subs.filter((s) => s.lineas.join(' ').includes('Claude')).flatMap((s) => s.lineas);
+    expect(lineas.length).toBeGreaterThan(1);
+    expect(lineas.slice(0, -1).every((l) => /[,?]$/.test(l))).toBe(true);
   });
 });
