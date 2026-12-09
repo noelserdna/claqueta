@@ -698,6 +698,8 @@ async function entrar(video, n, trozo = null) {
     // La web reproduce este audio al empezar a grabar (GET /api/voz-existente).
     ...(voz ? { voz_existente: { fichero: voz.rel, existe: voz.existe, url: `/api/voz-existente?video=${encodeURIComponent(video)}&toma=${toma.n}` } } : {}),
   };
+  // Si la hoja ha cambiado y la toma ya no graba pantalla, deja de pedir ventana aunque sea la misma toma.
+  if (!pantalla) pideVentana = false;
   if (mismo && G.preparado && !(pantalla && !ventanaSesion)) { emitirEstado(); return sesion; } // otro trozo de la misma toma: ya está preparado
   if (!pantalla) pideVentana = false;
   else if (G.listo) {
