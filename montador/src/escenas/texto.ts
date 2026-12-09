@@ -90,8 +90,11 @@ export const leerGlosario = (texto: string): GlosarioLeido => {
       entradilla: [...utiles.slice(0, conTitulo), ...utiles.slice(conTitulo + 2)],
     };
   }
-  // «AGENTE DE PROGRAMACIÓN = modelo + herramientas…» sola.
-  const igual = utiles.length === 1 && !utiles[0].includes(':') ? /^(.{1,48}?)\s+=\s+(\S.*)$/.exec(utiles[0]) : null;
+  // «AGENTE DE PROGRAMACIÓN = modelo + herramientas…» sola (o con raya: «alucinación — el modelo predice…»).
+  // (Los dos puntos dentro de la definición no cuentan: «Etiqueta (tag) = una foto… No se edita: se parte de ella».)
+  const sep = (l: string) => Math.max(l.indexOf(' = '), l.indexOf(' — '));
+  const antesDeDosPuntos = (l: string) => !l.includes(':') || (sep(l) >= 0 && sep(l) < l.indexOf(':'));
+  const igual = utiles.length === 1 && antesDeDosPuntos(utiles[0]) ? /^(.{1,48}?)\s+[=—]\s+(\S.*)$/.exec(utiles[0]) : null;
   if (igual) return {termino: igual[1].trim(), definicion: igual[2].trim(), entradilla: []};
   // Si hay varias líneas con dos puntos, manda la que trae el término en mayúsculas.
   const candidatas = utiles.map((l) => /^([^:]{1,48}):\s+\S/.exec(l)?.[1] ?? null);

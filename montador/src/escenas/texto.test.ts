@@ -70,6 +70,18 @@ describe('leerGlosario', () => {
     });
     expect(leerGlosario('ESC = FRENO\nPara al agente a mitad').termino).toBe('ESC = FRENO');
   });
+  it('«TÉRMINO = definición» con dos puntos dentro de la definición', () => {
+    expect(leerGlosario('Glosario 61 · Etiqueta (tag) = una foto con nombre. No se edita: se parte de ella.')).toMatchObject({
+      termino: 'Etiqueta (tag)',
+      definicion: 'una foto con nombre. No se edita: se parte de ella.',
+    });
+  });
+  it('«Glosario · n.º N · término — definición»', () => {
+    expect(leerGlosario('Glosario · n.º 100 · alucinación — el modelo predice lo más probable')).toMatchObject({
+      termino: 'alucinación',
+      definicion: 'el modelo predice lo más probable',
+    });
+  });
   it('solo la marca y el término: sin definición', () => {
     expect(leerGlosario('Glosario · n.º 3 · token del modelo')).toMatchObject({termino: 'token del modelo', definicion: ''});
   });
