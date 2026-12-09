@@ -27,6 +27,11 @@ export interface Planos {
     /** Margen del área de la captura, en px. */
     margen: number;
     tarjeta: {ancho: number; aspecto: number; margen: number};
+    /**
+     * Columna propia para la tarjeta: la captura se encoge a la izquierda y la tarjeta va a la derecha, sin taparla nunca
+     * (solo esquinas de la derecha). Por defecto, false: la captura ocupa todo y la tarjeta va encima, en una esquina.
+     */
+    reservar_tarjeta?: boolean;
     /** Orden de preferencia de las esquinas. */
     esquinas: Array<'abajo-derecha' | 'abajo-izquierda' | 'arriba-derecha' | 'arriba-izquierda'>;
   };
@@ -345,7 +350,14 @@ export const resolverTema = (proyecto: TemaProyecto | null | undefined): Tema =>
     planos: mezclarProfundo(d.planos, p.planos),
     transiciones: {sin_presentador_si_zooms_juntos_s: umbralZooms(p)},
   };
-  return mezclarProfundo(tema, p.montador);
+  const final = mezclarProfundo(tema, p.montador);
+  const pant = final.planos.pantalla;
+  if (pant.reservar_tarjeta) {
+    // Con columna propia, la tarjeta solo puede ir a la derecha (la captura ocupa la izquierda).
+    const derecha = pant.esquinas.filter((e) => e.endsWith('derecha'));
+    pant.esquinas = derecha.length ? derecha : ['abajo-derecha', 'arriba-derecha'];
+  }
+  return final;
 };
 
 type Objeto = Record<string, unknown>;

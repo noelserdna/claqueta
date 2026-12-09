@@ -169,6 +169,12 @@ export const areaDe = (c: Composicion, tema: Tema, w = ANCHO, h = ALTO): Rect =>
 /** Área de la captura: en `sin_presentador`, todo el cuadro (con `planos.sin_presentador.margen`); si no, la del plano pantalla. */
 export const areaCapturaDe = (c: Composicion, tema: Tema, w = ANCHO, h = ALTO): Rect => {
   const m = c === 'sin_presentador' ? tema.planos.sin_presentador.margen : tema.planos.pantalla.margen;
+  const p = tema.planos.pantalla;
+  if (c === 'pantalla' && p.reservar_tarjeta) {
+    // La tarjeta va en su columna de la derecha (con su margen) y entre ella y la captura queda el mismo aire.
+    const tw = p.tarjeta.ancho * w;
+    return {x: m, y: m, w: Math.max(1, w - p.tarjeta.margen - tw - 2 * m), h: h - 2 * m};
+  }
   return {x: m, y: m, w: w - 2 * m, h: h - 2 * m};
 };
 

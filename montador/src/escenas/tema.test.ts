@@ -66,3 +66,18 @@ describe('resolverTema', () => {
     expect(fondoDeMarca(TEMA_POR_DEFECTO)).toBe(TEMA_POR_DEFECTO.color.acento);
   });
 });
+
+describe('planos.pantalla.reservar_tarjeta', () => {
+  it('la captura deja la columna de la tarjeta y la tarjeta solo va a la derecha', async () => {
+    const {areaCapturaDe, tarjetaDe} = await import('./encuadre');
+    const tema = resolverTema({planos: {pantalla: {reservar_tarjeta: true}}} as TemaProyecto);
+    expect(tema.planos.pantalla.esquinas.every((e) => e.endsWith('derecha'))).toBe(true);
+    const area = areaCapturaDe('pantalla', tema);
+    for (const e of tema.planos.pantalla.esquinas) {
+      const t = tarjetaDe('pantalla', e, tema);
+      expect(area.x + area.w).toBeLessThanOrEqual(t.x - tema.planos.pantalla.margen + 0.001);
+    }
+    // Sin la opción, como antes.
+    expect(areaCapturaDe('pantalla', TEMA_POR_DEFECTO).w).toBe(1920 - 2 * TEMA_POR_DEFECTO.planos.pantalla.margen);
+  });
+});

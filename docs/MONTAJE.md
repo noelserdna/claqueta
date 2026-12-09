@@ -272,6 +272,8 @@ El aspecto lo marca el proyecto. Si `tema.json` no existe, se usa el tema de Cla
 }
 ```
 
+`pantalla.reservar_tarjeta` (`true`/`false`, por defecto `false`): la captura deja a la derecha una columna para la tarjeta y se encoge a la izquierda; la tarjeta solo va a las esquinas de la derecha y nunca tapa la pantalla (con `false`, la captura ocupa todo y la tarjeta va encima en una esquina).
+
 `sin_presentador.margen` (px) es el margen de la captura en el plano `sin_presentador` (0 = a todo el cuadro). Fuera de `planos`, el tema también puede llevar `"presentador": false` (todos los vídeos del proyecto sin presentador, salvo que la hoja diga otra cosa) y `"transiciones": {"sin_presentador_si_zooms_juntos_s": null}` (la regla automática de §3, que viene encendida a 2,5 s, apagada).
 
 **Nombres antiguos.** El plano se llamaba `completa`. Se siguen aceptando, con un aviso, `"plano": "completa"` en la hoja (toma, `cambios_plano` y pieza; el aviso va en las notas de la toma) y, en `tema.json`, `planos.completa`, `montador.planos.completa` y `transiciones.completa_si_zooms_juntos_s` (el aviso, en los avisos del plan). Si vienen el nombre antiguo y el nuevo, manda el nuevo.
